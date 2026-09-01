@@ -1,0 +1,21 @@
+# segredos - nunca versionar
+.env
+*.key
+config/config.toml
+
+# instalação do OpenJarvis (binários, modelos) - fica só local
+.openjarvis/
+*.gguf
+
+# conteúdo pessoal do vault - sincronizado separadamente pelo Syncthing
+vault/
+*.obsidian/
+
+# TouchDesigner - arquivos temporários/cache
+*.toe.backup*
+Backup/
+
+# SO / editor
+Thumbs.db
+.DS_Store
+.vscode/

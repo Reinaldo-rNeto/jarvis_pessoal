@@ -1,0 +1,17 @@
+# Copie este arquivo para o config real do OpenJarvis:
+#   ~/.openjarvis/config.toml
+# Nunca commite o arquivo real (já está no .gitignore) nem a chave de API.
+
+[engine]
+default = "ollama"
+
+[intelligence]
+default_model = "qwen3:8b"        # cérebro do dia a dia, local
+fallback_model = "claude-sonnet"  # entra automaticamente quando o local não é suficiente
+
+[tools.web_search]
+enabled = true
+
+# A chave da Anthropic NÃO fica aqui - defina como variável de ambiente
+# na máquina, por exemplo (PowerShell):
+#   $env:ANTHROPIC_API_KEY = "sk-ant-..."

@@ -1,0 +1,534 @@
+<title>Jarvis Local</title>
+<style>
+  :root{
+    --bg:#F1F3F6;
+    --surface:#FFFFFF;
+    --surface-2:#E6EAEF;
+    --text:#131A21;
+    --muted:#5B6B77;
+    --hairline:#D6DDE3;
+    --core:#0E7C86;
+    --core-soft:#DCEEEF;
+    --memory:#7860B5;
+    --memory-soft:#E9E4F6;
+    --gesture:#B4650F;
+    --gesture-soft:#F6E7D4;
+    --ok:#2F8F5B;
+    --ok-soft:#DFF2E7;
+    --wip:#B4650F;
+    --wip-soft:#F6E7D4;
+    --plan:#5B6B77;
+    --plan-soft:#E6EAEF;
+    --code-bg:#101820;
+    --code-text:#DCEAEA;
+    --code-muted:#7C93A0;
+  }
+  @media (prefers-color-scheme: dark){
+    :root:not([data-theme="light"]){
+      --bg:#0A0F14;
+      --surface:#121A22;
+      --surface-2:#182029;
+      --text:#E7EEF2;
+      --muted:#8CA0AC;
+      --hairline:#243039;
+      --core:#4FBAC4;
+      --core-soft:#152C2E;
+      --memory:#A996E0;
+      --memory-soft:#241E38;
+      --gesture:#E3A05C;
+      --gesture-soft:#33240F;
+      --ok:#6FCB9A;
+      --ok-soft:#122A1E;
+      --wip:#E3A05C;
+      --wip-soft:#33240F;
+      --plan:#8CA0AC;
+      --plan-soft:#182029;
+      --code-bg:#0B1116;
+      --code-text:#D7E4E4;
+      --code-muted:#5E7580;
+    }
+  }
+  :root[data-theme="dark"]{
+    --bg:#0A0F14;
+    --surface:#121A22;
+    --surface-2:#182029;
+    --text:#E7EEF2;
+    --muted:#8CA0AC;
+    --hairline:#243039;
+    --core:#4FBAC4;
+    --core-soft:#152C2E;
+    --memory:#A996E0;
+    --memory-soft:#241E38;
+    --gesture:#E3A05C;
+    --gesture-soft:#33240F;
+    --ok:#6FCB9A;
+    --ok-soft:#122A1E;
+    --wip:#E3A05C;
+    --wip-soft:#33240F;
+    --plan:#8CA0AC;
+    --plan-soft:#182029;
+    --code-bg:#0B1116;
+    --code-text:#D7E4E4;
+    --code-muted:#5E7580;
+  }
+
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+    line-height:1.55;
+  }
+  .wrap{
+    max-width:920px;
+    margin:0 auto;
+    padding:56px 24px 96px;
+  }
+  .eyebrow{
+    font-family:"IBM Plex Mono", ui-monospace, monospace;
+    font-size:12.5px;
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    color:var(--core);
+  }
+  h1{
+    font-family:"Barlow Condensed", ui-sans-serif, sans-serif;
+    font-weight:700;
+    font-size:clamp(40px,7vw,64px);
+    letter-spacing:.01em;
+    text-transform:uppercase;
+    margin:6px 0 10px;
+    text-wrap:balance;
+  }
+  .lede{
+    font-size:18px;
+    color:var(--muted);
+    max-width:62ch;
+    margin:0 0 28px;
+  }
+  .status-row{
+    display:flex;
+    flex-wrap:wrap;
+    gap:10px;
+    margin-bottom:56px;
+  }
+  .pill{
+    display:inline-flex;
+    align-items:center;
+    gap:7px;
+    font-family:"IBM Plex Mono", monospace;
+    font-size:12px;
+    letter-spacing:.03em;
+    padding:6px 12px 6px 10px;
+    border-radius:100px;
+    border:1px solid var(--hairline);
+    background:var(--surface);
+  }
+  .pill .dot{width:7px;height:7px;border-radius:50%;flex:none;}
+  .dot.ok{background:var(--ok);}
+  .dot.wip{background:var(--wip);}
+  .dot.plan{background:var(--plan);}
+
+  h2{
+    font-family:"Barlow Condensed", sans-serif;
+    font-weight:700;
+    font-size:28px;
+    text-transform:uppercase;
+    letter-spacing:.02em;
+    margin:0 0 4px;
+    text-wrap:balance;
+  }
+  .section{
+    margin-top:64px;
+  }
+  .section-intro{
+    color:var(--muted);
+    max-width:64ch;
+    margin:0 0 28px;
+  }
+
+  .modules{
+    display:grid;
+    grid-template-columns:repeat(3,1fr);
+    gap:16px;
+  }
+  @media (max-width:760px){ .modules{grid-template-columns:1fr;} }
+  .card{
+    background:var(--surface);
+    border:1px solid var(--hairline);
+    border-left:3px solid var(--accent);
+    border-radius:10px;
+    padding:20px 20px 22px;
+    display:flex;
+    flex-direction:column;
+    gap:10px;
+  }
+  .card.core{--accent:var(--core);}
+  .card.memory{--accent:var(--memory);}
+  .card.gesture{--accent:var(--gesture);}
+  .card-tag{
+    font-family:"IBM Plex Mono", monospace;
+    font-size:11px;
+    letter-spacing:.1em;
+    text-transform:uppercase;
+    color:var(--accent);
+  }
+  .card h3{
+    font-family:"Barlow Condensed", sans-serif;
+    font-size:23px;
+    font-weight:700;
+    margin:0;
+    text-transform:uppercase;
+    letter-spacing:.01em;
+  }
+  .card p{
+    margin:0;
+    color:var(--muted);
+    font-size:14.5px;
+  }
+  .card ul{
+    margin:4px 0 0;
+    padding-left:18px;
+    font-size:14px;
+    color:var(--text);
+  }
+  .card li{margin-bottom:4px;}
+  .card .status{
+    margin-top:auto;
+    padding-top:12px;
+    font-family:"IBM Plex Mono", monospace;
+    font-size:11.5px;
+    letter-spacing:.04em;
+  }
+
+  .roadmap{
+    position:relative;
+    padding-left:32px;
+    border-left:1px solid var(--hairline);
+  }
+  .phase{
+    position:relative;
+    padding-bottom:32px;
+  }
+  .phase:last-child{padding-bottom:0;}
+  .phase::before{
+    content:attr(data-n);
+    position:absolute;
+    left:-32px;
+    top:1px;
+    width:23px;
+    height:23px;
+    transform:translateX(-50%);
+    background:var(--bg);
+    border:1px solid var(--hairline);
+    border-radius:50%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    font-family:"IBM Plex Mono",monospace;
+    font-size:11px;
+    color:var(--muted);
+  }
+  .phase h3{
+    font-family:"Barlow Condensed", sans-serif;
+    font-size:21px;
+    font-weight:700;
+    margin:0 0 4px;
+    text-transform:uppercase;
+  }
+  .phase p{margin:0 0 6px; color:var(--muted); font-size:14.5px; max-width:62ch;}
+  .phase .tag{
+    display:inline-block;
+    font-family:"IBM Plex Mono",monospace;
+    font-size:10.5px;
+    letter-spacing:.08em;
+    text-transform:uppercase;
+    padding:2px 8px;
+    border-radius:100px;
+    margin-bottom:8px;
+  }
+  .tag.core{background:var(--core-soft); color:var(--core);}
+  .tag.memory{background:var(--memory-soft); color:var(--memory);}
+  .tag.gesture{background:var(--gesture-soft); color:var(--gesture);}
+
+  pre{
+    background:var(--code-bg);
+    color:var(--code-text);
+    border-radius:8px;
+    padding:16px 18px;
+    overflow-x:auto;
+    font-family:"IBM Plex Mono", ui-monospace, monospace;
+    font-size:13px;
+    line-height:1.6;
+    margin:10px 0 0;
+  }
+  pre .c{color:var(--code-muted);}
+
+  .qlist{
+    display:flex;
+    flex-direction:column;
+    gap:12px;
+  }
+  .qitem{
+    display:flex;
+    gap:12px;
+    padding:14px 16px;
+    background:var(--surface);
+    border:1px solid var(--hairline);
+    border-radius:8px;
+  }
+  .qitem .box{
+    flex:none;
+    width:16px;height:16px;
+    margin-top:2px;
+    border:1.5px solid var(--muted);
+    border-radius:4px;
+  }
+  .qitem strong{display:block; font-size:14.5px;}
+  .qitem span{font-size:13.5px; color:var(--muted);}
+
+  .refs{
+    display:flex;
+    flex-direction:column;
+    gap:8px;
+    font-size:14px;
+  }
+  .refs a{color:var(--core); text-decoration:none; border-bottom:1px solid transparent;}
+  .refs a:hover{border-bottom-color:var(--core);}
+  .refs .src-tag{
+    font-family:"IBM Plex Mono",monospace;
+    font-size:11px;
+    color:var(--muted);
+    margin-right:8px;
+  }
+
+  footer{
+    margin-top:72px;
+    padding-top:20px;
+    border-top:1px solid var(--hairline);
+    color:var(--muted);
+    font-size:12.5px;
+    font-family:"IBM Plex Mono",monospace;
+  }
+
+  a:focus-visible, [tabindex]:focus-visible{
+    outline:2px solid var(--core);
+    outline-offset:2px;
+  }
+</style>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+
+<div class="wrap">
+
+  <div class="eyebrow">Plano de projeto &middot; v0.1 &middot; em aberto</div>
+  <h1>Jarvis Local</h1>
+  <p class="lede">Um assistente pessoal de IA que roda no seu computador, guarda memória no seu Obsidian, e ganha uma interface de controle por gesto de mão inspirada em holograma. Três módulos independentes que conversam entre si.</p>
+
+  <div class="status-row">
+    <span class="pill"><span class="dot ok"></span>Núcleo &mdash; pronto pra instalar</span>
+    <span class="pill"><span class="dot ok"></span>Memória (Obsidian) &mdash; pronto pra instalar</span>
+    <span class="pill"><span class="dot wip"></span>Holograma (gesto) &mdash; prototipagem</span>
+  </div>
+
+  <div class="section">
+    <div class="eyebrow">01 &middot; Arquitetura</div>
+    <h2>Três módulos, um projeto</h2>
+    <p class="section-intro">Cada peça resolve um problema diferente e pode ser construída (e testada) separadamente antes de ligar tudo junto.</p>
+
+    <div class="modules">
+      <div class="card core">
+        <div class="card-tag">Núcleo</div>
+        <h3>O cérebro</h3>
+        <p>OpenJarvis (Stanford, open source), com dois motores de raciocínio e busca própria &mdash; não fica preso só ao que já sabe.</p>
+        <ul>
+          <li>Ollama local pro dia a dia (rápido, privado)</li>
+          <li>Claude (Anthropic) na nuvem pra raciocínio pesado</li>
+          <li><code>web_search</code> nativo pra ir atrás de informação nova</li>
+          <li>Acessível do celular pelo navegador (via Tailscale)</li>
+        </ul>
+        <div class="status" style="color:var(--core)">&#9679; pronto pra instalar</div>
+      </div>
+
+      <div class="card memory">
+        <div class="card-tag">Memória</div>
+        <h3>O Obsidian</h3>
+        <p>Skill pronta que ensina o Jarvis a ler e escrever no seu vault já existente &mdash; notas, frontmatter, backlinks &mdash; sem reinventar nada.</p>
+        <ul>
+          <li>Skill "obsidian-skills" (kepano)</li>
+          <li>Vault: <code>C:\Users\kingo\Documents\Reynas</code></li>
+          <li>Base pra um digest diário, se você quiser depois</li>
+        </ul>
+        <div class="status" style="color:var(--memory)">&#9679; pronto pra instalar</div>
+      </div>
+
+      <div class="card gesture">
+        <div class="card-tag">Holograma</div>
+        <h3>O gesto</h3>
+        <p>Rastreamento de mão via webcam + sistema de partículas em TouchDesigner, reagindo à posição da mão no ar &mdash; estética Homem de Ferro.</p>
+        <ul>
+          <li>TouchDesigner + hand tracking</li>
+          <li>Partículas atraídas/repelidas pela mão</li>
+          <li>Ligação com o núcleo via OSC/WebSocket</li>
+        </ul>
+        <div class="status" style="color:var(--gesture)">&#9679; fase de protótipo</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="eyebrow">02 &middot; Ordem de construção</div>
+    <h2>Roteiro em fases</h2>
+    <p class="section-intro">Faz sentido montar de dentro pra fora: primeiro o cérebro funcionando sozinho, depois a memória, só depois a parte visual &mdash; que é a mais experimental e a que ainda vai mudar mais com os próximos vídeos.</p>
+
+    <div class="roadmap">
+      <div class="phase" data-n="1">
+        <span class="tag core">núcleo</span>
+        <h3>Fundação</h3>
+        <p>Instalar uv, Node e o OpenJarvis no Windows. Rodar <code>jarvis bootstrap</code> com Ollama local, validar com <code>jarvis ask</code>.</p>
+      </div>
+      <div class="phase" data-n="2">
+        <span class="tag core">núcleo</span>
+        <h3>Abrir pra fora</h3>
+        <p>Adicionar a chave da Anthropic pra ligar o Claude como segundo motor e ativar o <code>web_search</code> nativo. Escalada <strong>automática</strong>: o Jarvis decide sozinho quando o modelo local basta e quando vale chamar o Claude ou pesquisar na internet &mdash; sem precisar pedir toda vez.</p>
+      </div>
+      <div class="phase" data-n="3">
+        <span class="tag memory">memória</span>
+        <h3>Ligar o Obsidian</h3>
+        <p>Instalar a skill obsidian-skills apontando pro vault em <code>C:\Users\kingo\Documents\Reynas</code>. Testar pedindo pro Jarvis criar e buscar uma nota. Definir um formato padrão (frontmatter, tags).</p>
+      </div>
+      <div class="phase" data-n="4">
+        <span class="tag memory">memória</span>
+        <h3>Espelhar no segundo notebook</h3>
+        <p>Instalar o OpenJarvis também na outra máquina (mesmos passos da fase 1), com a mesma <code>ANTHROPIC_API_KEY</code>. Sincronizar o vault com <strong>Syncthing</strong> entre os dois &mdash; direto entre as máquinas, sem depender de nuvem de terceiro, e sem o problema de "arquivo fantasma" que o OneDrive tem (importante pro Jarvis, que lê/escreve nota sozinho). Cada notebook mantém seu próprio Ollama local &mdash; funciona mesmo offline ou com o outro desligado.</p>
+        <p style="margin-top:10px"><span class="tag ok" style="margin-bottom:0; background:var(--ok-soft); color:var(--ok)">sincronizado nos dois &mdash; feito</span></p>
+        <pre style="margin-top:6px">Notebook 1 (DESKTOP-F9ONJ98):
+  ID:      M3CILB2-EANXKNK-TMP2WP3-EGPPYKM-4SGHYTQ-DJCTUKD-4TZHW6Z-P5F3OAO
+  Vault:   C:\Users\kingo\Documents\Reynas
+
+Notebook 2 (DESKTOP-BCUP0AC):
+  ID:      ACB2Q5G...
+  Vault:   C:\Users\Reynas\Documents\Reynas
+
+Pasta compartilhada "Memoria Parcial Jarvis" (id: inwiy-nvknh)
+  Estado: Em sincronia &middot; 210 arquivos &middot; ~1,79 MiB</pre>
+      </div>
+      <div class="phase" data-n="5">
+        <span class="tag core">núcleo</span>
+        <h3>Acesso pelo celular</h3>
+        <p>Não existe app mobile oficial, mas dá pra chegar nele de duas formas: pelo navegador do celular (a interface web do Jarvis) ou por qualquer app compatível com OpenAI apontando pro <code>jarvis serve</code>. Instalar o Tailscale nos notebooks e no celular pra isso funcionar de qualquer lugar, não só na mesma Wi-Fi de casa.</p>
+      </div>
+      <div class="phase" data-n="6">
+        <span class="tag core">núcleo</span>
+        <h3>Voz (opcional)</h3>
+        <p>Decidir se entra já: local e grátis (faster-whisper + Kokoro, em pt-BR) ou premium na nuvem (ElevenLabs/OpenAI). Dá pra pular essa fase e ficar só em texto por enquanto.</p>
+      </div>
+      <div class="phase" data-n="7">
+        <span class="tag gesture">holograma</span>
+        <h3>Protótipo de gesto</h3>
+        <p>Seguir a trilha de tutoriais de TouchDesigner (rastreamento de mão, sistema de partículas, forças de atração) até ter um efeito reagindo à sua mão na webcam, ainda sem ligação com o núcleo.</p>
+      </div>
+      <div class="phase" data-n="8">
+        <span class="tag gesture">integração</span>
+        <h3>Unir tudo</h3>
+        <p>Conectar o patch do TouchDesigner ao núcleo via OSC ou WebSocket: um gesto vira um comando, uma resposta do Jarvis vira uma reação visual. Refinar a partir do uso real.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="eyebrow">03 &middot; Comandos reais</div>
+    <h2>Setup (Windows)</h2>
+    <p class="section-intro">Os vídeos de referência foram gravados num Mac, mas seu vault do Obsidian tá num PC Windows &mdash; então o instalador muda. O resto (config, skills) é igual nos dois sistemas.</p>
+
+    <pre><span class="c"># instalar o OpenJarvis (PowerShell)</span>
+irm https://open-jarvis.github.io/OpenJarvis/install.ps1 | iex
+
+<span class="c"># criar o config.toml (detecta hardware, gera engine + modelo padrão)</span>
+jarvis init
+
+<span class="c"># conferir se subiu certo</span>
+jarvis doctor
+jarvis ask "quem é você?"
+
+<span class="c"># adicionar a skill do Obsidian, apontando pro seu vault</span>
+jarvis skill install github:kepano/obsidian-skills --vault "C:\Users\kingo\Documents\Reynas"</pre>
+
+    <p class="section-intro" style="margin-top:28px">Sincronizar o vault entre os dois notebooks (Syncthing, em cada um):</p>
+
+    <pre><span class="c"># winget já vem no Windows 10/11</span>
+winget install Syncthing.Syncthing
+
+<span class="c"># abre o painel em localhost:8384 &mdash; nele você pareia os dois</span>
+<span class="c"># notebooks (troca de ID) e compartilha a pasta:</span>
+<span class="c">C:\Users\kingo\Documents\Reynas</span></pre>
+
+    <p class="section-intro" style="margin-top:28px">Pra abrir o núcleo pra fora (Claude + busca na web), em <code>~/.openjarvis/config.toml</code>:</p>
+
+    <pre><span class="c"># continua usando Ollama por padrão &mdash; rápido e privado</span>
+[engine]
+default = "ollama"
+
+[intelligence]
+default_model = "qwen3:8b"       <span class="c"># cérebro do dia a dia, local</span>
+fallback_model = "claude-sonnet" <span class="c"># entra quando o local não é suficiente</span>
+
+<span class="c"># chave da Anthropic (variável de ambiente, não fica no arquivo)</span>
+$env:ANTHROPIC_API_KEY = "sk-ant-..."
+
+<span class="c"># habilita a ferramenta de busca na internet</span>
+[tools.web_search]
+enabled = true</pre>
+
+    <p class="section-intro" style="margin-top:28px">Pra chegar nele pelo celular (de qualquer lugar, não só em casa):</p>
+
+    <pre><span class="c"># sobe um servidor compatível com clientes OpenAI, com streaming</span>
+jarvis serve
+
+<span class="c"># Tailscale em cada notebook + no celular &mdash; cria uma rede privada entre eles</span>
+<span class="c"># depois é só abrir, do celular, o endereço do notebook dentro dessa rede:</span>
+http://&lt;nome-do-notebook&gt;:5173   <span class="c"># painel web</span></pre>
+  </div>
+
+  <div class="section">
+    <div class="eyebrow">04 &middot; Pra decidirmos juntos</div>
+    <h2>Em aberto</h2>
+    <p class="section-intro">Isso aqui é o que muda o roteiro acima &mdash; me manda a resposta (ou os próximos vídeos) e eu atualizo o plano.</p>
+
+    <div class="qlist">
+      <div class="qitem">
+        <div class="box"></div>
+        <div><strong>Tamanho do modelo local</strong><span>Depende da RAM/GPU do seu PC Windows &mdash; define se dá pra rodar um modelo maior (melhor) ou precisa ficar num menor (mais leve).</span></div>
+      </div>
+      <div class="qitem">
+        <div class="box"></div>
+        <div><strong>Voz entra agora ou depois</strong><span>Começar só em texto é mais rápido de validar; voz local (grátis) ou premium pode vir mais pra frente.</span></div>
+      </div>
+      <div class="qitem">
+        <div class="box"></div>
+        <div><strong>O que o gesto realmente controla</strong><span>Girar um objeto 3D? Abrir um menu? Mostrar dados do Jarvis como partícula? Isso muda todo o patch do TouchDesigner.</span></div>
+      </div>
+      <div class="qitem">
+        <div class="box"></div>
+        <div><strong>Mais vídeos/referências</strong><span>Qualquer novo exemplo que você mandar pode adicionar, remover ou reordenar fases.</span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="section">
+    <div class="eyebrow">Fontes</div>
+    <div class="refs">
+      <div><span class="src-tag">núcleo</span><a href="https://github.com/open-jarvis/OpenJarvis" target="_blank" rel="noopener">github.com/open-jarvis/OpenJarvis</a></div>
+      <div><span class="src-tag">núcleo</span><a href="https://openjarvis.stanford.edu/" target="_blank" rel="noopener">openjarvis.stanford.edu</a></div>
+      <div><span class="src-tag">memória</span><a href="https://github.com/kepano/obsidian-skills" target="_blank" rel="noopener">github.com/kepano/obsidian-skills</a></div>
+      <div><span class="src-tag">núcleo</span><a href="https://open-jarvis.github.io/OpenJarvis/architecture/engine/" target="_blank" rel="noopener">open-jarvis.github.io &mdash; arquitetura de engines (Ollama, Claude, etc.)</a></div>
+      <div><span class="src-tag">núcleo</span><a href="https://open-jarvis.github.io/OpenJarvis/getting-started/configuration/" target="_blank" rel="noopener">open-jarvis.github.io &mdash; configuração (config.toml, web_search)</a></div>
+      <div><span class="src-tag">celular</span><a href="https://open-jarvis.github.io/OpenJarvis/" target="_blank" rel="noopener">open-jarvis.github.io &mdash; jarvis serve (servidor compatível com OpenAI)</a></div>
+      <div><span class="src-tag">holograma</span><a href="https://www.youtube.com/watch?v=0agyZ8gVZ1E" target="_blank" rel="noopener">Hand attracted particles &mdash; TouchDesigner tutorial (Outsanda)</a></div>
+    </div>
+  </div>
+
+  <footer>jarvis-local &middot; documento vivo &middot; atualizado conforme a conversa avança</footer>
+
+</div>
