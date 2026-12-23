@@ -1,0 +1,8 @@
+{
+  "raizes": ["C:/Users/SEU_USUARIO/Documents"],
+  "profundidade": 4,
+  "vault": "C:/Users/SEU_USUARIO/Documents/SEU_VAULT",
+  "ignorar": ["pasta-que-nao-interessa"],
+  "nomes": { "Projeto_Jarvis": "Ultron" },
+  "apelidos": { "Projeto_Jarvis": ["ultron", "jarvis"], "Projeto_SecondBrain3D": ["second brain", "segundo cerebro", "galaxia"] }
+}

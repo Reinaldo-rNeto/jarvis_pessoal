@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<!--
+  DASHBOARD DO ULTRON
+  O que é?       Um painel pronto sobre qualquer projeto, sobre tudo junto ou sobre um tema ("segurança", "voz").
+  Como usar?     No Ultron: "dashboard do missões", "dashboard da semana", "relatório do second brain". Ou dois cliques aqui.
+  De onde vêm os números?  Do histórico do git e do seu vault, juntados pelo coletar.py em dados.js.
+  Atualizar      Dois cliques em atualizar.bat, ou deixe rodando: python coletar.py com a opção observar (veja o README)
+  Teclas         1 a 4 trocam a página, / escolhe outro assunto, Esc volta.
+-->
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Dashboard do Ultron</title><link rel="stylesheet" href="css/estilo.css"></head><body>
+<div id="fundo"></div>
+<nav id="lado" aria-label="Páginas"></nav>
+<main id="painel"><header id="cab"><div><h1 id="titulo">Dashboard</h1><p id="sub"></p></div><div id="periodo" role="group" aria-label="Período"></div><button id="fixar" hidden></button></header><div id="pagina"></div><p id="fonte"></p></main>
+<nav id="doca" aria-label="Assuntos"></nav>
+<div id="escolha" hidden><div><input id="busca" type="text" placeholder="Projeto ou qualquer assunto" aria-label="Projeto ou assunto" autocomplete="off"><div id="opcoes"></div></div></div>
+<script src="js/calculo.js"></script><script src="js/graficos.js"></script><script src="js/app.js"></script>
+</body></html>
