@@ -14,8 +14,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria. observadores: ver observadores.js. clima: ver noticias_clima.js.
-const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, clima: { cidade: 'Recife', latitude: -8.05, longitude: -34.88 }, programas: {}, pastas: {}, sites: {} };
+// segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria. observadores: ver observadores.js. clima: ver noticias_clima.js. agenda: ver agenda.js.
+const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, clima: { cidade: 'Recife', latitude: -8.05, longitude: -34.88 }, agenda: '', programas: {}, pastas: {}, sites: {} };
 const BARRA = { largura: 720, altura: 96 }; // espaço reservado no topo; o que sobra fica transparente
 const PAINEL = 430; // altura da barra enquanto ela mostra os aplicativos
 
@@ -70,6 +70,16 @@ function lerClima(bruto, erros) {
   return PADRAO.clima;
 }
 
+// Endereço secreto do Google Agenda. Errado: fica sem agenda e entra em "erros", só com o nome do campo, nunca com o endereço.
+function lerAgenda(bruto, erros) {
+  if (bruto === undefined || bruto === '') return '';
+  let u = null;
+  try { u = new URL(bruto); } catch { /* não é endereço */ }
+  if (u && u.protocol === 'https:' && u.hostname === 'calendar.google.com' && !u.username && !u.password && !u.port && /^\/calendar\/ical\/.+\.ics$/.test(u.pathname)) return u.href;
+  erros.push('agenda');
+  return '';
+}
+
 // Lê o config local. Campo que falta ou veio errado usa o padrão.
 function lerConfig(arquivo) {
   let bruto;
@@ -82,7 +92,7 @@ function lerConfig(arquivo) {
   const erros = [], cadastro = (grupo) => lerCadastro(bruto?.[grupo], grupo, erros);
   const lido = {
     atalho: texto('atalho'), segundoCerebro: texto('segundoCerebro'), atalhoPanico: texto('atalhoPanico'),
-    modoReal: bruto?.modoReal === true, observadores: bruto?.observadores !== false, clima: lerClima(bruto?.clima, erros),
+    modoReal: bruto?.modoReal === true, observadores: bruto?.observadores !== false, clima: lerClima(bruto?.clima, erros), agenda: lerAgenda(bruto?.agenda, erros),
     programas: cadastro('programas'), pastas: cadastro('pastas'), sites: cadastro('sites'),
   };
   return { ...lido, aviso: erros.length ? `Ignorei um cadastro errado no config.json: ${erros.join(', ')}.` : '' };

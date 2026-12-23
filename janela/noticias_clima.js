@@ -1,5 +1,5 @@
 /*
-  Clima e notícias: a única parte do Ultron que usa a internet.
+  Clima e notícias. Só este arquivo e o agenda.js usam a internet, e o agenda.js aproveita o baixar e o guardar daqui.
 
   O que faz: criarNoticiasClima({ cidade, latitude, longitude }) devolve duas funções:
     ler(buscar)      { clima, noticias, noticiasDe }. Com buscar = false, devolve só o que já tem, sem usar a internet.
@@ -46,7 +46,7 @@ const chove = (c) => (c >= 51 && c <= 67) || (c >= 80 && c <= 82) || c >= 95;
 
 // Baixa um texto. Só https, sem seguir redirecionamento, com prazo e tamanho máximo.
 // Usa o fetch do Node, que não passa pelo bloqueio de internet da janela (esse vale para as páginas).
-async function baixar(url, buscar = fetch) {
+async function baixar(url, buscar = fetch, limite = LIMITE) {
   if (!url.startsWith('https://')) throw new Error('só https');
   const r = await buscar(url, { redirect: 'error', signal: AbortSignal.timeout(PRAZO) });
   if (!r.ok) { await r.body?.cancel(); throw new Error(`resposta ${r.status}`); }
@@ -54,7 +54,7 @@ async function baixar(url, buscar = fetch) {
   let total = 0;
   for await (const parte of r.body) { // conta enquanto baixa, para parar antes de encher a memória
     total += parte.length;
-    if (total > LIMITE) throw new Error('resposta grande demais');
+    if (total > limite) throw new Error('resposta grande demais');
     partes.push(parte);
   }
   return Buffer.concat(partes).toString('utf8');
@@ -110,6 +110,23 @@ function entenderNoticias(xml, fonte) {
   return certas;
 }
 
+// Guarda o último resultado bom de um endereço e decide quando buscar de novo
+function guardar(url, entender, { buscar, agora, vale = VALE }) {
+  const g = { valor: null, quando: 0, tentou: -Infinity, andamento: null };
+  const passou = (desde, prazo) => Math.abs(agora() - desde) >= prazo; // abs: o relógio do PC pode voltar
+  g.velho = () => g.valor !== null && passou(g.quando, vale);
+  g.atualizar = () => {
+    if (g.andamento) return g.andamento;
+    if ((g.valor !== null && !g.velho()) || !passou(g.tentou, RETENTAR)) return null;
+    g.tentou = agora();
+    g.andamento = buscar(url).then((t) => { g.valor = entender(t); g.quando = agora(); })
+      .catch(() => { /* fica o último dado bom; a tela mostra a hora dele */ })
+      .finally(() => { g.andamento = null; });
+    return g.andamento;
+  };
+  return g;
+}
+
 // buscar e agora vêm de fora só para o teste poder usar uma internet e um relógio de mentira
 function criarNoticiasClima({ cidade, latitude, longitude, buscar = baixar, agora = Date.now }) {
   const previsao = 'https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
@@ -118,28 +135,12 @@ function criarNoticiasClima({ cidade, latitude, longitude, buscar = baixar, agor
   });
   const mostradas = new Map(); // link -> nome do site, de tudo que já foi para a tela
 
-  // Guarda o último resultado bom de um endereço e decide quando buscar de novo
-  function guardar(url, entender) {
-    const g = { valor: null, quando: 0, tentou: -Infinity, andamento: null };
-    const passou = (desde, prazo) => Math.abs(agora() - desde) >= prazo; // abs: o relógio do PC pode voltar
-    g.velho = () => g.valor !== null && passou(g.quando, VALE);
-    g.atualizar = () => {
-      if (g.andamento) return g.andamento;
-      if ((g.valor !== null && !g.velho()) || !passou(g.tentou, RETENTAR)) return null;
-      g.tentou = agora();
-      g.andamento = buscar(url).then((t) => { g.valor = entender(t); g.quando = agora(); })
-        .catch(() => { /* fica o último dado bom; a tela mostra a hora dele */ })
-        .finally(() => { g.andamento = null; });
-      return g.andamento;
-    };
-    return g;
-  }
-  const clima = guardar(previsao, entenderClima);
+  const clima = guardar(previsao, entenderClima, { buscar, agora });
   const sites = FONTES.map((f) => guardar(f.feed, (xml) => {
     const lidas = entenderNoticias(xml, f);
     if (!lidas.length) throw new Error('nenhuma manchete'); // o site mudou de formato: melhor manter as antigas
     return lidas;
-  }));
+  }, { buscar, agora }));
 
   async function ler(podeBuscar = true) {
     if (podeBuscar) await Promise.all([clima, ...sites].map((g) => g.atualizar()));
@@ -154,4 +155,4 @@ function criarNoticiasClima({ cidade, latitude, longitude, buscar = baixar, agor
   return { ler, materia };
 }
 
-module.exports = { FONTES, criarNoticiasClima, entenderClima, entenderNoticias, baixar };
+module.exports = { FONTES, criarNoticiasClima, entenderClima, entenderNoticias, baixar, guardar };

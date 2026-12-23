@@ -129,3 +129,17 @@ test('config: só entra cadastro certo, e o errado vira aviso', (t) => {
   }
   for (const v of [[], 'x', 5]) assert.deepEqual(ler({ programas: v }).programas, {});
 });
+
+test('config: endereço da agenda só do Google, e o errado não aparece no aviso', (t) => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-'));
+  t.after(() => fs.rmSync(pasta, { recursive: true }));
+  const arq = path.join(pasta, 'config.json'), ler = (agenda) => { fs.writeFileSync(arq, JSON.stringify({ agenda })); return lerConfig(arq); };
+  const certo = 'https://calendar.google.com/calendar/ical/alguem%40exemplo.com/private-0a1b/basic.ics';
+  assert.deepEqual([ler(certo).agenda, ler(certo).aviso], [certo, '']);
+  assert.deepEqual([ler('').agenda, ler('').aviso], ['', '']);
+  for (const ruim of ['http://calendar.google.com/calendar/ical/x/private-segredo/basic.ics', 'https://calendar.google.com.golpe.com/calendar/ical/x/private-segredo/basic.ics', 'https://a:b@calendar.google.com/calendar/ical/x/private-segredo/basic.ics',
+    'https://calendar.google.com:8443/calendar/ical/x/private-segredo/basic.ics', 'https://calendar.google.com/calendar/embed?src=segredo', 'segredo', 5, null, {}]) {
+    assert.equal(ler(ruim).agenda, '', String(ruim));
+    assert.match(ler(ruim).aviso, /agenda/); assert.doesNotMatch(ler(ruim).aviso, /segredo/);
+  }
+});
