@@ -27,6 +27,8 @@
   - "Sem internet" inclui chamada de vídeo e download? Sim. O WebRTC não passa pelo bloqueio de endereços, então tem
     o próprio bloqueio, em duas partes. Download é sempre cancelado.
   - Os dados das áreas se atualizam sozinhos? Sim, enquanto o Ultron estiver aberto. Quem cuida é o observadores.js.
+  - E as medidas do PC no painel? São só leitura, no saude.js, e só enquanto a tela pede: na tela cheia ou quando você
+    pergunta. Não passam pelo modo simulado nem pela trava, porque não mexem em nada.
   - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
     Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
@@ -40,6 +42,7 @@ const { capturarTela } = require('./captura');
 const { criarExecutores } = require('./executores');
 const { criarObservadores } = require('./observadores');
 const { criarRegistro } = require('./registro');
+const { criarSaude } = require('./saude');
 const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, linkLiberado, tipoDaImagem } = require('./regras');
 
 const TELA = path.join(__dirname, 'tela');
@@ -254,6 +257,9 @@ function responderAcao(e, codigo, sim) {
   registrar('desconhecida', 'barrada');
   return { resultado: 'barrada', texto: 'Essa resposta não veio da minha tela.' };
 }
+const medirSaude = criarSaude();
+ipcMain.handle('saude', lerSaude);
+async function lerSaude(e) { return confiavel(e) ? medirSaude() : null; }
 ipcMain.on('teclado', (e) => { if (confiavel(e) && naBarra()) { focavel(true); win.focus(); } });
 
 if (!app.requestSingleInstanceLock()) app.quit(); // já tem um aberto: ele aparece e este sai
@@ -298,4 +304,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, ver: () => ({ win, estado, config, trava }) };

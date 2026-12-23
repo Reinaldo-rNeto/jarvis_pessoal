@@ -2,11 +2,11 @@
   Ponte entre a tela e o Electron. É a única porta que a página tem para fora.
 
   O que faz: oferece window.ultron com o mínimo: trocar o estado da janela, pedir o teclado, pedir uma
-  ação no PC, responder a uma confirmação, saber quando o estado mudou e o que houve com um link clicado.
+  ação no PC, responder a uma confirmação, ler as medidas do PC, saber quando o estado mudou e o que houve com um link clicado.
 
   Perguntas rápidas:
   - A tela consegue abrir programa ou ler arquivo por aqui? Não. Ela só pede, pelo nome da ação. O main.js
-    confere e decide. Só existem os seis itens abaixo.
+    confere e decide. Só existem os sete itens abaixo.
   - As áreas (segundo cérebro, escritório, dashboard) têm esta ponte? Não. Ela só existe na página principal.
   - Por que não entregar o ipcRenderer inteiro? Porque a página poderia mandar qualquer mensagem.
 */
@@ -18,6 +18,7 @@ contextBridge.exposeInMainWorld('ultron', {
   teclado: () => ipcRenderer.send('teclado'), // a barra só recebe o teclado quando você clica no campo
   acao: (nome, parametros) => ipcRenderer.invoke('acao', nome, parametros), // devolve { resultado, texto }; a lista está em acoes.js
   responder: (codigo, sim) => ipcRenderer.invoke('responder', codigo, sim), // codigo: o que veio na pergunta
+  saude: () => ipcRenderer.invoke('saude'), // só números, em porcentagem e graus; a lista está em saude.js
   // fn(nome, dados): dados traz o papel de parede, os nomes cadastrados e onde a janela está dentro do monitor
   aoMudar: (fn) => { ipcRenderer.on('mudou', (_e, nome, dados) => fn(nome, dados)); },
   aoLink: (fn) => { ipcRenderer.on('link', (_e, nome, abriu) => fn(nome, abriu)); }, // nome vazio: link barrado

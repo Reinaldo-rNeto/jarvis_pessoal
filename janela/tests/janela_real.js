@@ -27,7 +27,7 @@ regras.lerConfig = () => ({ ...regras.PADRAO, aviso: '', observadores: false, pr
 // Um clique seu no "Sim" durante o teste não pode bloquear nem suspender o PC: aqui essas duas ações só fingem.
 const pecas = require('../executores'), { criarExecutores } = pecas;
 pecas.criarExecutores = (o) => ({ ...criarExecutores(o), bloquear_tela: async () => 'Bloqueio de mentira.', suspender: async () => 'Suspensão de mentira.' });
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, ver } = require('../main');
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -114,6 +114,13 @@ app.whenReady().then(async () => {
     confere('ação fora da lista é barrada', await js("window.ultron.acao('desligar',{}).then((r)=>r.resultado==='barrada')"));
     const area = win.webContents.mainFrame.frames.find((f) => f.url.startsWith('ultron://dashboard/'));
     confere('pedido vindo de uma área é barrado', !!area && pedirAcao({ sender: win.webContents, senderFrame: area }, 'tirar_print', {}).resultado === 'barrada');
+    // Saúde do PC: números de verdade no painel e na resposta
+    const painel = () => js("[...document.querySelectorAll('#pc .med b')].map((b)=>b.textContent).join()");
+    confere('painel com as medidas do PC', await ate(async () => /^\d+%,\d+%,(\d+%|—),(\d+%|—),\d+%,(\d+ °C|—)$/.test(await painel()), 5000), await painel());
+    confere('a barrinha acompanha o número', await js("[...document.querySelectorAll('#pc .med')].filter((m)=>m.querySelector('i')).every((m)=>{const t=m.querySelector('b').textContent;return m.querySelector('i').style.getPropertyValue('--v')===(t==='—'?'0%':t)})"));
+    await js("void pedir('como está meu PC?')");
+    confere('responde como está o PC', await ate(async () => /^(Tudo bem|Atenção)/.test(await fala()), 5000), await fala());
+    confere('uma área não lê as medidas', !!area && await lerSaude({ sender: win.webContents, senderFrame: area }) === null);
     confere('atalho de pânico registrado', globalShortcut.isRegistered(config.atalhoPanico), config.atalhoPanico);
     config.modoReal = true; panico();
     confere('com o pânico nada executa, nem no modo real', /travadas/.test(await pedido('abre o spotify')) && await js('!ocupado'), await fala());
@@ -225,14 +232,14 @@ app.whenReady().then(async () => {
       await js(`void pedir(${JSON.stringify(t)})`); await espera(150);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"), await js("document.querySelector('#txt2').textContent"));
     }
-    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.', 'Fechei a janela. Segue em segundo plano.', 'Ainda aberto. Veja se ele pede para salvar.', 'O tempo acabou. Não fiz nada.', 'Fechar Visual Studio Code?']) {
+    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.', 'Fechei a janela. Segue em segundo plano.', 'Ainda aberto. Veja se ele pede para salvar.', 'O tempo acabou. Não fiz nada.', 'Fechar Visual Studio Code?', 'Tudo bem. Processador 100%, memória 89%.', 'Atenção: placa a 100 °C, memória 100% e mais 2.', 'Não consegui medir o PC agora.']) {
       await js(`falar(${JSON.stringify(t)})`);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
     }
     await foto(win, 'barra-resposta');
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.

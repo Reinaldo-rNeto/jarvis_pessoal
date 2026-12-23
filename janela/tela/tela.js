@@ -12,6 +12,7 @@
     "mostra o escritório", "manda eles trabalharem", "mostra o prédio"
     "dashboard do missões", "dashboard da semana"; com ele aberto, basta "e o missões?"
     "fecha"                      fecha a área aberta
+    "como está meu pc?"         mede na hora e avisa se algo está no limite
     "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
 
@@ -21,6 +22,7 @@
   Perguntas rápidas:
   - Ele já me ouve? Não. A voz entra em outra etapa; por enquanto, só escrito.
   - Ele já mexe no PC? Só com o modo real ligado. A tela apenas pede; quem confere e faz é o processo principal.
+  - Os números do painel são de verdade? Sim, medidos a cada 3 segundos, só com a tela cheia à vista. "—" é sem leitura.
   - O que fica guardado? O modo e a instabilidade, no armazenamento da própria janela.
 */
 'use strict';
@@ -90,6 +92,14 @@ async function pedirAcao(p) {
   if (i >= 0) abrir(i, item.nome, r.resultado === 'feita' ? 'Abrindo' : 'Simulando', r.texto); else falar(r.texto);
 }
 
+// ---- Saúde do PC: quem mede é o processo principal ----
+const lerPC = () => window.ultron.saude().catch(() => null);
+async function contarSaude() {
+  ir('pensando');
+  const m = await lerPC();
+  if (ult.estado === 'pensando') falar(fraseDaSaude(m)); // se você pediu outra coisa no meio, não atropela
+}
+
 // ---- Confirmação: a pergunta fica na tela por 15 segundos. O prazo que vale é o do processo principal ----
 const contagem = (texto) => document.querySelectorAll('.bt.nao').forEach((b) => { b.textContent = texto; });
 // Tira a pergunta da tela e devolve o código dela, ou null se não havia nenhuma
@@ -130,6 +140,7 @@ function pedir(texto) {
   }
   const est = t.match(/^estado (\w+)$/);
   if (est && Object.hasOwn(ES, est[1])) return ir(est[1]);
+  if (entenderSaude(t)) return contarSaude();
   const acao = entenderAcao(t, cadastro);
   if (acao && !acao.semCadastro) return pedirAcao(acao);
   if (/\b(volta|vai)\b.*\bbarra\b/.test(t)) return window.ultron.estado('barra');
@@ -169,7 +180,7 @@ window.ultron.aoMudar((nome, m) => {
   corpo.classList.toggle('mini', ult.mini);
   corpo.classList.toggle('cheia-tela', !ult.mini);
   trocarForma();
-  if (ult.mini) document.activeElement.blur(); else relogio();
+  if (ult.mini) document.activeElement.blur(); else { relogio(); mostrarPC(); }
 });
 
 // ---- Botões, campos e teclas ----
@@ -191,22 +202,27 @@ addEventListener('keydown', (e) => {
   if (tecla === 'f') window.ultron.estado('barra'); else if (k) alternarArea(k);
 });
 
-// ---- Relógio de verdade e medidas de exemplo ----
-const PC = [['Processador', 18], ['Memória', 61], ['Placa de vídeo', 24], ['Memória de vídeo', 38], ['Disco', 47]];
-$('#pc').innerHTML = PC.map((p) => `<div class="med">${p[0]}<b></b><i></i></div>`).join('') + '<div class="med">Temperatura<b>58 °C</b></div>';
+// ---- Relógio e medidas do PC ----
+// Nome na tela e nome da medida no saude.js. A temperatura é a única sem barrinha.
+const PC = [['Processador', 'processador'], ['Memória', 'memoria'], ['Placa de vídeo', 'placa'], ['Memória de vídeo', 'memoriaPlaca'], ['Disco', 'disco'], ['Temperatura da placa', 'temperatura']];
+$('#pc').innerHTML = PC.map(([nome, k]) => `<div class="med">${nome}<b>—</b>${k === 'temperatura' ? '' : '<i></i>'}</div>`).join('');
+async function mostrarPC() {
+  if (janela !== 'cheia' || area) return; // com uma área por cima, o painel não aparece
+  const m = await lerPC();
+  document.querySelectorAll('#pc .med').forEach((linha, i) => {
+    const k = PC[i][1], v = m ? m[k] : null;
+    linha.querySelector('b').textContent = v === null ? '—' : v + (k === 'temperatura' ? ' °C' : '%');
+    linha.querySelector('i')?.style.setProperty('--v', (v ?? 0) + '%');
+  });
+}
 function relogio() {
   if (janela !== 'cheia') return;
   const d = new Date(), t = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   $('#hora').textContent = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
   $('#data').textContent = t[0].toUpperCase() + t.slice(1);
-  document.querySelectorAll('#pc .med').forEach((m, i) => {
-    if (!PC[i]) return;
-    const v = Math.round(PC[i][1] + (i < 3 ? Math.random() * 7 - 3 : 0));
-    m.querySelector('b').textContent = v + '%';
-    m.querySelector('i').style.setProperty('--v', v + '%');
-  });
 }
 setInterval(relogio, 2000);
+setInterval(mostrarPC, 3000);
 
 // ---- Começo ----
 ult.bruto = guardado('ultron-modo') === 'bruto';

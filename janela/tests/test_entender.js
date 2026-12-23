@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { entenderArea, entenderAcao } = require('../tela/entender');
+const { entenderArea, entenderAcao, entenderSaude, fraseDaSaude } = require('../tela/entender');
 
 test('abre cada área pelo nome', () => {
   for (const t of ['mostra o second brain', 'segundo cerebro', 'abre meu cerebro', 'galaxia']) assert.deepEqual(entenderArea(t, null), { area: 'cerebro' }, t);
@@ -75,4 +75,21 @@ test('desligar e reiniciar são recusados', () => {
 });
 test('as ações não roubam os outros pedidos', () => {
   for (const t of ['', 'fecha', 'volta', 'fecha o dashboard', 'mostra o escritorio', 'dashboard da semana', 'procura print no segundo cerebro', 'procura docker', 'tela cheia', 'some', 'manda eles trabalharem', 'volta pra barra', 'tira do mudo', 'que horas sao']) assert.equal(entenderAcao(t, LISTA), null, t);
+});
+
+test('entende quando perguntam como está o PC', () => {
+  for (const t of ['como esta meu pc?', 'ultron, como ta o pc', 'como anda o meu computador', 'como vai a maquina?', 'saude do pc', 'como esta a saude do meu notebook?']) assert.equal(entenderSaude(t), true, t);
+  for (const t of ['', 'como esta o projeto', 'saude do missoes', 'suspende o pc', 'desliga o pc', 'procura saude do pc no segundo cerebro']) assert.equal(entenderSaude(t), false, t);
+});
+const BEM = { processador: 18, memoria: 61, placa: 24, memoriaPlaca: 38, disco: 47, temperatura: 58 };
+test('responde como está o PC, com o problema primeiro', () => {
+  assert.equal(fraseDaSaude(BEM), 'Tudo bem. Processador 18%, memória 61%.');
+  assert.equal(fraseDaSaude({ ...BEM, memoria: 92 }), 'Atenção: memória 92%.');
+  assert.equal(fraseDaSaude({ ...BEM, disco: 95, temperatura: 88 }), 'Atenção: placa a 88 °C, disco 95%.');
+  assert.equal(fraseDaSaude({ ...BEM, processador: 97, memoria: 92, disco: 95 }), 'Atenção: memória 92%, disco 95% e mais 1.');
+  assert.equal(fraseDaSaude({ ...BEM, placa: 99 }), 'Tudo bem. Processador 18%, memória 61%.'); // placa cheia é normal em jogo
+});
+test('sem leitura, não diz que está tudo bem', () => {
+  for (const m of [null, { ...BEM, processador: null, memoria: null }, { ...BEM, memoria: null }]) assert.equal(fraseDaSaude(m), 'Não consegui medir o PC agora.');
+  assert.equal(fraseDaSaude({ ...BEM, placa: null, memoriaPlaca: null, temperatura: null }), 'Tudo bem. Processador 18%, memória 61%.');
 });

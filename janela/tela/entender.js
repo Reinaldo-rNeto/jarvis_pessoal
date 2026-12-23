@@ -1,5 +1,5 @@
 /*
-  Entende pedidos sobre as áreas (segundo cérebro, escritório e dashboard) e sobre as ações no PC.
+  Entende pedidos sobre as áreas (segundo cérebro, escritório e dashboard), as ações no PC e a saúde do PC.
 
   O que faz: recebe a frase sem acento e em minúsculas, mais a área aberta agora, e diz o que fazer.
   Não mexe na tela; por isso dá para testar sem abrir a janela (npm test).
@@ -17,10 +17,13 @@
     { recusa: true }        desligar ou reiniciar, que ele não faz
     null                    não era uma ação
 
+  entenderSaude diz se perguntaram como está o PC; fraseDaSaude monta a resposta com as medidas do saude.js.
+
   Perguntas rápidas:
   - "dashboard do second brain" abre qual? O dashboard, falando do Second Brain. Por isso ele é testado primeiro.
   - Quem entende o assunto do dashboard? A própria página dele, que recebe a frase inteira.
   - Entender errado é perigoso? Não. Aqui só sai um nome de ação; quem confere e decide é o acoes.js.
+  - Quando a resposta vira "Atenção"? Nos limites da lista LIMITES, no fim deste arquivo.
 */
 'use strict';
 const PEDE = {
@@ -102,4 +105,26 @@ function entenderAcao(t, lista) {
   return m && !fechar ? { semCadastro: alvo } : null; // "fecha" sem cadastro pode ser com uma área
 }
 
-if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao }; // só para o teste no Node
+// ---- Saúde do PC ----
+const PERGUNTA_DO_PC = /^(?:como (?:esta|ta|anda|vai) )?(?:(?:o|a) )?(?:saude d[oa] )?(?:(?:meu|minha|este|esse) )?(?:pc|computador|notebook|maquina)$/;
+function entenderSaude(t) {
+  t = t.replace(/^ultron[ ,]*/, '').replace(/[\s,.!?]+$/, '');
+  return /^(como|a saude|saude) /.test(t) && PERGUNTA_DO_PC.test(t);
+}
+
+// A partir daqui a resposta avisa, na ordem do que é mais urgente. Placa de vídeo cheia não entra: em jogo, é o normal.
+const LIMITES = [
+  ['temperatura', 85, (v) => `placa a ${v} °C`],
+  ['memoria', 90, (v) => `memória ${v}%`],
+  ['disco', 90, (v) => `disco ${v}%`],
+  ['processador', 90, (v) => `processador ${v}%`],
+];
+// A frase precisa caber na barra: no máximo dois avisos, e o resto só contado. O painel mostra tudo.
+function fraseDaSaude(m) {
+  if (!m || m.processador === null || m.memoria === null) return 'Não consegui medir o PC agora.';
+  const avisos = LIMITES.filter(([k, limite]) => m[k] !== null && m[k] >= limite).map(([k, , frase]) => frase(m[k]));
+  if (!avisos.length) return `Tudo bem. Processador ${m.processador}%, memória ${m.memoria}%.`;
+  return `Atenção: ${avisos.slice(0, 2).join(', ')}${avisos.length > 2 ? ` e mais ${avisos.length - 2}` : ''}.`;
+}
+
+if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao, entenderSaude, fraseDaSaude }; // só para o teste no Node
