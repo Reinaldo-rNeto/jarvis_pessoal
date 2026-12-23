@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<!--
+  ESCRITÓRIO DO ULTRON
+  O que é?        Um escritório 3D só para olhar: o chefe distribui pedidos, a equipe trabalha e, na folga, cada um vive.
+  Como usar?      Dois cliques neste arquivo. Arraste para girar, roda para aproximar, clique em alguém para ver a ficha.
+  Teclas          P prédio ou escritório, T chamar pro trabalho ou dar folga, Esc voltar.
+  É de verdade?   Não. O trabalho é simulado e nada do Claude é lido. A vida deles também é simulação, sem internet.
+  Tem roteiro?    Não. Cada um escolhe o que fazer pelo que está sentindo e por quem gosta (js/vida.js).
+  E o Ultron?     Abre esta página com ?embutido=1, já carregada e parada (js/app.js).
+-->
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Escritório do Ultron</title><link rel="stylesheet" href="css/estilo.css"></head><body>
+<div id="cena"></div><div id="baloes"></div>
+<header id="topo" class="vidro"><h1>Escritório</h1><p id="estado" aria-live="polite"></p></header>
+<aside id="feed" class="vidro" hidden><h2>Agora há pouco</h2><ul></ul></aside>
+<aside id="ficha" class="vidro" hidden><header><strong id="fnome"></strong><button id="fx">Fechar</button></header><p id="ffaz"></p><p id="frel"></p><div id="necs"></div></aside>
+<nav id="acoes"><button id="bexp" class="vidro"></button><div class="dupla vidro"><button id="bsala" aria-pressed="true">Escritório</button><button id="bpredio" aria-pressed="false">Prédio</button></div></nav>
+<p id="erro" hidden>Este navegador não conseguiu iniciar o 3D. Tente no Chrome ou Edge, com aceleração de hardware ligada.</p>
+<script src="vendor/three/three.min.js"></script><script src="vendor/three/CopyShader.js"></script><script src="vendor/three/LuminosityHighPassShader.js"></script><script src="vendor/three/EffectComposer.js"></script><script src="vendor/three/RenderPass.js"></script><script src="vendor/three/ShaderPass.js"></script><script src="vendor/three/UnrealBloomPass.js"></script><script src="vendor/three/OrbitControls.js"></script>
+<script src="js/config.js"></script><script src="js/mapa.js"></script><script src="js/vida.js"></script><script src="js/expediente.js"></script><script src="js/cenario.js"></script><script src="js/personagens.js"></script><script src="js/app.js"></script>
+</body></html>

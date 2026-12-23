@@ -1,0 +1,21 @@
+/*
+  Escritório do Ultron: textos e botões por cima da cena, em vidro, no mesmo estilo da interface do Ultron.
+  Dentro do Ultron (.embutido) o canto de baixo à esquerda fica livre para ele.
+*/
+:root{--cor:#8c92ff;--txt2:#c6cbea;--noite:12,13,34}.bruto{--cor:#ff5a4b;--txt2:#f0cbc5;--noite:30,8,10}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:#090a1c;color:#f3f4ff;font:14px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#cena{position:fixed;inset:0}#cena canvas{display:block;touch-action:none}
+.vidro{background:linear-gradient(150deg,rgba(255,255,255,.15),rgba(255,255,255,.03) 45%),rgba(var(--noite),.42);-webkit-backdrop-filter:blur(10px) saturate(1.3);backdrop-filter:blur(10px) saturate(1.3);border:1px solid rgba(255,255,255,.22);border-top-color:rgba(255,255,255,.5);box-shadow:0 12px 34px rgba(0,0,12,.3);text-shadow:0 1px 3px rgba(var(--noite),.8)}
+#topo{position:fixed;left:28px;top:24px;pointer-events:none;border-radius:22px;padding:12px 20px 14px}#topo h1{font-size:21px;font-weight:600;line-height:1.2}#topo p{color:var(--txt2);font-size:14px}
+#feed{position:fixed;right:28px;top:24px;width:290px;border-radius:22px;padding:14px 18px;pointer-events:none}#feed h2{font-size:13px;font-weight:600;color:var(--txt2);margin-bottom:6px}#feed ul{list-style:none;padding:0}
+#feed li{padding:5px 0 5px 16px;position:relative;opacity:.72}#feed li:first-child{opacity:1}#feed li::before{content:"";position:absolute;left:0;top:12px;width:7px;height:7px;border-radius:50%;background:#aab0d8}#feed .trabalho::before{background:var(--cor)}#feed .amizade::before{background:#ff8fc0}#feed .briga::before{background:#ff6a4a}#feed .jogo::before{background:#6fe3b4}
+#acoes{position:fixed;right:28px;bottom:22px;display:flex;gap:10px}.dupla{display:flex;border-radius:20px;padding:3px}.dupla button,#bexp{padding:8px 15px;border-radius:17px}.dupla button[aria-pressed=true]{background:rgba(255,255,255,.88);color:#15172f;font-weight:600;text-shadow:none}#bexp{border-radius:20px;padding:11px 17px}#bexp:hover,.dupla button:hover{filter:brightness(1.2)}
+#ficha{position:fixed;left:28px;top:120px;width:270px;border-radius:24px;padding:18px 20px}#ficha header{display:flex;justify-content:space-between;align-items:center}#fnome{font-size:20px;font-weight:600;display:flex;align-items:center;gap:9px}#fnome::before{content:"";width:13px;height:13px;border-radius:4px;background:var(--c)}#fx{color:var(--txt2);padding:4px 2px}
+#ffaz{margin-top:5px}#frel{color:var(--txt2);font-size:13px;margin:4px 0 12px}.nec{font-size:13px;margin-top:8px}.nec i{display:block;height:4px;border-radius:4px;background:rgba(255,255,255,.18);margin-top:3px;overflow:hidden}.nec i::after{content:"";display:block;height:100%;width:var(--v);background:var(--cor);transition:width .4s}
+#baloes{position:fixed;inset:0;overflow:hidden;pointer-events:none}.pessoa{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;gap:4px}
+.pessoa p{background:#fff;color:#1b1d33;padding:5px 11px;border-radius:13px;font-size:13px;font-weight:500;white-space:nowrap;position:relative;box-shadow:0 4px 14px rgba(0,0,20,.35)}.pessoa p::after{content:"";position:absolute;left:50%;bottom:-4px;width:9px;height:9px;background:#fff;transform:translateX(-50%) rotate(45deg);border-radius:0 0 2px 0}
+.pessoa span{background:rgba(10,11,28,.8);border:1px solid var(--c);border-radius:9px;padding:1px 8px;font-size:12px;white-space:nowrap}
+#erro{position:fixed;inset:0;margin:auto;height:fit-content;max-width:420px;text-align:center}
+@media(max-width:768px){#topo{left:16px;top:16px}#topo h1{font-size:20px}#feed{top:auto;right:12px;left:12px;bottom:76px;width:auto;padding:10px 14px}#feed li:nth-child(n+3){display:none}#acoes{right:12px;left:12px;bottom:14px;justify-content:space-between}#ficha{left:12px;right:12px;width:auto;top:76px}.embutido #acoes{bottom:150px}.embutido #feed{display:none}}
