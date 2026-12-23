@@ -128,6 +128,23 @@ test('cópia de conflito do Syncthing é avisada, e o lembrete é gravado', (t) 
   assert.equal(l.guardar({ texto: 'Pão', quando: AMANHA }), 'Anotado: amanhã, 15:00. A nota tem conflito.');
   assert.equal(l.ler().itens.length, 1);
 });
+test('concluir e adiar mudam só a linha certa e guardam o jeito da nota', (t) => {
+  const item = { texto: 'Pão', quando: new Date(2026, 11, 23, 9).getTime() };
+  for (const [antes, feito, adiado] of [
+    ['\uFEFFOlá, ção\r\n* [ ] 2026-12-23 Pão\r\n- [ ] 2026-12-23 09:00 Pão\r\nfim', '\uFEFFOlá, ção\r\n* [x] 2026-12-23 Pão\r\n- [ ] 2026-12-23 09:00 Pão\r\nfim', '\uFEFFOlá, ção\r\n* [ ] 2026-12-24 15:00 Pão\r\n- [ ] 2026-12-23 09:00 Pão\r\nfim'],
+    ['  - [ ] 2026-12-23 9:00 Pão', '  - [x] 2026-12-23 9:00 Pão', '  - [ ] 2026-12-24 15:00 Pão'],
+  ]) {
+    const a = montar(t, antes); assert.equal(a.l.concluir(item), true); assert.equal(a.leia(), feito);
+    const b = montar(t, antes); assert.equal(b.l.adiar(item, AMANHA), true); assert.equal(b.leia(), adiado);
+  }
+  const { l, leia } = montar(t, '- [x] 2026-12-23 09:00 Pão\n');
+  assert.equal(l.concluir(item), false); assert.equal(l.adiar(item, AMANHA), false); assert.equal(leia(), '- [x] 2026-12-23 09:00 Pão\n');
+});
+test('nota que não é texto comum não é alterada', (t) => {
+  const { l, nota } = montar(t, Buffer.concat([Buffer.from([0xff, 0x0a]), Buffer.from('- [ ] 2026-12-23 09:00 Pão\n')])), antes = fs.readFileSync(nota);
+  assert.throws(() => l.concluir({ texto: 'Pão', quando: new Date(2026, 11, 23, 9).getTime() }), (e) => /nota/.test(e.aviso));
+  assert.deepEqual(fs.readFileSync(nota), antes);
+});
 test('sem vault, sem pasta ou com horário vencido, avisa e não cria nada', (t) => {
   const aviso = (l, quando = AMANHA) => { try { l.guardar({ texto: 'X', quando }); } catch (e) { return e.aviso; } return null; };
   assert.deepEqual(criarLembretes({ vault: '' }).ler(), { configurada: false, itens: null, conflito: false });

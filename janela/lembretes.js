@@ -4,6 +4,8 @@
   O que faz: criarLembretes({ vault }) devolve
     ler()                      { configurada, itens, conflito }. itens: só os abertos, na ordem, { texto, quando }; null se não deu para ler
     guardar({ texto, quando }) acrescenta um lembrete e devolve a frase para a tela. Se não der, falha com o motivo em "aviso"
+    concluir(item)             marca a caixa do lembrete. item: { texto, quando }, como o ler() entrega. false se ele não está mais aberto
+    adiar(item, para)          troca o dia e a hora do lembrete. false se ele não está mais aberto
 
   Como ligar:  no config.json, "vault": "C:/caminho/do/vault". A pasta "pessoal" precisa existir dentro dele.
   Como a nota fica:
@@ -12,9 +14,10 @@
   Como testar:  npm test
 
   Perguntas rápidas:
-  - Ele já avisa na hora? Ainda não. Por enquanto só anota e mostra; o aviso é a próxima parte.
-  - Como concluo um lembrete? Marque a caixa no Obsidian. Para mudar ou apagar, edite a linha.
-  - Ele pode estragar a nota? Só acrescenta uma linha no fim; nunca reescreve o que já está lá.
+  - Ele já avisa na hora? Sim, com o Ultron aberto. Quem decide é o avisos.js.
+  - Como concluo um lembrete? No "Feito" do aviso, ou marcando a caixa no Obsidian. Para mudar ou apagar, edite a linha.
+  - Ele pode estragar a nota? Ele acrescenta linhas no fim. "Feito" troca só a caixa, e "Adiar", só o dia e a hora daquele
+    lembrete. O resto fica como estava. Se a nota tiver algo que não é texto comum, ele não mexe e avisa.
   - Posso escrever à mão? Sim, no mesmo formato. Sem a hora, vale 9h. Linha que ele não entende é ignorada.
   - O que é "conflito"? Os dois notebooks mudaram a nota antes de sincronizar, e o Syncthing guardou uma cópia ao lado, com
     "sync-conflict" no nome. Junte as duas no Obsidian e apague a cópia.
@@ -49,12 +52,12 @@ function lerLinha(linha) {
   if (!m) return null;
   const [ano, mes, dia] = m.slice(1, 4).map(Number), hora = +(m[4] ?? 9), minuto = +(m[5] ?? 0), d = new Date(ano, mes - 1, dia, hora, minuto);
   if (d.getMonth() !== mes - 1 || d.getDate() !== dia || hora > 23 || minuto > 59) return null; // 31 de fevereiro, 25:00
-  const texto = m[6].replace(/\p{C}/gu, '').trim().slice(0, 120);
+  const texto = m[6].replace(/\p{C}/gu, '').slice(0, 120).trim();
   return texto ? { texto, quando: d.getTime() } : null;
 }
-function escreverLinha({ texto, quando }) {
+function escreverQuando(quando) {
   const d = new Date(quando), n = (v) => String(v).padStart(2, '0');
-  return `- [ ] ${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())} ${n(d.getHours())}:${n(d.getMinutes())} ${texto}`;
+  return `${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())} ${n(d.getHours())}:${n(d.getMinutes())}`;
 }
 
 // agora: relógio, trocado só nos testes
@@ -70,7 +73,35 @@ function criarLembretes({ vault, agora = Date.now }) {
     return { conteudo, itens, conflito };
   }
 
+  // Muda uma linha só: a primeira que é este lembrete, ainda aberto. Grava daquela linha em diante, então o que vem antes
+  // nem é tocado, e a nota nunca fica vazia no meio do caminho.
+  function mudarLinha(item, mudar) {
+    let fd;
+    try {
+      fd = fs.openSync(nota, 'r+');
+      const bruto = fs.readFileSync(fd), conteudo = bruto.toString('utf8');
+      if (!Buffer.from(conteudo).equals(bruto)) throw new Error('a nota não é texto UTF-8');
+      let antes = 0; // posição, em bytes
+      for (const linha of conteudo.split(/(?<=\n)/)) {
+        const lido = lerLinha(linha.replace(/^\uFEFF/, '').replace(/\r?\n$/, '')), tamanho = Buffer.byteLength(linha);
+        if (lido && lido.texto === item.texto && lido.quando === item.quando) {
+          const resto = Buffer.concat([Buffer.from(mudar(linha)), bruto.subarray(antes + tamanho)]);
+          fs.writeSync(fd, resto, 0, resto.length, antes);
+          fs.ftruncateSync(fd, antes + resto.length);
+          return true;
+        }
+        antes += tamanho;
+      }
+      return false;
+    } catch (e) {
+      console.warn('Não consegui mudar o lembrete:', e.code || e.message);
+      throw falhaClara('Não consegui mudar a nota dos lembretes.');
+    } finally { if (fd !== undefined) fs.closeSync(fd); }
+  }
+
   return {
+    concluir: (item) => mudarLinha(item, (linha) => linha.replace('[ ]', '[x]')),
+    adiar: (item, para) => mudarLinha(item, (linha) => linha.replace(/\d{4}-\d\d-\d\d(?: \d{1,2}:\d\d(?= ))?/, escreverQuando(para))),
     ler() {
       if (!vault) return { configurada: false, itens: null, conflito: false };
       try { const { itens, conflito } = abrir(); return { configurada: true, itens, conflito }; } catch (e) {
@@ -85,7 +116,7 @@ function criarLembretes({ vault, agora = Date.now }) {
       try { lida = abrir(); } catch (e) { throw falhaClara(e.code === 'ENOENT' ? 'Não achei a pasta pessoal do vault.' : 'Não consegui ler a nota dos lembretes.'); }
       const { conteudo, itens, conflito } = lida, dia = quandoSera(quando, agora());
       if (itens.some((i) => i.quando === quando && i.texto === texto)) return comAssunto(`Já estava anotado: ${dia}.`, texto);
-      const quebra = conteudo?.includes('\r\n') ? '\r\n' : '\n', linha = escreverLinha({ texto, quando }) + quebra;
+      const quebra = conteudo?.includes('\r\n') ? '\r\n' : '\n', linha = `- [ ] ${escreverQuando(quando)} ${texto}` + quebra;
       // wx: se a nota apareceu neste instante (o Syncthing acabou de trazer), falha em vez de substituir
       if (conteudo === null) fs.writeFileSync(nota, CABECALHO + linha, { flag: 'wx' });
       else fs.appendFileSync(nota, (conteudo && !conteudo.endsWith('\n') ? quebra : '') + linha);
