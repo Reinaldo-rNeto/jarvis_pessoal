@@ -14,6 +14,8 @@ const { mudar, alternar, ver } = require('../main');
 const { medidas } = require('../regras');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
+// Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
+async function ate(cond, max) { const fim = Date.now() + max; while (Date.now() < fim) { if (await cond()) return true; await espera(40); } return false; }
 let falhas = 0;
 function confere(nome, ok, extra = '') { if (!ok) falhas++; console.log(`${ok ? 'ok   ' : 'FALHA'} ${nome} ${extra}`); }
 async function foto(win, nome) {
@@ -21,7 +23,11 @@ async function foto(win, nome) {
 }
 
 app.whenReady().then(async () => {
+  const erros = [];
+  app.on('web-contents-created', (_e, w) => ouvir(w));
+  const ouvir = (w) => w.on('console-message', (e) => { if (e.level === 'error' && !/example\.com|Loading the script 'ultron:\/\/cerebro\/data\.js'|^Framing '/.test(e.message)) erros.push(e.message); });
   try {
+    if (ver().win) ouvir(ver().win.webContents);
     await espera(2500);
     const { win, config } = ver(), js = (c) => win.webContents.executeJavaScript(c), quadros = () => js('+document.body.dataset.quadros');
     confere('abre como barra, visível', ver().estado === 'barra' && win.isVisible());
@@ -39,7 +45,7 @@ app.whenReady().then(async () => {
 
     alternar(); await espera(500);
     confere('volta sem pegar o foco', win.isVisible() && !win.isFocused());
-    await js("document.querySelector('#cmd').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"); await espera(400);
+    await js("document.querySelector('#cmd-barra').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"); await espera(400);
     confere('clicar no campo libera o teclado', win.isFocusable());
     await js("document.querySelector('#trocar').click()"); await espera(700);
     const t = require('electron').screen.getDisplayMatching(win.getBounds()).bounds, g = win.getBounds();
@@ -47,6 +53,66 @@ app.whenReady().then(async () => {
     await foto(win, 'cheia');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' }); await espera(500);
     confere('Esc volta para a barra', ver().estado === 'barra' && win.getBounds().height < 200 && !win.isFocusable());
+
+    // O visual: núcleo, vidro, papel de parede e a animação de abrir aplicativo
+    confere('núcleo ligado', await js("glOk&&!g.isContextLost()&&g.getError()===0"));
+    confere('vidro com lente', await js("getComputedStyle(document.querySelector('.barra')).backdropFilter.includes('url(')"));
+    confere('papel de parede do Windows', await js("temPapel"));
+    await js("pedir('ativa o modo bruto')"); await espera(900); await foto(win, 'barra-bruto');
+    await js("pedir('modo normal')"); await espera(300);
+    await js("void pedir('abre o spotify')"); await espera(450);
+    confere('abrir app: a barra cresce', ver().estado === 'painel' && win.getBounds().height > 300 && !win.isFocused(), `${ver().estado}, altura ${win.getBounds().height}, foco ${win.isFocused()}`);
+    await ate(() => js('foco>.8'), 1000); await foto(win, 'painel');
+    confere('abrir app: a barra volta', await ate(() => ver().estado === 'barra' && win.getBounds().height < 200, 3000));
+    confere('abrir app: depois some', await ate(() => ver().estado === 'escondido' && !win.isVisible(), 7000));
+    alternar(); await espera(500);
+    await js("void pedir('abre o spotify')"); await espera(400); alternar(); await espera(600); alternar(); await espera(600);
+    confere('esconder no meio cancela a animação', ver().estado === 'barra' && await js("!ocupado&&!document.body.classList.contains('busca')"));
+    mudar('cheia'); await espera(500);
+    await js("pedir('desliga o pc')"); await espera(800); await foto(win, 'cheia-confirmar');
+    confere('desligar o PC pede confirmação', await js("ult.estado==='confirmar'"));
+    await js("pedir('ativa o modo bruto')"); await espera(1500); await foto(win, 'cheia-bruto');
+    await js("pedir('modo normal')"); await js("void pedir('abre o spotify')"); await espera(1300); await foto(win, 'cheia-arcos');
+    await ate(() => js("document.body.classList.contains('abrindo')"), 4000); await espera(700); await foto(win, 'cheia-janela');
+    confere('abrir app na tela cheia termina na barra', await ate(() => ver().estado === 'barra', 4000));
+    confere('a tela não teve erros', erros.length === 0, erros.join(' | '));
+
+    // Áreas: segundo cérebro, escritório e dashboard
+    const quadro = (k) => win.webContents.mainFrame.frames.find((f) => f.url.startsWith(`ultron://${k}/`));
+    confere('as três áreas carregam na barra', await ate(() => js('Object.values(AREAS).every((a)=>a.pronta)'), 30000), await js("Object.entries(AREAS).map(([k,a])=>k+':'+!!a.pronta).join()"));
+    confere('cada área é isolada da tela', await js("Object.values(AREAS).every((a)=>a.f.contentDocument===null)") && await quadro('dashboard').executeJavaScript("typeof window.ultron==='undefined'&&typeof require==='undefined'"));
+    confere('dados do vault não vazam entre áreas', await quadro('dashboard').executeJavaScript("new Promise((r)=>{const s=document.createElement('script');s.src='ultron://cerebro/data.js';s.onload=()=>r(false);s.onerror=()=>r(true);document.head.append(s)})"));
+    // Conta os pedidos de quadro de cada página: parada, precisa ser zero
+    const contar = async (k, ms) => { const f = quadro(k); await f.executeJavaScript("if(!window.__q){window.__q=1;window.__n=0;const r=window.requestAnimationFrame;window.requestAnimationFrame=(c)=>r.call(window,(t)=>{window.__n++;c(t)})}window.__n=0"); await espera(ms); return f.executeJavaScript('window.__n'); };
+    await Promise.all(['cerebro', 'escritorio', 'dashboard'].map(async (k) => { const n = await contar(k, 1000); confere(`${k} parado não desenha`, n === 0, `${n} quadros em 1 s`); }));
+    const comeco = Date.now();
+    await js("pedir('mostra o second brain')");
+    confere('pedido na barra abre em tela cheia', await ate(() => js("area==='cerebro'"), 3000) && ver().estado === 'cheia', `${Date.now() - comeco} ms`);
+    confere('segundo cérebro aberto desenha', await contar('cerebro', 1000) > 15); await espera(700); await foto(win, 'area-cerebro');
+    await js("pedir('procura docker no segundo cérebro')");
+    confere('procura uma nota', await ate(() => js("/^(Achei|Não achei)/.test(document.querySelector('#txt').textContent)"), 4000)); await espera(2200); await foto(win, 'area-cerebro-nota');
+    await js("pedir('mostra o escritório')"); await espera(900);
+    confere('troca de área e para a anterior', await js("area==='escritorio'") && await contar('cerebro', 700) === 0); await foto(win, 'area-escritorio');
+    await js("pedir('desliga o pc')"); await espera(5500);
+    confere('confirmação continua à vista sobre a área', await js("ult.estado==='confirmar'&&getComputedStyle(document.querySelector('.fala')).opacity==='1'")); await foto(win, 'area-confirmar');
+    await js("pedir('dashboard da semana')"); await espera(900);
+    confere('abre o dashboard', await js("area==='dashboard'")); await foto(win, 'area-dashboard');
+    await js("pedir('ativa o modo bruto')"); await espera(600);
+    confere('a área acompanha o modo bruto', await quadro('dashboard').executeJavaScript("document.documentElement.classList.contains('bruto')")); await foto(win, 'area-dashboard-bruto'); await js("pedir('modo normal')");
+    await quadro('dashboard').executeJavaScript("void (()=>{const a=document.createElement('a');a.href='obsidian://open?vault=teste';document.body.append(a);a.click();a.remove()})()", true);
+    confere('link dentro da área é barrado', await ate(() => js("document.querySelector('#txt').textContent==='Ainda não abro links daqui.'"), 1500));
+    await js("dispatchEvent(new MessageEvent('message',{data:{sb3d:'fechar'},origin:'ultron://dashboard'}))");
+    confere('mensagem de fora é ignorada', await js("area==='dashboard'"));
+    win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
+    confere('Esc fecha a área e volta para a barra', await ate(() => ver().estado === 'barra', 1500) && await js('area===null'));
+    mudar('cheia'); await espera(500); await js("document.activeElement.blur();dispatchEvent(new KeyboardEvent('keydown',{key:'e'}))"); await espera(500);
+    confere('tecla E abre o escritório', await js("area==='escritorio'"));
+    await js("dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))"); await espera(500);
+    confere('aberta na tela cheia, fecha e continua nela', ver().estado === 'cheia' && await js('area===null')); await foto(win, 'cheia-prontas');
+    await js("alternarArea('escritorio')"); await espera(400); mudar('escondido'); await espera(700); mudar('barra'); await espera(1500);
+    confere('a barra esquece a frase da área', await js("!/escritório/.test(document.querySelector('#txt2').textContent)"));
+    confere('esconder com área aberta fecha e para', await js('area===null') && await contar('escritorio', 700) === 0); await foto(win, 'barra-areas');
+    confere('as áreas não tiveram erros', erros.length === 0, erros.join(' | '));
 
     // Cada monitor pode ter uma escala diferente: a tela cheia precisa caber certinho em todos
     for (const m of require('electron').screen.getAllDisplays()) {
@@ -58,7 +124,7 @@ app.whenReady().then(async () => {
     }
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,aoMudar');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,aoMudar,aoBarrarLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('microfone negado', await js("navigator.mediaDevices.getUserMedia({audio:true}).then(()=>false,()=>true)"));
     mudar('invalido'); confere('estado inválido é ignorado', ver().estado === 'barra');
