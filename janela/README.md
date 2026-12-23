@@ -63,7 +63,7 @@ Segundo cérebro, escritório e dashboard ficam carregados e abrem dentro da pr�
 
 <table>
 <tr>
-<td width="50%"><img width="100%" src="docs/tela-cheia.jpg" alt="Tela cheia com o núcleo azul no centro e painéis de vidro nas laterais"><br><sub>Tela cheia, com clima e notícias. A agenda ainda é um exemplo.</sub></td>
+<td width="50%"><img width="100%" src="docs/tela-cheia.jpg" alt="Tela cheia com o núcleo azul no centro e painéis de vidro nas laterais"><br><sub>Tela cheia, com clima e notícias. Nesta captura, a agenda ainda era um exemplo.</sub></td>
 <td width="50%"><img width="100%" src="docs/confirmacao.jpg" alt="Núcleo laranja com a pergunta Suspender o PC e os botões Cancelar e Confirmar"><br><sub>Confirmação, com os segundos contando.</sub></td>
 </tr>
 <tr>
@@ -111,6 +111,7 @@ Copy-Item config.exemplo.json config.json
 | Saber como está o PC | "como está meu PC?" |
 | Saber do tempo | "como está o tempo?", "vai chover?" |
 | Ver as notícias | "quais as notícias?"; clicar na manchete abre a matéria no navegador |
+| Saber meus compromissos | "o que tenho hoje?" |
 | Trocar o visual | "ativa o modo bruto", "modo normal" |
 | Parar tudo | `Ctrl+Alt+Backspace` |
 
@@ -121,7 +122,8 @@ Na tela cheia, `C`, `E` e `D` abrem segundo cérebro, escritório e dashboard. `
 - **Lista fechada.** Só roda o que está em `acoes.js`. O pedido leva o nome de algo já cadastrado, nunca um caminho ou comando.
 - **Tela sem poder.** Ela roda isolada e só pede. As áreas nem isso conseguem.
 - **Telas sem internet.** As páginas não acessam rede, microfone nem câmera e não baixam arquivos. Para fora, só abrem nota no Obsidian, página do GitHub e a matéria de uma manchete.
-- **Uma exceção, fora das telas.** Para o clima e as notícias, o processo principal consulta três sites. O Open-Meteo recebe as coordenadas da cidade, e ele, o Tecnoblog e o IGN Brasil veem o seu IP. Seus pedidos, notas e medidas do PC não saem.
+- **Uma exceção, fora das telas.** Para o clima, as notícias e a agenda, o processo principal consulta três sites e, se você ligar a agenda, o Google. O Open-Meteo recebe as coordenadas da cidade, e ele, o Tecnoblog e o IGN Brasil veem o seu IP. Seus pedidos, notas e medidas do PC não saem.
+- **Agenda só para leitura.** O endereço secreto do Google fica no `config.json` e não chega à tela, que recebe só título e horário dos eventos de hoje.
 - **Trava de pânico.** `Ctrl+Alt+Backspace` para todas as ações, e só o menu do ícone destrava. Sem esse atalho livre, o modo real não liga.
 - **Registro mínimo.** Guarda data, ação e resultado por 30 dias, só neste PC e sem o texto do pedido.
 
@@ -157,6 +159,18 @@ O clima vem do <a href="https://open-meteo.com">Open-Meteo</a>, sem chave nem co
 <summary><b>Não moro em Recife. Como troco a cidade?</b></summary>
 <br>
 No campo <code>clima</code> do <code>config.json</code>, com o nome, a latitude e a longitude. No Google Maps, clique com o botão direito na cidade para ver os dois números.
+</details>
+
+<details>
+<summary><b>Como ligo a minha agenda do Google?</b></summary>
+<br>
+No computador, abra as configurações do <a href="https://calendar.google.com">Google Agenda</a>, clique na sua agenda e desça até "Integrar agenda". Copie o "Endereço secreto no formato iCal" para o campo <code>agenda</code> do <code>config.json</code> e abra o Ultron de novo. Quem tem esse endereço lê a sua agenda, então não o compartilhe; se vazar, use "Redefinir" na mesma página. Conta de empresa pode não oferecer essa opção.
+</details>
+
+<details>
+<summary><b>Mudei um compromisso e ele não apareceu. Por quê?</b></summary>
+<br>
+O Ultron lê a agenda a cada 10 minutos, só quando está à vista, e o Google pode demorar mais para atualizar esse endereço.
 </details>
 
 <details>
@@ -201,6 +215,7 @@ janela/
 ├── executores.js    o que mexe de verdade no PC
 ├── saude.js         mede processador, memória, placa de vídeo e disco
 ├── noticias_clima.js  busca o clima e as manchetes
+├── agenda.js        lê os compromissos de hoje no Google Agenda
 ├── observadores.js  mantém os dados das áreas atualizados
 ├── acompanhar.py    encerra os coletores junto com o Ultron
 ├── regras.js        tamanhos, configuração e arquivos permitidos
