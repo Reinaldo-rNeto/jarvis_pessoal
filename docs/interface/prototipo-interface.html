@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<!--
+  PROTOTIPO DA INTERFACE DO ULTRON
+  O que e?        Uma maquete clicavel pra decidir o visual. Nao tem IA nem voz ainda.
+  Como usar?      Abra no Chrome. Teclas 1 a 6 trocam o estado, F alterna barra e tela cheia.
+  Os dados sao reais?  Nao. Clima, agenda e uso do PC sao exemplos.
+  O microfone grava?   Nao. O botao "Meu microfone" so mede o volume, na memoria, pra mexer o nucleo.
+-->
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ultron - protótipo da interface</title>
+<style>
+:root{--cor:255,42,36;--txt:#fbeeea;--txt2:#bf9d96;--vidro:rgba(26,12,13,.55);--linha:rgba(255,170,155,.16)}
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;background:#080405;color:var(--txt);font:15px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.fundo{position:fixed;inset:0;background:radial-gradient(60% 60% at 50% 45%,rgba(var(--cor),.13),transparent 70%),#080405;transition:background .5s}
+.vidro{background:var(--vidro);border:1px solid var(--linha);backdrop-filter:blur(18px)}
+canvas{position:fixed;left:50%;top:39%;width:min(70vh,54vw);height:min(70vh,54vw);transform:translate(-50%,-50%);pointer-events:none}
+/* tela cheia */
+.cheia{position:fixed;inset:0;display:grid;grid-template-columns:300px 1fr 300px;gap:24px;padding:26px 30px 92px}
+.col{display:flex;flex-direction:column;gap:16px;min-height:0}.dir{grid-column:3}
+.painel{border-radius:16px;padding:16px 18px}.painel h2{font-size:13px;font-weight:600;color:var(--txt2);margin-bottom:12px}
+.hora{font-size:52px;font-weight:300;line-height:1;font-variant-numeric:tabular-nums}.hora+p{color:var(--txt2);margin:6px 0 6px 2px}
+.med{display:grid;grid-template-columns:1fr auto;gap:2px 8px;margin-bottom:11px;font-size:14px}.med b{font-weight:600;font-variant-numeric:tabular-nums}
+.med i{grid-column:1/-1;height:4px;border-radius:4px;background:rgba(255,255,255,.1);overflow:hidden}.med i::after{content:"";display:block;height:100%;width:var(--v);background:rgb(var(--cor));border-radius:4px;transition:width .6s}
+.item{display:flex;gap:12px;padding:7px 0;border-top:1px solid var(--linha)}.item:first-of-type{border:0;padding-top:0}.item time{color:var(--txt2);width:44px;flex:none;font-variant-numeric:tabular-nums}
+.clima{display:flex;align-items:center;gap:14px}.clima strong{font-size:38px;font-weight:300}.clima p{color:var(--txt2);font-size:14px}
+.fala{position:fixed;left:50%;bottom:112px;transform:translateX(-50%);text-align:center;width:min(620px,calc(100vw - 700px));min-width:300px}
+.fala small{color:rgb(var(--cor));font-size:14px;font-weight:600;filter:brightness(1.2)}.fala p{font-size:20px;margin-top:4px;text-wrap:balance;min-height:58px}
+.confirma{display:flex;gap:10px;justify-content:center;margin-top:10px}.bt{padding:9px 18px;border-radius:10px;font-weight:600;background:rgba(255,255,255,.12)}.bt.sim{background:rgb(var(--cor));color:#1a0b02}
+/* barra no topo */
+.mesa{position:fixed;inset:0;background:linear-gradient(#1a2330,#0c1118);}.jan{position:absolute;left:12vw;top:17vh;width:60vw;height:62vh;border-radius:12px;background:#121820;border:1px solid #263241}.jan::before{content:"Seu trabalho continua aqui";position:absolute;inset:0;display:grid;place-items:center;color:#5e7188}
+.barra{position:fixed;left:50%;top:0;transform:translate(-50%,-110%);height:72px;width:min(620px,94vw);border-radius:0 0 22px 22px;border-top:0;display:flex;align-items:center;gap:14px;padding:0 18px 0 88px;transition:transform .35s cubic-bezier(.2,.9,.3,1);background:rgba(16,7,8,.9)}
+.barra.on{transform:translate(-50%,0)}.barra p{flex:1;font-size:15px;line-height:1.3;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ponto{position:fixed;top:0;left:50%;width:120px;height:4px;transform:translateX(-50%);border-radius:0 0 6px 6px;background:rgba(var(--cor),.75)}
+.mini canvas{z-index:4;width:84px;height:84px;top:36px;left:calc(50% - min(310px,47vw) + 46px);transition:opacity .25s,transform .35s cubic-bezier(.2,.9,.3,1)}.mini.some canvas{opacity:0;transform:translate(-50%,-190%)}
+.mic{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);flex:none}.mic svg,.doca svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.mudo .mic{background:#fff;color:#170b0b}
+.doca{position:fixed;right:30px;bottom:24px;display:flex;gap:10px}.doca button{height:42px;padding:0 15px;border-radius:21px;display:flex;gap:8px;align-items:center;font-size:14px}.mudo .doca .m{background:#fff;color:#170b0b}
+/* controles do prototipo */
+.ctl{position:fixed;left:30px;bottom:24px;display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:calc(100vw - 380px);z-index:5}.ctl span{color:var(--txt2);font-size:13px;margin-right:4px}.ctl button{padding:8px 12px;border-radius:9px;background:rgba(255,255,255,.08);font-size:13px}.ctl button[aria-pressed=true]{background:rgba(var(--cor),.9);color:#fff;font-weight:600}
+@media(max-width:1100px){.cheia{grid-template-columns:230px 1fr 230px;padding:16px 16px 100px}.fala{width:calc(100vw - 520px)}}
+@media(max-width:820px){.cheia{display:block;overflow-y:auto;padding-top:56vh}.col{margin-bottom:16px}canvas{top:25%;width:46vh;height:46vh}.fala{position:absolute;top:43vh;bottom:auto;width:92vw;min-width:0}.fala p{font-size:17px}.doca{right:12px;bottom:12px}.ctl{background:#120809;padding:8px;border-radius:12px}.cheia{padding-bottom:210px}.ctl{left:12px;bottom:64px;max-width:94vw}}
+</style></head><body>
+<div class="fundo"></div>
+<section class="mesa" hidden><div class="jan"></div></section>
+<canvas id="c"></canvas>
+<section class="cheia">
+  <div class="col">
+    <div><div class="hora" id="hora">00:00</div><p id="data"></p></div>
+    <div class="painel vidro"><h2>Este PC (exemplo)</h2><div id="pc"></div></div>
+  </div>
+  <div class="col dir">
+    <div class="painel vidro"><h2>Recife (exemplo)</h2><div class="clima"><strong>27°</strong><p>Céu limpo<br>Máx. 31°, mín. 24°</p></div></div>
+    <div class="painel vidro"><h2>Hoje (exemplo)</h2><div class="item"><time>09:00</time>Reunião com o time</div><div class="item"><time>14:30</time>Testar a carga no homolog</div><div class="item"><time>20:00</time>Gravar narração do canal</div></div>
+    <div class="painel vidro"><h2>Notícias (exemplo)</h2><div class="item">Manchete de tecnologia número um</div><div class="item">Manchete sobre jogos número dois</div></div>
+  </div>
+</section>
+<div class="fala" aria-live="polite"><small id="est"></small><p id="txt"></p><div class="confirma" id="conf" hidden><button class="bt" onclick="ir('falando','Certo, não desliguei nada.')">Cancelar</button><button class="bt sim" onclick="ir('falando','Combinado. Aqui eu só finjo que desligo.')">Confirmar</button></div></div>
+<div class="ponto" hidden></div>
+<div class="barra vidro"><p id="txt2"></p><button class="mic" title="Desligar o microfone" aria-label="Desligar o microfone" onclick="ir(E=='mudo'?'dormindo':'mudo')"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
+<div class="doca"><button class="vidro m" onclick="ir(E=='mudo'?'dormindo':'mudo')"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg><span id="mt">Ouvindo o nome</span></button><button class="vidro" id="tela" onclick="tela()">Ver na barra</button></div>
+<nav class="ctl" aria-label="Controles do protótipo"><span>Estado:</span></nav>
+<script>
+// --- Estados: cor, agitacao, velocidade e uma fala de exemplo ---------------------------
+const S={
+ dormindo:{n:'Dormindo',c:[150,26,24],a:.05,v:.16,r:.8,t:'Diga "Ultron" em qualquer frase.'},
+ ouvindo:{n:'Ouvindo',c:[255,42,36],a:.16,v:.5,r:1,t:'"...preciso separar as coisas de amanhã, Ultron"'},
+ pensando:{n:'Pensando',c:[255,96,40],a:.24,v:1.9,r:.86,t:'Olhando sua agenda e suas tarefas.'},
+ falando:{n:'Falando',c:[255,58,44],a:.2,v:.7,r:1.04,t:'Amanhã você tem reunião às nove. Quer que eu te lembre às oito e meia?'},
+ confirmar:{n:'Precisa do seu ok',c:[255,176,40],a:.1,v:.35,r:.94,t:'Você pediu para desligar o PC. Posso continuar?'},
+ mudo:{n:'Microfone desligado',c:[120,112,112],a:.02,v:.06,r:.72,t:'Não estou ouvindo. Clique no microfone para voltar.'}};
+let E='dormindo',mini=false,vol=0,volR=null,cur={c:[150,26,24],a:.05,v:.2,r:.8},fase=0,some;
+const $=q=>document.querySelector(q),ctl=$('.ctl');
+Object.keys(S).forEach((k,i)=>{const b=document.createElement('button');b.textContent=S[k].n;b.dataset.k=k;b.title='Tecla '+(i+1);b.onclick=()=>ir(k);ctl.append(b)});
+const bm=document.createElement('button');bm.textContent='Meu microfone';bm.setAttribute('aria-pressed','false');bm.onclick=mic;ctl.append(bm);
+function ir(k,fala){E=k;const s=S[k],t=fala||s.t;$('#est').textContent=s.n;$('#txt').textContent=t;$('#txt2').textContent=t;$('#conf').hidden=k!='confirmar';$('#mt').textContent=k=='mudo'?'Microfone desligado':'Ouvindo o nome';document.body.classList.toggle('mudo',k=='mudo');document.documentElement.style.setProperty('--cor',s.c.join());ctl.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k==k));barra()}
+function barra(){clearTimeout(some);const on=mini&&E!='dormindo';$('.barra').classList.toggle('on',on);document.body.classList.toggle('some',mini&&!on);$('.ponto').hidden=!mini||on}
+function tela(){mini=!mini;document.body.classList.toggle('mini',mini);$('.mesa').hidden=!mini;$('.cheia').hidden=$('.fala').hidden=mini;$('#tela').textContent=mini?'Ver em tela cheia':'Ver na barra';medir();if(mini&&E=='dormindo')ir('ouvindo');else barra()}
+async function mic(){if(volR){volR.s.getTracks().forEach(t=>t.stop());volR.x.close();volR=null;bm.setAttribute('aria-pressed','false');return}
+ try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),x=new AudioContext(),a=x.createAnalyser();a.fftSize=512;x.createMediaStreamSource(s).connect(a);volR={s,x,a,b:new Float32Array(512)};bm.setAttribute('aria-pressed','true');if(E=='dormindo'||E=='mudo')ir('ouvindo')}catch{bm.textContent='Microfone bloqueado'}}
+addEventListener('keydown',e=>{const k=Object.keys(S)[e.key-1];if(k)ir(k);if(e.key=='f'||e.key=='F')tela()});
+// --- Relogio e medidores de exemplo ------------------------------------------------------
+const PC=[['Processador',18],['Memória',61],['Placa de vídeo',24],['Memória de vídeo',38],['Disco',47]];
+$('#pc').innerHTML=PC.map(p=>`<div class="med">${p[0]}<b></b><i></i></div>`).join('')+'<div class="med" style="margin:0">Temperatura<b>58 °C</b></div>';
+function tic(){const d=new Date();$('#hora').textContent=d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});const t=d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});$('#data').textContent=t[0].toUpperCase()+t.slice(1);document.querySelectorAll('#pc .med').forEach((m,i)=>{if(!PC[i])return;const v=Math.round(PC[i][1]+(i<3?Math.random()*7-3:0));m.querySelector('b').textContent=v+'%';m.querySelector('i').style.setProperty('--v',v+'%')})}tic();setInterval(tic,2000);
+// --- Nucleo: esfera e aneis de particulas em WebGL ---------------------------------------
+const cv=$('#c'),gl=cv.getContext('webgl',{alpha:true,premultipliedAlpha:true,antialias:false});
+const VS=`attribute vec4 p;uniform float t,a,v,r,px,tipo;varying float br;varying float k;
+float on(vec3 q){return sin(q.x*3.1+t*1.3)*sin(q.y*2.7-t*1.1)*sin(q.z*3.3+t*.9)+.5*sin(q.x*6.+q.y*5.-t*2.)*sin(q.z*6.4+t*1.7);}
+mat3 ry(float x){float c=cos(x),s=sin(x);return mat3(c,0,-s,0,1,0,s,0,c);}mat3 rx(float x){float c=cos(x),s=sin(x);return mat3(1,0,0,0,c,s,0,-s,c);}
+void main(){vec3 q=p.xyz;k=p.w;
+ if(p.w<1.){float n=on(q);q*=(.56*r)*(1.+n*(a+v*.42)+v*.1);q=ry(t*.35)*rx(.35)*q;br=.3+1.1*smoothstep(-.5,.7,n);}
+ else if(p.w<2.){q*=(.2*r)*(1.+v*.7+.06*sin(t*3.));q=ry(-t*.9)*q;br=1.25;}
+ else{float i=p.w-2.;q*=r*(.76+i*.11)*(1.+v*.06);q=rx(1.15+i*.45+sin(t*.21+i)*.25)*ry(t*(.5-i*.33))*q;q=ry(i*1.1)*q;br=1.35;}
+ float z=1.9/(2.4-q.z);gl_Position=vec4(q.xy*z*1.02,0.,1.);gl_PointSize=px*z*(p.w<1.?1.:p.w<2.?1.25:.85);br*=.45+.55*(q.z+1.)*.6;}`;
+const FS=`precision mediump float;varying float br;varying float k;uniform vec3 cor;void main(){float d=length(gl_PointCoord-.5);float g=smoothstep(.5,.0,d);vec3 c=mix(cor,vec3(1.,.86,.76),k>=1.&&k<2.?.62:g*g*.35*br);float al=g*g*br*1.15;gl_FragColor=vec4(c*al,al*.6);}`;
+let U,N;if(gl){const sh=(t,s)=>{const o=gl.createShader(t);gl.shaderSource(o,s);gl.compileShader(o);if(!gl.getShaderParameter(o,gl.COMPILE_STATUS))console.error(gl.getShaderInfoLog(o));return o},P=gl.createProgram();gl.attachShader(P,sh(gl.VERTEX_SHADER,VS));gl.attachShader(P,sh(gl.FRAGMENT_SHADER,FS));gl.linkProgram(P);gl.useProgram(P);
+ const d=[];const esf=(n,w)=>{for(let i=0;i<n;i++){const y=1-2*(i+.5)/n,R=Math.sqrt(1-y*y),f=i*2.39996;d.push(Math.cos(f)*R,y,Math.sin(f)*R,w)}};esf(7200,0);esf(900,1);
+ for(let i=0;i<3;i++)for(let j=0;j<1500;j++){const f=j/1500*6.2832,falha=Math.sin(f*(2+i))>.72;if(falha)continue;const e=1+(Math.random()-.5)*.02;d.push(Math.cos(f)*e,(Math.random()-.5)*.012,Math.sin(f)*e,2+i)}
+ N=d.length/4;gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(d),gl.STATIC_DRAW);const l=gl.getAttribLocation(P,'p');gl.enableVertexAttribArray(l);gl.vertexAttribPointer(l,4,gl.FLOAT,false,0,0);U={};for(const n of['t','a','v','r','px','cor'])U[n]=gl.getUniformLocation(P,n);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE);gl.clearColor(0,0,0,0)}
+function medir(){const r=cv.clientWidth||400,q=Math.min(devicePixelRatio||1,2);cv.width=cv.height=Math.round(r*q)}addEventListener('resize',medir);medir();
+const calmo=matchMedia('(prefers-reduced-motion: reduce)').matches;let ant=0;
+function quadro(ms){requestAnimationFrame(quadro);const dt=Math.min(.05,(ms-ant)/1000);ant=ms;if(document.hidden||document.body.classList.contains('some'))return; // escondido nao gasta placa de video
+ const s=S[E],f=1-Math.pow(.02,dt);cur.c=cur.c.map((x,i)=>x+(s.c[i]-x)*f);for(const k of['a','v','r'])cur[k]+=(s[k]-cur[k])*f;
+ let alvo=0;if(volR&&E!='mudo'){volR.a.getFloatTimeDomainData(volR.b);let m=0;for(const z of volR.b)m+=z*z;alvo=Math.min(1,Math.sqrt(m/512)*7)}else if(E=='falando')alvo=Math.max(0,.42+.4*Math.sin(ms/95)*Math.sin(ms/310)+.22*Math.sin(ms/47));else if(E=='ouvindo')alvo=.14+.12*Math.max(0,Math.sin(ms/240)*Math.sin(ms/900));
+ vol+=(alvo-vol)*Math.min(1,dt*13);fase+=dt*cur.v*(calmo?.25:1.6);if(!gl)return;
+ gl.viewport(0,0,cv.width,cv.height);gl.clear(gl.COLOR_BUFFER_BIT);gl.uniform1f(U.t,fase);gl.uniform1f(U.a,cur.a);gl.uniform1f(U.v,vol);gl.uniform1f(U.r,cur.r);gl.uniform1f(U.px,Math.max(1.6,cv.width/(mini?50:98)));gl.uniform3f(U.cor,...cur.c.map(x=>x/255));gl.drawArrays(gl.POINTS,0,N)}
+ir('dormindo');requestAnimationFrame(quadro);
+</script></body></html>

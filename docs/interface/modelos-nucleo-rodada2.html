@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<!--
+  NUCLEO DO ULTRON - RODADA 2
+  O que e?       Seis misturas do que foi escolhido: malha com brilho, orbitas, rede neural e anel de voz.
+  Como usar?     Clique num modelo pra ver grande (letras A a F, setas passam). Esc volta.
+  O quadradinho? No canto de cada um: como ele fica pequeno, na barra do topo.
+  Microfone?     "Meu microfone" so mede o volume, na memoria. Nada e gravado nem enviado.
+  Como funciona? Cada modelo liga camadas (lista MOD): brilho, anel, malha, casca de pontos, rede e orbitas.
+-->
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ultron - núcleo, rodada 2</title>
+<style>
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+html,body{height:100%}body{background:#06070f;color:#edf0ff;font:15px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:grid;grid-template-rows:1fr auto;overflow:hidden}
+button,input{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer}:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#grade{display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(2,1fr);gap:14px;padding:18px 18px 8px;min-height:0}
+.card{position:relative;border-radius:18px;background:radial-gradient(60% 65% at 50% 45%,rgba(90,98,255,.12),transparent),#080a15;border:1px solid rgba(160,175,255,.13);min-height:0;overflow:hidden;text-align:left}
+.card:hover{border-color:rgba(170,185,255,.5)}.card>canvas.g{position:absolute;inset:0;width:100%;height:100%}
+.card .t{position:absolute;left:18px;right:18px;bottom:12px}.card b{font-size:16px;font-weight:650}.card small{display:block;color:#a3abd0;font-size:13.5px}
+.card .m{position:absolute;right:14px;top:14px;width:52px;height:52px;border-radius:12px;background:#0d1022;border:1px solid rgba(160,175,255,.18)}
+.ic{position:absolute;left:0;top:0;width:34px;height:34px;margin:-17px;border-radius:50%;display:grid;place-items:center;background:#10142b;border:1px solid rgba(160,175,255,.4);color:#cfd6ff;will-change:transform}.ic svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}.ic.on{background:#8c92ff;color:#080a18;box-shadow:0 0 22px #7f86ff}
+.um #grade{display:block}.um .card{display:none}.um .card.sel{display:block;width:100%;height:100%;cursor:zoom-out}.um .sel b{font-size:22px}.um .sel .ic{width:50px;height:50px;margin:-25px}.um .sel .ic svg{width:24px;height:24px}
+#ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 18px 18px}#ctl span,#ctl label{color:#a3abd0;font-size:14px}#ctl button{padding:9px 14px;border-radius:10px;background:rgba(160,175,255,.11);font-size:14px}#ctl button[aria-pressed=true]{background:#7f86ff;color:#080a18;font-weight:650}
+#ctl label{display:flex;gap:9px;align-items:center;margin-left:auto}#ctl input{accent-color:#7f86ff;width:170px}
+@media(max-width:760px){body{overflow:auto;display:block}#grade{grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:320px}#ctl{position:sticky;bottom:0;background:#06070f}.um #grade{height:70vh}#ctl label{margin:0}}
+</style></head><body><main id="grade"></main><nav id="ctl"><span>Estado:</span></nav>
+<script>
+// Camadas: b brilho central (tamanho), an anel de voz (raio), ma malha (raio), ca casca de pontos, re rede (1 volume, 2 superficie), or orbitas, k tamanho geral
+const MOD=[
+ ['Planeta de malha','Sua primeira imagem em azul e roxo. O brilho cresce com a voz.',{b:.6,ma:.9,es:1,k:1}],
+ ['Sistema solar','Funções em órbita. Acende a que ele está usando.',{b:.2,ca:.46,or:1,k:1}],
+ ['Mente e voz','Rede neural por dentro, anel de voz em volta.',{b:.13,re:1,an:.88,k:1,rk:.66}],
+ ['Malha e voz','Planeta de malha menor com o anel de voz por fora.',{b:.42,ma:.6,an:.84,k:1}],
+ ['Mente em órbita','Rede neural no centro, com as funções girando.',{b:.12,re:1,or:1,k:1,rk:.5}],
+ ['Tudo junto','Brilho, rede na superfície, anel de voz e uma órbita.',{b:.3,re:2,an:.7,or:2,k:1,rk:.52}]];
+const ES={dormindo:['Dormindo',.03,.16,.9,.4],ouvindo:['Ouvindo',.12,.5,1,.95],pensando:['Pensando',.2,1.8,.94,1.05],falando:['Falando',.16,.75,1.02,1.15],confirmar:['Precisa do seu ok',.07,.35,.97,1.05,[1,.68,.22],[1,.5,.14]],mudo:['Microfone desligado',.02,.05,.84,.42,[.5,.51,.56],[.42,.43,.48]]};
+const IC=['<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/>','<path d="M7 18a4 4 0 0 1 0-8 5.500 5.500 0 0 1 10.500 1.500A3.300 3.300 0 0 1 17 18Z"/>','<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>','<path d="M9 18V6l10-2v12"/><circle cx="6.500" cy="18" r="2.500"/><circle cx="16.500" cy="16" r="2.500"/>','<path d="M5 4h11v16H7a2 2 0 0 1-2-2ZM16 9h3v9a2 2 0 0 1-2 2M8 8h5M8 12h5M8 16h3"/>','<path d="M6 16v-5a6 6 0 0 1 12 0v5l2 2H4ZM10 21h4"/>'];
+let E='ouvindo',tom=.5,sel=-1,vol=0,micr=null,cur=[.12,.5,1,.95],cA=[0,0,0],cB=[0,0,0],fase=0,ant=0,sm=7;const R=()=>(sm=(sm*16807)%2147483647)/2147483647;
+// --- Geometrias: x,y,z,semente ---
+const fib=(n,o=[])=>{for(let i=0;i<n;i++){const y=1-2*(i+.5)/n,k=Math.sqrt(1-y*y),f=i*2.39996;o.push([Math.cos(f)*k,y,Math.sin(f)*k])}return o};
+const ligar=(P,lim)=>{const l=[];for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++)if(Math.hypot(P[i][0]-P[j][0],P[i][1]-P[j][1],P[i][2]-P[j][2])<lim)l.push(...P[i],P[i][0]*3,...P[j],P[j][0]*3);return l};
+const G={malha(){const o=[],N=30,M=18,p=(i,j)=>{const a=i/N*6.2832,b=j/M*3.14159;return[Math.cos(a)*Math.sin(b),Math.cos(b),Math.sin(a)*Math.sin(b),1]};for(let i=0;i<N;i++)for(let j=0;j<M;j++){o.push(...p(i,j),...p(i,j+1));if(j)o.push(...p(i,j),...p(i+1,j));o.push(...p(i,j),...p(i+1,j+1))}return o},
+ casca(){return fib(5200).flatMap(p=>{const k=.86+.14*Math.pow(R(),.4)+(R()>.93?R()*.16:0);return[p[0]*k+(R()-.5)*.03,p[1]*k+(R()-.5)*.03,p[2]*k+(R()-.5)*.03,R()]})},
+ vol(){const P=[];while(P.length<320){const a=[R()*2-1,R()*2-1,R()*2-1],d=Math.hypot(...a);if(d<1&&d>.4)P.push(a)}return[P,.29]},sup(){return[fib(230).map(p=>p.map(x=>x+(R()-.5)*.1)),.3]},
+ orb(){const o=[];for(let k=0;k<3;k++)for(let i=0;i<160;i++)for(const q of[i,i+1]){const f=q/160*6.2832;o.push(Math.cos(f),0,Math.sin(f),k)}return o},
+ estrelas(){const o=[];for(let i=0;i<150;i++)o.push(R()*2-1,R()*2-1,0,R());return o},tela:()=>[-1,-1,0,0,3,-1,0,0,-1,3,0,0]};
+const RO=[.78,1.04,1.3],INC=.56; // raios e inclinacao das orbitas
+const VS=`attribute vec4 p;uniform float t,a,v,esc,px,q,rk;uniform vec2 asp;varying float b,mx;
+mat3 ry(float x){float c=cos(x),s=sin(x);return mat3(c,0,-s,0,1,0,s,0,c);}mat3 rx(float x){float c=cos(x),s=sin(x);return mat3(1,0,0,0,c,s,0,-s,c);}
+void main(){vec3 k=p.xyz;b=1.;if(q>4.5){gl_Position=vec4(k.xy,0.,1.);gl_PointSize=1.+p.w*2.2;b=.2+.5*p.w*(.6+.4*sin(t*2.+p.w*40.));mx=.8;return;}
+ float o=sin(k.x*4.+t*1.4)*sin(k.y*3.6-t*1.1)*sin(k.z*4.2+t);
+ if(q<.5){k*=1.+o*(a*.22+v*.24);k=rx(.42)*ry(t*.22)*k;b=.2+.42*smoothstep(-.2,.9,k.z)+v*.22;}
+ else if(q<1.5){k*=1.+o*(a*.5+v*.5)+v*.05;k=rx(.3)*ry(t*.3)*k;b=.5+.6*p.w;}
+ else if(q<3.5){k+=vec3(sin(k.y*4.+t),sin(k.z*4.-t*.8),sin(k.x*4.+t*1.1))*(.02+a*.1);k*=1.+v*.16*sin(length(k)*7.-t*5.);float pu=smoothstep(.4,1.,sin(k.y*5.-t*3.5+k.x*4.));k=ry(t*.26)*rx(.3)*k;b=q>2.5?.17+pu*.55+v*.2:.85+pu*1.3;}
+ else{k=rx(${INC})*k;b=.34;}
+ mx=clamp(.5+k.y*.6+k.x*.3,0.,1.);k*=esc*rk;float z=2.6/(3.-k.z);gl_Position=vec4((k.xy*z*.98+vec2(0.,.07))*asp,0.,1.);gl_PointSize=px*z;if(q<3.5&&q>.5)b*=.4+.7*clamp((k.z/rk+1.)*.6,0.,1.2);}`;
+const FS=`precision mediump float;varying float b,mx;uniform vec3 A,B;uniform float l,li;void main(){float g=li>.5?.85:smoothstep(.5,0.,length(gl_PointCoord-.5));vec3 c=mix(mix(B,A,mx),vec3(1.),g*g*.1*b);float x=g*g*b*l;gl_FragColor=vec4(c*x,x*.6);}`;
+const VT='attribute vec4 p;void main(){gl_Position=vec4(p.xy,0.,1.);}';
+const FT=`precision highp float;uniform float t,a,v,l,br,an,esc;uniform vec2 asp,tam;uniform vec3 A,B;
+float h(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}float n(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+void main(){vec2 u=(gl_FragCoord.xy/tam*2.-1.)/asp;u.y-=.07;u/=esc;float d=length(u),g=atan(u.y,u.x);vec2 c=vec2(cos(g),sin(g));vec3 cor=mix(B,A,clamp(.5+u.y*.8+u.x*.3,0.,1.)),o=vec3(0.);
+ float R=br*(1.+v*.3+.03*sin(t*2.));float f=smoothstep(R*1.32,R*.55,d);o+=cor*f*f*.78+mix(cor,vec3(1.),.4)*exp(-d*d/(R*R)*4.2)*.42+cor*exp(-d/R*1.8)*.16;
+ if(an>.01)for(int i=0;i<6;i++){float k=float(i);float w=(n(c*(2.2+k*.5)+vec2(t*1.1+k*2.3,-t*.8))-.5)*(.05+a*.36+v*.4)*(1.-k*.1)+sin(g*(9.+k*4.)+t*(3.+k))*v*.035;float D=abs(d-an-w);o+=mix(A,B,k*.2)*(exp(-D*170.)*.85+exp(-D*22.)*.11);}
+ o*=l;gl_FragColor=vec4(o,min(1.,max(o.r,max(o.g,o.b)))*.7);}`;
+const grade=document.getElementById('grade');
+const cena=MOD.map((x,m)=>{const M=x[2],e=document.createElement('button');e.className='card';e.innerHTML=`<canvas class="g"></canvas><canvas class="m" width="104" height="104"></canvas><div class="t"><b>${'ABCDEF'[m]}. ${x[0]}</b><small>${x[1]}</small></div>`;e.onclick=()=>abrir(sel<0?m:-1);grade.append(e);
+ const c=e.firstChild,g=c.getContext('webgl',{alpha:true,antialias:true});
+ const prog=(a,b,us)=>{const P=g.createProgram();for(const[t,z]of[[g.VERTEX_SHADER,a],[g.FRAGMENT_SHADER,b]]){const o=g.createShader(t);g.shaderSource(o,z);g.compileShader(o);if(!g.getShaderParameter(o,g.COMPILE_STATUS))console.error(g.getShaderInfoLog(o));g.attachShader(P,o)}g.bindAttribLocation(P,0,'p');g.linkProgram(P);const U={P};for(const n of us)U[n]=g.getUniformLocation(P,n);return U};
+ const buf=d=>{const b=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,b);g.bufferData(g.ARRAY_BUFFER,new Float32Array(d),g.STATIC_DRAW);return{b,n:d.length/4}};
+ const L=[];if(M.es)L.push([buf(G.estrelas()),5,0,1]);if(M.or)L.push([buf(M.or>1?G.orb().slice(1280*2,1280*3):G.orb()),4,1,1]);if(M.ma)L.push([buf(G.malha()),0,1,M.ma]);if(M.ca)L.push([buf(G.casca()),1,0,M.ca]);if(M.re){const[P,lim]=M.re>1?G.sup():G.vol();L.push([buf(ligar(P,lim)),3,1,M.rk],[buf(P.flatMap(p=>[...p,0])),2,0,M.rk])}
+ const ics=M.or?IC.slice(0,M.or>1?4:6).map((s,i)=>{const d=document.createElement('div');d.className='ic';d.innerHTML=`<svg viewBox="0 0 24 24">${s}</svg>`;e.append(d);return{d,o:M.or>1?1:i%3,f:M.or>1?i*1.571:(i%3)*2.1+(i>2?3.1416:0)}}):[];
+ g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE);g.enableVertexAttribArray(0);g.clearColor(0,0,0,0);
+ return{e,c,g,M,L,ics,mini:e.querySelector('.m').getContext('2d'),tela:buf(G.tela()),V:prog(VS,FS,['t','a','v','esc','px','q','rk','asp','A','B','l','li']),T:prog(VT,FT,['t','a','v','l','br','an','esc','asp','tam','A','B'])}});
+function abrir(i){sel=i;document.body.classList.toggle('um',i>=0);cena.forEach((s,k)=>s.e.classList.toggle('sel',k==i));medir()}
+function medir(){for(const s of cena){const q=Math.min(devicePixelRatio||1,2);s.c.width=s.c.clientWidth*q;s.c.height=s.c.clientHeight*q}}addEventListener('resize',medir);
+const ctl=document.getElementById('ctl');for(const k in ES){const b=document.createElement('button');b.textContent=ES[k][0];b.dataset.k=k;b.onclick=()=>ir(k);ctl.append(b)}
+const bm=document.createElement('button');bm.textContent='Meu microfone';bm.setAttribute('aria-pressed','false');bm.onclick=async()=>{if(micr){micr.s.getTracks().forEach(t=>t.stop());micr.x.close();micr=null}else try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),x=new AudioContext(),a=x.createAnalyser();a.fftSize=512;x.createMediaStreamSource(s).connect(a);micr={s,x,a,b:new Float32Array(512)}}catch{bm.textContent='Microfone bloqueado'}bm.setAttribute('aria-pressed',!!micr)};ctl.append(bm);
+const lb=document.createElement('label');lb.innerHTML='Mais azul <input type="range" min="0" max="100" value="50" aria-label="Tom entre azul e roxo"> Mais roxo';lb.querySelector('input').oninput=e=>tom=e.target.value/100;ctl.append(lb);
+function ir(k){E=k;ctl.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k==k))}ir(E);
+addEventListener('keydown',e=>{const i='abcdef'.indexOf(e.key.toLowerCase());if(e.key.length==1&&i>=0)abrir(i);if(e.key=='Escape')abrir(-1);if(sel>=0&&e.key=='ArrowRight')abrir((sel+1)%6);if(sel>=0&&e.key=='ArrowLeft')abrir((sel+5)%6)});
+const mist=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k),calmo=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function quadro(ms){requestAnimationFrame(quadro);const dt=Math.min(.05,(ms-ant)/1000);ant=ms;if(document.hidden)return;const s=ES[E],f=1-Math.pow(.02,dt);cur=mist(cur,s.slice(1,5),f);
+ cA=mist(cA,s[5]||mist([.26,.66,1],[.6,.42,1],tom),f);cB=mist(cB,s[6]||mist([.2,.3,1],[.56,.14,1],tom),f);
+ let al=0;if(micr&&E!='mudo'){micr.a.getFloatTimeDomainData(micr.b);let m=0;for(const z of micr.b)m+=z*z;al=Math.min(1,Math.sqrt(m/512)*7)}else if(E=='falando')al=Math.max(0,.42+.4*Math.sin(ms/95)*Math.sin(ms/310)+.22*Math.sin(ms/47));else if(E=='ouvindo')al=.12+.12*Math.max(0,Math.sin(ms/240)*Math.sin(ms/900));
+ vol+=(al-vol)*Math.min(1,dt*13);fase+=dt*cur[1]*(calmo?.25:1.6);
+ cena.forEach((k,i)=>{if(sel>=0&&i!=sel)return;const g=k.g,W=k.c.width,H=k.c.height,S=Math.min(W,H);if(!S)return;const ax=S/W,ay=S/H,esc=cur[2]*.9;g.viewport(0,0,W,H);g.clear(g.COLOR_BUFFER_BIT);
+  const usa=b=>{g.bindBuffer(g.ARRAY_BUFFER,b.b);g.vertexAttribPointer(0,4,g.FLOAT,false,0,0)};
+  let U=k.T;g.useProgram(U.P);g.uniform1f(U.t,fase);g.uniform1f(U.a,cur[0]);g.uniform1f(U.v,vol);g.uniform1f(U.l,cur[3]);g.uniform1f(U.br,k.M.b);g.uniform1f(U.an,k.M.an||0);g.uniform1f(U.esc,esc);g.uniform2f(U.asp,ax,ay);g.uniform2f(U.tam,W,H);g.uniform3f(U.A,...cA);g.uniform3f(U.B,...cB);usa(k.tela);g.drawArrays(g.TRIANGLES,0,3);
+  U=k.V;g.useProgram(U.P);g.uniform1f(U.t,fase);g.uniform1f(U.a,cur[0]);g.uniform1f(U.v,vol);g.uniform1f(U.l,cur[3]);g.uniform1f(U.esc,esc);g.uniform2f(U.asp,ax,ay);g.uniform3f(U.A,...cA);g.uniform3f(U.B,...cB);
+  for(const[b,q,li,rk]of k.L){g.uniform1f(U.q,q);g.uniform1f(U.li,li);g.uniform1f(U.px,Math.max(2.2,S/(q==2?48:105)));usa(b);if(q==4){const n=b.n/320;for(let o=0;o<n;o++){g.uniform1f(U.rk,RO[n<2?1:o]);g.drawArrays(g.LINES,o*320,320)}}else{g.uniform1f(U.rk,rk);g.drawArrays(li?g.LINES:g.POINTS,0,b.n)}}
+  // miniatura da barra do topo, copiada do desenho grande
+  const m=k.mini;m.clearRect(0,0,104,104);const zm=k.M.an?1:k.M.ma?.94:.62;m.drawImage(k.c,(W-S*zm)/2,(H-S*zm)/2-S*.035,S*zm,S*zm,2,2,100,100);
+  // icones em orbita: mesma conta das linhas, feita aqui pra posicionar o HTML
+  const cw=k.c.clientWidth,ch=k.c.clientHeight,cs=Math.min(cw,ch)/2,ativo=E=='pensando'?Math.floor(ms/900)%k.ics.length:E=='falando'?0:-1;
+  k.ics.forEach((c,j)=>{const F=c.f+fase*(.2-.045*c.o),r=RO[c.o]*esc,x=Math.cos(F)*r,z0=Math.sin(F)*r,y=-Math.sin(INC)*z0*-1,z=Math.cos(INC)*z0,p=2.6/(3-z)*.98;c.d.style.transform=`translate(${cw/2+x*p*cs}px,${ch/2+(y*p-.07)*cs}px) scale(${.62+.36*(z/r+1)/2})`;c.d.style.opacity=(E=='dormindo'||E=='mudo'?.35:.55+.45*(z/r+1)/2);c.d.style.zIndex=z>0?2:0;c.d.classList.toggle('on',j==ativo)})})}
+medir();requestAnimationFrame(quadro);
+</script></body></html>

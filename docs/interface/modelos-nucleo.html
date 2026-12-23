@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<!--
+  MODELOS DO NUCLEO DO ULTRON
+  O que e?       Doze opcoes de "rosto" animadas, pra escolher uma.
+  Como usar?     Clique num modelo pra ver grande (setas passam pro proximo). Esc volta. Embaixo, troque o estado e o tom.
+  Microfone?     "Meu microfone" so mede o volume, na memoria. Nada e gravado nem enviado.
+  Como funciona? Do 1 ao 6: pontos (funcoes em GEO) movidos pelo VS. Do 7 ao 12: luz desenhada pixel a pixel no FL.
+-->
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Ultron - modelos do núcleo</title>
+<style>
+*{box-sizing:border-box;margin:0}[hidden]{display:none!important}
+html,body{height:100%}body{background:#06070f;color:#edf0ff;font:15px/1.45 "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;display:grid;grid-template-rows:1fr auto;overflow:hidden}
+button,input{font:inherit;color:inherit}button{background:none;border:0;cursor:pointer}:focus-visible{outline:2px solid #fff;outline-offset:2px}
+#grade{display:grid;grid-template-columns:repeat(4,1fr);grid-template-rows:repeat(3,1fr);gap:12px;padding:18px 18px 8px;min-height:0}
+.card{position:relative;border-radius:18px;background:radial-gradient(55% 60% at 50% 44%,rgba(96,104,255,.13),transparent),#0a0c18;border:1px solid rgba(160,175,255,.13);min-height:0;overflow:hidden;text-align:left;transition:border-color .2s}
+.card:hover{border-color:rgba(170,185,255,.5)}.card canvas{position:absolute;inset:0;width:100%;height:100%}
+.card div{position:absolute;left:18px;right:18px;bottom:13px}.card div{bottom:9px}.card b{font-size:15px;font-weight:650}.card small{display:block;color:#a3abd0;font-size:13px}
+.um #grade{display:block}.um .card{display:none}.um .card.sel{display:block;width:100%;height:100%;cursor:zoom-out}.um .card.sel b{font-size:22px}
+#ctl{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:8px 18px 18px}#ctl span,#ctl label{color:#a3abd0;font-size:14px}#ctl button{padding:9px 14px;border-radius:10px;background:rgba(160,175,255,.11);font-size:14px}#ctl button[aria-pressed=true]{background:#7f86ff;color:#080a18;font-weight:650}
+#ctl label{display:flex;gap:9px;align-items:center;margin-left:auto}#ctl input{accent-color:#7f86ff;width:170px}
+@media(max-width:760px){body{overflow:auto;display:block}#grade{grid-template-columns:1fr;grid-template-rows:none;grid-auto-rows:300px}#ctl{position:sticky;bottom:0;background:#06070f}.um #grade{height:70vh}#ctl label{margin:0}}
+</style></head><body>
+<main id="grade"></main><nav id="ctl"><span>Estado:</span></nav>
+<script>
+const INFO=[['Esfera viva','Orgânica. A superfície ondula com a voz.'],['Galáxia','Calma e espacial. Abre os braços ao falar.'],['Giroscópio','Mecânico. Anéis que aceleram ao pensar.'],['Rede neural','Pontos ligados, como um cérebro acendendo.'],['Cristal','Geométrico e frio. O mais próximo de uma máquina.'],['Fita infinita','Um laço contínuo, elegante e hipnótico.'],['Vidro líquido','Gota de vidro com cores correndo por dentro.'],['Eclipse','Disco escuro com coroa de luz. O mais ameaçador.'],['Aurora','Véus de luz que dançam com a fala.'],['Anel de voz','A sua voz desenhada em círculo.'],['Plasma','Raios saindo do centro, energia crua.'],['Ferrofluido','Metal líquido que cria espinhos ao falar.']];
+// forca do movimento (a), velocidade (v), tamanho (r), brilho (l) e tom fixo, quando existe
+const ES={dormindo:['Dormindo',.04,.16,.84,.45],ouvindo:['Ouvindo',.14,.5,1,1],pensando:['Pensando',.24,1.9,.9,1.1],falando:['Falando',.18,.75,1.04,1.2],confirmar:['Precisa do seu ok',.08,.35,.95,1.1,[1,.68,.22],[1,.82,.45]],mudo:['Microfone desligado',.02,.05,.78,.5,[.5,.51,.56],[.62,.63,.68]]};
+let E='ouvindo',tom=.5,sel=-1,vol=0,micr=null,cur=[.14,.5,1,1],cA=[0,0,0],cB=[0,0,0],fase=0,ant=0;
+// --- Geometria: cada ponto e x,y,z,w. O w diz o grupo (10 = miolo) ----------------------
+const esfera=(n,R,w,o=[])=>{for(let i=0;i<n;i++){const y=1-2*(i+.5)/n,k=Math.sqrt(1-y*y),f=i*2.39996;o.push(Math.cos(f)*k*R,y*R,Math.sin(f)*k*R,w)}return o};
+let sm=9;const R=()=>(sm=(sm*16807)%2147483647)/2147483647;
+const GEO=[
+ ()=>{const o=esfera(6800,.62,0);for(let i=0;i<2;i++)for(let j=0;j<900;j++){const f=j/900*6.2832;if(Math.sin(f*(2+i))>.7)continue;o.push(Math.cos(f),0,Math.sin(f),1+i)}return{p:esfera(800,.2,10,o)}},
+ ()=>{const o=[];for(let i=0;i<8200;i++){const d=Math.pow(R(),.62),b=i%3,f=b*2.0944+d*4.6+(R()+R()+R()-1.5)*.62*(1.15-d*.6);o.push(Math.cos(f)*d,(R()+R()-1)*.13*(1-d*.8),Math.sin(f)*d,0)}return{p:esfera(900,.15,10,o)}},
+ ()=>{const o=[];for(let k=0;k<7;k++){const n=520+k*110;for(let j=0;j<n;j++){const f=j/n*6.2832;if(k%2&&Math.sin(f*(k+1))>.55)continue;for(let q=0;q<2;q++)o.push(Math.cos(f),(q-.5)*(k%3?.03:.07),Math.sin(f),k)}}return{p:esfera(700,.13,10,o)}},
+ ()=>{const P=[],o=[],l=[];while(P.length<330){const a=[R()*2-1,R()*2-1,R()*2-1],d=Math.hypot(...a);if(d<1&&d>.34)P.push(a.map(x=>x*.92))}P.forEach(a=>{for(let k=0;k<3;k++)o.push(...a,0)});for(let i=0;i<P.length;i++)for(let j=i+1;j<P.length;j++)if(Math.hypot(P[i][0]-P[j][0],P[i][1]-P[j][1],P[i][2]-P[j][2])<.27)l.push(...P[i],1,...P[j],1);return{p:esfera(500,.12,10,o),l}},
+ ()=>{const g=(1+Math.sqrt(5))/2,V=[];for(const a of[-1,1])for(const b of[-g,g])V.push([0,a,b],[a,b,0],[b,0,a]);const n=Math.hypot(1,g),o=[],l=[];for(const[w,s,q]of[[0,.98,64],[1,.56,34]])for(let i=0;i<12;i++)for(let j=i+1;j<12;j++){const A=V[i],B=V[j];if(Math.hypot(A[0]-B[0],A[1]-B[1],A[2]-B[2])>2.01)continue;const e=k=>[0,1,2].map(x=>(A[x]+(B[x]-A[x])*k)/n*s);l.push(...e(0),w+4,...e(1),w+4);for(let k=0;k<=q;k++)o.push(...e(k/q),w)}
+  for(let i=0;i<900;i++){const a=[R()*2-1,R()*2-1,R()*2-1],d=Math.hypot(...a)||1,k=.6+R()*.3;o.push(a[0]/d*k,a[1]/d*k,a[2]/d*k,2)}return{p:esfera(420,.13,10,o),l}},
+ ()=>{const o=[];const N=900;for(let i=0;i<N;i++){const u=i/N*6.2832,c=k=>{const r=.58+.26*Math.cos(3*k);return[r*Math.cos(2*k),r*Math.sin(2*k),.3*Math.sin(3*k)]},A=c(u);for(let j=0;j<9;j++){const h=(j-4)/4,t=u*1.5;o.push(A[0]+Math.cos(2*u)*Math.cos(t)*h*.12,A[1]+Math.sin(2*u)*Math.cos(t)*h*.12,A[2]+Math.sin(t)*h*.12,i/N)}}return{p:o}}];
+const VS=`attribute vec4 p;uniform float t,a,v,r,px,m;uniform vec2 asp;varying float b,mx,mi;
+float on(vec3 q){return sin(q.x*5.+t*1.3)*sin(q.y*4.4-t*1.1)*sin(q.z*5.3+t*.9)+.5*sin(q.x*10.+q.y*8.-t*2.)*sin(q.z*10.+t*1.7);}
+mat3 ry(float x){float c=cos(x),s=sin(x);return mat3(c,0,-s,0,1,0,s,0,c);}mat3 rx(float x){float c=cos(x),s=sin(x);return mat3(1,0,0,0,c,s,0,-s,c);}
+void main(){vec3 q=p.xyz;float w=p.w;b=.8;mi=0.;float R=length(q);
+ if(w>9.5){q*=1.+v*.7+.05*sin(t*3.);q=ry(-t*.9)*q;b=1.2;mi=1.;}
+ else if(m<.5){if(w<.5){float n=on(q);q*=1.+n*(a+v*.42)+v*.1;q=ry(t*.35)*rx(.35)*q;b=.3+1.*smoothstep(-.5,.7,n);}else{float i=w-1.;q*=.88+i*.13+v*.05;q=rx(1.15+i*.6+sin(t*.21+i)*.25)*ry(t*(.5-i*.8))*q;b=1.1;}}
+ else if(m<1.5){q=ry(t*(.32/(R+.22)))*q;q.xz*=1.+v*.22;q.y+=sin(R*11.-t*3.2)*(a*.22+v*.17)*R;q=rx(.62+.1*sin(t*.2))*q;b=.6+.7*(1.-R)+v*.4;}
+ else if(m<2.5){float s=.3+w*.105;q*=s*(1.+v*.22*sin(t*2.+w*1.3)+v*.06);q=rx(w*.52+t*(.22+w*.05))*ry(t*(w<3.5?.9:-.6)+w)*q;q=ry(w*.7+t*.16)*q;b=.34+.24*sin(t*2.4-w*.9)*min(1.,a*5.);}
+ else if(m<3.5){q+=vec3(sin(q.y*4.+t),sin(q.z*4.-t*.8),sin(q.x*4.+t*1.1))*(.02+a*.12);q*=1.+v*.2*sin(R*8.-t*5.);q=ry(t*.28)*rx(.3)*q;float pu=smoothstep(.5,1.,sin(R*7.-t*4.+p.x*3.));b=w>.5?.16+pu*.62+v*.2:.9+pu*1.2;}
+ else if(m<4.5){float g=mod(w,4.);float li=step(3.5,w);if(g>1.5){q*=1.+sin(t+p.x*9.)*.05+v*.35;q=ry(t*.12)*q;b=.35+v*.7;}else{q*=1.+(g<.5?v*.14:-v*.2)+a*.12*sin(t*2.+g*2.);q=(g<.5?ry(t*.34)*rx(t*.17):rx(-t*.5)*ry(-t*.42))*q;b=li>.5?.4:.8+.5*sin(t*3.+p.y*7.);}}
+ else{float o=sin(w*18.85-t*3.);q*=1.+a*.16*o+v*.13*sin(w*43.98+t*4.)+v*.06;q=ry(t*.4)*rx(.35*sin(t*.23))*q;b=.32+.75*pow(.5+.5*sin(w*12.566-t*2.4),2.)+v*.35;}
+ mx=clamp(.5+q.y*.62+q.x*.3,0.,1.);q*=r;float z=1.9/(2.5-q.z);gl_Position=vec4((q.xy*z*.9+vec2(0.,.08))*asp,0.,1.);gl_PointSize=px*z*(mi>.5?(m>2.5&&m<3.5?.42:m>3.5?.75:1.1):1.);b*=.45+.55*clamp((q.z+1.)*.62,0.,1.3);}`;
+const FS=`precision mediump float;varying float b,mx,mi;uniform vec3 A,B;uniform float li,l;void main(){float g=li>.5?.8:smoothstep(.5,0.,length(gl_PointCoord-.5));vec3 c=mix(B,A,mx);c=mix(c,vec3(.93,.95,1.),mi>.5?.3:g*g*.1*b);float al=g*g*b*l*(mi>.5?.62:.82);gl_FragColor=vec4(c*al,al*.6);}`;
+
+// --- Modelos 7 a 12: calculados por pixel. n = ruido suave, u = posicao (-1 a 1), d = distancia ao centro ---
+const VL='attribute vec4 p;void main(){gl_Position=vec4(p.xy,0.,1.);}';
+const FL=`precision highp float;uniform float t,a,v,r,m,l;uniform vec2 asp;uniform vec3 A,B;uniform vec2 tam;
+float h(vec2 q){return fract(sin(dot(q,vec2(127.1,311.7)))*43758.5453);}
+float n(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+float fb(vec2 q){float s=0.,k=.5;for(int i=0;i<4;i++){s+=k*n(q);q=q*2.03+7.1;k*=.5;}return s;}
+void main(){vec2 u=(gl_FragCoord.xy/tam*2.-1.)/asp;u.y-=.09;u/=r*.95;float d=length(u),g=atan(u.y,u.x);vec2 c=vec2(cos(g),sin(g));vec3 col=vec3(0.);float al=0.;
+ vec3 cor=mix(B,A,clamp(.5+u.y*.7+u.x*.25,0.,1.));
+ if(m<6.5){float R=.6+(n(c*1.6+t*.7)-.5)*(.1+a*.5+v*.34)+v*.06;float e=smoothstep(R,R-.018,d);float z=sqrt(max(0.,1.-d*d/(R*R)));vec2 w=u*(1.25-z*.45);float f=fb(w*2.4+vec2(t*.35,-t*.22)+fb(w*2.-t*.25)*2.2);vec3 i=mix(B*.55,A,smoothstep(.28,.72,f));i=mix(i,vec3(.95,.62,1.),smoothstep(.55,.82,fb(w*3.1-t*.4))*.55);float fr=pow(1.-z,2.6);col=i*(.28+.62*z)+fr*mix(A,vec3(1.),.35)*.9;vec2 k=u-vec2(-.2,.27)*R/.6;col+=vec3(.9)*exp(-dot(k,k)*55.);col*=e;al=e*.95;float ha=exp(-max(0.,d-R)*7.)*.3*(1.-e);col+=cor*ha*(1.+v);al+=ha*.5;}
+ else if(m<7.5){float R=.5+v*.035;float e=smoothstep(R-.004,R+.012,d);float ra=fb(vec2(g*1.5+3.,t*.35))*.6+fb(c*3.+vec2(t*.28,-t*.2))*.7;float co=exp(-(d-R)*(7.2-v*3.2-a*4.))*(.45+ra*1.1);float st=pow(n(c*9.+t*.4),3.)*exp(-(d-R)*4.)*(.35+v*1.5+a);float bo=exp(-abs(d-R)*70.)*(.8+.7*smoothstep(-.2,1.,c.x*.55+c.y*.85));col=(cor*(co+st)+mix(cor,vec3(1.),.6)*bo)*e;al=min(1.,(co+st+bo)*.7)*e;col+=cor*.05*(1.-e)*pow(d/R,4.)*5.;al+=(1.-e)*.6;}
+ else if(m<8.5){float R=.68;float e=smoothstep(R,R-.12,d);for(int i=0;i<5;i++){float k=float(i);float y=(n(vec2(u.x*2.1+k*3.7,t*.42+k))-.5)*(.6+a*1.1+v*.9)+(k-2.)*.095;float D=u.y-y;float f=exp(-abs(D)*(D>0.?5.5:34.))*(.5+.6*n(vec2(u.x*16.+k*9.,t*1.2)));col+=mix(B,A,k*.25)*f*.72;}col*=e;al=e*.35;float bo=exp(-abs(d-R)*46.)*.34;col+=cor*bo;al+=bo*.5;}
+ else if(m<9.5){for(int i=0;i<6;i++){float k=float(i);float w=(n(c*(2.2+k*.5)+vec2(t*1.1+k*2.3,-t*.8))-.5)*(.05+a*.42+v*.62)*(1.-k*.1);float am=sin(g*(10.+k*4.)+t*(3.+k))*v*.045;float R=.58+w+am;float D=abs(d-R);col+=mix(A,B,k*.2)*(exp(-D*190.)*.95+exp(-D*22.)*.13);}float mi=exp(-d*d*42.)*(.35+v*1.1);col+=cor*mi;al=min(1.,max(col.r,max(col.g,col.b)))*.6;}
+ else if(m<10.5){float bo=exp(-abs(d-.74)*42.)*.42;for(int i=0;i<9;i++){float k=float(i);float G=k*.698+sin(t*.23+k*1.7)*.65;float D=g-G-(fb(vec2(d*4.2-t*.9,k*5.3+t*.35))-.47)*(1.1+a*2.)*smoothstep(0.,.3,d);D=abs(mod(D+3.14159,6.28318)-3.14159)*max(d,.03);float br=(.35+.75*n(vec2(k*7.,t*2.6)))*(.75+v*1.6);float f=(exp(-D*120.)+exp(-D*17.)*.17)*br*smoothstep(.75,.7,d);col+=mix(B,A,h(vec2(k,3.)))*f+vec3(.5)*exp(-D*260.)*br*smoothstep(.75,.7,d)*.6;}float mi=exp(-d*d*46.)*(1.+v);col+=mix(cor,vec3(1.),.45)*mi+cor*bo+cor*.05*smoothstep(.74,.4,d);al=min(1.,max(col.r,col.b))*.6;}
+ else{float es=0.;for(int i=0;i<2;i++){float k=9.+float(i)*6.;es+=pow(.5+.5*cos(g*k+sin(t*.5+float(i))*2.),5.)*(.5+n(vec2(floor(g*k/6.283+.5),t*1.1)));}float R=.5+(n(c*1.4+t*.45)-.5)*.14+es*(.03+a*.3+v*.2);float e=smoothstep(R,R-.014,d);float z=sqrt(max(0.,1.-pow(d/R,2.)));vec3 N=normalize(vec3(u/R*(1.+es*.25),z+.12));float q=fb(N.xy*2.6+t*.16);float s1=pow(max(0.,dot(N,normalize(vec3(-.5,.75,.55)))),22.),s2=pow(max(0.,dot(N,normalize(vec3(.75,-.45,.4)))),9.),fr=pow(1.-z,3.2);col=(vec3(.012,.014,.035)+A*s1*1.3+vec3(.7)*pow(s1,4.)+B*s2*.95+cor*fr*.75+cor*smoothstep(.52,.62,q)*smoothstep(.74,.62,q)*.42)*e;al=e;float ha=exp(-max(0.,d-R)*8.)*.2*(1.-e);col+=cor*ha*(1.+v*2.);al+=ha*.5;}
+ col*=mix(.55,1.,min(1.,l));gl_FragColor=vec4(col,min(1.,al));}`;
+const cena=INFO.map((x,m)=>{const e=document.createElement('button');e.className='card';e.innerHTML=`<canvas></canvas><div><b>${m+1}. ${x[0]}</b><small>${x[1]}</small></div>`;e.onclick=()=>abrir(sel<0?m:-1);document.getElementById('grade').append(e);
+ const c=e.firstChild,g=c.getContext('webgl',{alpha:true,antialias:true}),s=(t,z)=>{const o=g.createShader(t);g.shaderSource(o,z);g.compileShader(o);if(!g.getShaderParameter(o,g.COMPILE_STATUS))console.error(g.getShaderInfoLog(o));return o},P=g.createProgram();const luz=m>5;g.attachShader(P,s(g.VERTEX_SHADER,luz?VL:VS));g.attachShader(P,s(g.FRAGMENT_SHADER,luz?FL:FS));g.bindAttribLocation(P,0,'p');g.linkProgram(P);g.useProgram(P);g.enableVertexAttribArray(0);
+ const G=luz?{p:[-1,-1,0,0,3,-1,0,0,-1,3,0,0]}:GEO[m](),buf=d=>{const b=g.createBuffer();g.bindBuffer(g.ARRAY_BUFFER,b);g.bufferData(g.ARRAY_BUFFER,new Float32Array(d),g.STATIC_DRAW);return{b,n:d.length/4}},U={};for(const n of['t','a','v','r','px','m','asp','A','B','li','l','tam'])U[n]=g.getUniformLocation(P,n);if(!luz)g.enable(g.BLEND);g.blendFunc(g.ONE,g.ONE);g.uniform1f(U.m,m);return{luz,e,c,g,U,p:buf(G.p),l:G.l&&buf(G.l)}});
+function abrir(i){sel=i;document.body.classList.toggle('um',i>=0);cena.forEach((s,k)=>s.e.classList.toggle('sel',k==i));medir()}
+function medir(){for(const s of cena){const q=Math.min(devicePixelRatio||1,2);s.c.width=s.c.clientWidth*q;s.c.height=s.c.clientHeight*q}}addEventListener('resize',medir);
+const ctl=document.getElementById('ctl');for(const k in ES){const b=document.createElement('button');b.textContent=ES[k][0];b.dataset.k=k;b.onclick=()=>ir(k);ctl.append(b)}
+const bm=document.createElement('button');bm.textContent='Meu microfone';bm.setAttribute('aria-pressed','false');bm.onclick=async()=>{if(micr){micr.s.getTracks().forEach(t=>t.stop());micr.x.close();micr=null}else try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),x=new AudioContext(),a=x.createAnalyser();a.fftSize=512;x.createMediaStreamSource(s).connect(a);micr={s,x,a,b:new Float32Array(512)}}catch{bm.textContent='Microfone bloqueado'}bm.setAttribute('aria-pressed',!!micr)};ctl.append(bm);
+const lb=document.createElement('label');lb.innerHTML='Mais azul <input type="range" min="0" max="100" value="50" aria-label="Tom entre azul e roxo"> Mais roxo';lb.querySelector('input').oninput=e=>tom=e.target.value/100;ctl.append(lb);
+function ir(k){E=k;ctl.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k==k))}ir(E);
+addEventListener('keydown',e=>{if(e.key>='1'&&e.key<='9')abrir(e.key-1);if(sel>=0&&e.key=='ArrowRight')abrir((sel+1)%12);if(sel>=0&&e.key=='ArrowLeft')abrir((sel+11)%12);if(e.key=='Escape')abrir(-1)});
+const mist=(a,b,k)=>a.map((x,i)=>x+(b[i]-x)*k),calmo=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function quadro(ms){requestAnimationFrame(quadro);const dt=Math.min(.05,(ms-ant)/1000);ant=ms;if(document.hidden)return;const s=ES[E],f=1-Math.pow(.02,dt);cur=mist(cur,s.slice(1,5),f);
+ // do azul claro ao roxo suave: A e a cor de cima, B a de baixo
+ const A=s[5]||mist([.26,.66,1],[.6,.42,1],tom),B=s[6]||mist([.2,.3,1],[.56,.14,1],tom);cA=mist(cA,A,f);cB=mist(cB,B,f);
+ let al=0;if(micr&&E!='mudo'){micr.a.getFloatTimeDomainData(micr.b);let m=0;for(const z of micr.b)m+=z*z;al=Math.min(1,Math.sqrt(m/512)*7)}else if(E=='falando')al=Math.max(0,.42+.4*Math.sin(ms/95)*Math.sin(ms/310)+.22*Math.sin(ms/47));else if(E=='ouvindo')al=.12+.12*Math.max(0,Math.sin(ms/240)*Math.sin(ms/900));
+ vol+=(al-vol)*Math.min(1,dt*13);fase+=dt*cur[1]*(calmo?.25:1.6);
+ cena.forEach((k,i)=>{if(sel>=0&&i!=sel)return;const g=k.g,U=k.U,W=k.c.width,H=k.c.height,M=Math.min(W,H);if(!M)return;g.viewport(0,0,W,H);g.clearColor(0,0,0,0);g.clear(g.COLOR_BUFFER_BIT);g.uniform1f(U.t,fase);g.uniform1f(U.a,cur[0]);g.uniform1f(U.v,vol);g.uniform1f(U.r,cur[2]*.94);g.uniform1f(U.l,cur[3]);g.uniform1f(U.px,Math.max(2.4,M/(i==3?46:i==4?80:104)));g.uniform2f(U.asp,k.luz?M/W:M/W,M/H);if(k.luz)g.uniform2f(U.tam,W,H);g.uniform3f(U.A,...cA);g.uniform3f(U.B,...cB);
+  for(const[d,li]of[[k.l,1],[k.p,0]])if(d){g.uniform1f(U.li,li);g.bindBuffer(g.ARRAY_BUFFER,d.b);g.vertexAttribPointer(0,4,g.FLOAT,false,0,0);g.drawArrays(k.luz?g.TRIANGLES:li?g.LINES:g.POINTS,0,d.n)}})}
+medir();requestAnimationFrame(quadro);
+</script></body></html>
