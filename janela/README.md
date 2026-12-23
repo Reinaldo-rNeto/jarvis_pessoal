@@ -63,7 +63,7 @@ Segundo cérebro, escritório e dashboard ficam carregados e abrem dentro da pr�
 
 <table>
 <tr>
-<td width="50%"><img width="100%" src="docs/tela-cheia.jpg" alt="Tela cheia com o núcleo azul no centro e painéis de vidro nas laterais"><br><sub>Tela cheia. Clima, agenda e notícias ainda são exemplos.</sub></td>
+<td width="50%"><img width="100%" src="docs/tela-cheia.jpg" alt="Tela cheia com o núcleo azul no centro e painéis de vidro nas laterais"><br><sub>Tela cheia, com clima e notícias. A agenda ainda é um exemplo.</sub></td>
 <td width="50%"><img width="100%" src="docs/confirmacao.jpg" alt="Núcleo laranja com a pergunta Suspender o PC e os botões Cancelar e Confirmar"><br><sub>Confirmação, com os segundos contando.</sub></td>
 </tr>
 <tr>
@@ -109,6 +109,8 @@ Copy-Item config.exemplo.json config.json
 | Achar uma nota | "procura docker no segundo cérebro" |
 | Ver meus projetos | "dashboard da semana" |
 | Saber como está o PC | "como está meu PC?" |
+| Saber do tempo | "como está o tempo?", "vai chover?" |
+| Ver as notícias | "quais as notícias?"; clicar na manchete abre a matéria no navegador |
 | Trocar o visual | "ativa o modo bruto", "modo normal" |
 | Parar tudo | `Ctrl+Alt+Backspace` |
 
@@ -118,7 +120,8 @@ Na tela cheia, `C`, `E` e `D` abrem segundo cérebro, escritório e dashboard. `
 
 - **Lista fechada.** Só roda o que está em `acoes.js`. O pedido leva o nome de algo já cadastrado, nunca um caminho ou comando.
 - **Tela sem poder.** Ela roda isolada e só pede. As áreas nem isso conseguem.
-- **Sem internet.** As páginas não acessam rede, microfone nem câmera e não baixam arquivos. Para fora, só abrem nota no Obsidian e página do GitHub.
+- **Telas sem internet.** As páginas não acessam rede, microfone nem câmera e não baixam arquivos. Para fora, só abrem nota no Obsidian, página do GitHub e a matéria de uma manchete.
+- **Uma exceção, fora das telas.** Para o clima e as notícias, o processo principal consulta três sites. O Open-Meteo recebe as coordenadas da cidade, e ele, o Tecnoblog e o IGN Brasil veem o seu IP. Seus pedidos, notas e medidas do PC não saem.
 - **Trava de pânico.** `Ctrl+Alt+Backspace` para todas as ações, e só o menu do ícone destrava. Sem esse atalho livre, o modo real não liga.
 - **Registro mínimo.** Guarda data, ação e resultado por 30 dias, só neste PC e sem o texto do pedido.
 
@@ -142,6 +145,18 @@ Num notebook com 16 GB e RTX 4050, usou cerca de 500 MB de memória na barra e 1
 <summary><b>Os números do painel "Este PC" são de verdade?</b></summary>
 <br>
 Sim, medidos a cada 3 segundos com a tela cheia aberta, e só neste PC. Os da placa de vídeo dependem do driver da NVIDIA; sem ele, aparece um traço no lugar.
+</details>
+
+<details>
+<summary><b>De onde vêm o clima e as notícias?</b></summary>
+<br>
+O clima vem do <a href="https://open-meteo.com">Open-Meteo</a>, sem chave nem conta. As manchetes vêm do Tecnoblog (tecnologia) e do IGN Brasil (jogos), duas de cada. Tudo se renova a cada 30 minutos, só com o Ultron à vista. Sem internet, fica o último dado, com a hora dele.
+</details>
+
+<details>
+<summary><b>Não moro em Recife. Como troco a cidade?</b></summary>
+<br>
+No campo <code>clima</code> do <code>config.json</code>, com o nome, a latitude e a longitude. No Google Maps, clique com o botão direito na cidade para ver os dois números.
 </details>
 
 <details>
@@ -185,6 +200,7 @@ janela/
 ├── acoes.js         lista de ações, confirmação e trava
 ├── executores.js    o que mexe de verdade no PC
 ├── saude.js         mede processador, memória, placa de vídeo e disco
+├── noticias_clima.js  busca o clima e as manchetes
 ├── observadores.js  mantém os dados das áreas atualizados
 ├── acompanhar.py    encerra os coletores junto com o Ultron
 ├── regras.js        tamanhos, configuração e arquivos permitidos
