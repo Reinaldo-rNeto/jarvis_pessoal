@@ -5,7 +5,8 @@
   Na tela cheia ele ainda vira uma janela. Depois o Ultron volta para a barra e some.
 
   Perguntas rápidas:
-  - Abre o programa de verdade? Não. É só a animação; quem vai abrir é o serviço em Python.
+  - Abre o programa de verdade? Não. É só a animação; quem confere e executa é o processo principal (acoes.js).
+  - E se o programa cadastrado não tiver desenho aqui? O Ultron responde sem animação.
   - Onde ponho outro aplicativo? Em APPS: nome, palavras que chamam e o desenho. Hoje são oito lugares nos arcos.
 */
 'use strict';
@@ -64,12 +65,20 @@ function limparBusca() {
   trocarForma();
 }
 
-async function abrir(i) {
+// Qual desenho serve para o item cadastrado. -1 quando nenhum serve.
+function iconeDe(item) {
+  if (item.tipo !== 'programa') return item.tipo === 'pasta' ? 4 : 0; // Arquivos ou Navegador
+  const palavras = [item.id, item.nome, ...item.apelidos].flatMap((n) => semAcento(n).split(/[^a-z0-9]+/));
+  return APPS.findIndex((a) => a[1].some((w) => palavras.includes(w)));
+}
+
+// i: qual desenho. nome: o que aparece escrito. titulo: "Abrindo" ou "Simulando". fala: a resposta no fim.
+async function abrir(i, nome, titulo, fala) {
   if (ocupado) return;
   fecharArea(true);
   limparBusca();
   const minha = tentativa, segue = async (ms) => { await espera(ms); return minha === tentativa; };
-  const nome = APPS[i][0], naBarra = ult.mini, q = naBarra ? .33 : calmo ? .5 : 1; // na barra: cerca de 1 segundo
+  const naBarra = ult.mini, q = naBarra ? .33 : calmo ? .5 : 1; // na barra: cerca de 1 segundo
   ocupado = true;
   if (naBarra) window.ultron.estado('painel');
   ir('pensando', 'Procurando: ' + nome);
@@ -84,11 +93,12 @@ async function abrir(i) {
   icones[i].d.classList.remove('luz');
   icones[i].d.classList.add('certo');                       // 3. ele cresce e carrega
   alvo = i;
-  dizer('Abrindo', nome);
+  dizer(titulo, nome);
   if (!await segue(1050 * q)) return;
   if (!naBarra) {                                           // 4. na tela cheia, o ícone vira a janela
     const { x, y } = icones[i], j = $('#janela');
-    j.querySelector('header').innerHTML = `<svg viewBox="0 0 24 24">${APPS[i][2]}</svg>${nome}`;
+    j.querySelector('header').innerHTML = `<svg viewBox="0 0 24 24">${APPS[i][2]}</svg>`;
+    j.querySelector('header').append(nome); // o nome vem do config.json: entra como texto, nunca como HTML
     ult.busca = false; alvo = -1;
     document.body.classList.replace('busca', 'abrindo');
     j.hidden = false;
@@ -99,6 +109,6 @@ async function abrir(i) {
   }
   limparBusca();                                            // 5. volta para a barra e, sem novo pedido, some
   window.ultron.estado('barra');
-  ir('falando', nome + ': por enquanto é só a animação.');
+  ir('falando', fala);
   sumirDepois(4500);
 }

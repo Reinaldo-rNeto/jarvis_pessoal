@@ -19,8 +19,11 @@ const abertos = []; // o teste anota os links no lugar de abrir o programa de ve
 shell.openExternal = async (url) => { abertos.push(url); };
 const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-teste-'));
 app.setPath('userData', dados);
-const { mudar, alternar, ver } = require('../main');
-const { medidas } = require('../regras');
+// Cadastro de mentira, no lugar do config.json: o teste não depende do que está neste PC. O modo real fica ligado de
+// propósito em uma parte, para provar que o pânico segura. Precisa vir antes do main.js.
+const regras = require('../regras'), { medidas } = regras;
+regras.lerConfig = () => ({ ...regras.PADRAO, aviso: '', programas: { spotify: { nome: 'Spotify', apelidos: [], caminho: 'C:\\nao-existe\\Spotify.exe', argumentos: [] } } });
+const { mudar, alternar, panico, destravar, pedirAcao, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -95,8 +98,25 @@ app.whenReady().then(async () => {
     await js("void pedir('abre o spotify')"); await espera(400); alternar(); await espera(600); alternar(); await espera(600);
     confere('esconder no meio cancela a animação', ver().estado === 'barra' && await js("!ocupado&&!document.body.classList.contains('busca')"));
     mudar('cheia'); await espera(500);
-    await js("pedir('desliga o pc')"); await espera(800); await foto(win, 'cheia-confirmar');
-    confere('desligar o PC pede confirmação', await js("ult.estado==='confirmar'"));
+    await js("pedir('estado confirmar')"); await espera(800); await foto(win, 'cheia-confirmar');
+    confere('visual da confirmação', await js("ult.estado==='confirmar'"));
+
+    // Ações: a tela pede, o processo principal decide
+    const fala = () => js("document.querySelector('#txt').textContent"), pedido = async (t) => { await js(`void pedir(${JSON.stringify(t)})`); await espera(250); return fala(); };
+    confere('desligar o PC é recusado', /não faço/.test(await pedido('desliga o pc')));
+    confere('volume no modo simulado', /^Simulado: eu aumentaria/.test(await pedido('aumenta o volume')), await fala());
+    confere('programa sem cadastro é avisado', /config\.json/.test(await pedido('abre o photoshop')));
+    confere('a tela não recebe caminhos', await js("cadastro.length===1&&!/exe|:/i.test(cadastro.map((c)=>Object.values(c).join()).join())"));
+    confere('ação fora da lista é barrada', await js("window.ultron.acao('desligar',{}).then((r)=>r.resultado==='barrada')"));
+    const area = win.webContents.mainFrame.frames.find((f) => f.url.startsWith('ultron://dashboard/'));
+    confere('pedido vindo de uma área é barrado', !!area && pedirAcao({ sender: win.webContents, senderFrame: area }, 'tirar_print', {}).resultado === 'barrada');
+    confere('atalho de pânico registrado', globalShortcut.isRegistered(config.atalhoPanico), config.atalhoPanico);
+    config.modoReal = true; panico();
+    confere('com o pânico nada executa, nem no modo real', /travadas/.test(await pedido('abre o spotify')) && await js('!ocupado'), await fala());
+    destravar(); config.modoReal = false;
+    confere('destravou pela bandeja', !ver().trava.travada() && /^Simulado/.test(await pedido('tira um print')));
+    const registro = fs.readFileSync(path.join(dados, 'acoes.jsonl'), 'utf8');
+    confere('registro sem o texto do pedido', /"travada"/.test(registro) && !/spotify|photoshop|desligar/i.test(registro));
     await js("pedir('ativa o modo bruto')"); await espera(1500); await foto(win, 'cheia-bruto');
     await js("pedir('modo normal')"); await js("void pedir('abre o spotify')"); await espera(1300); await foto(win, 'cheia-arcos');
     await ate(() => js("document.body.classList.contains('abrindo')"), 4000); await espera(700); await foto(win, 'cheia-janela');
@@ -119,7 +139,7 @@ app.whenReady().then(async () => {
     confere('procura uma nota', await ate(() => js("/^(Achei|Não achei)/.test(document.querySelector('#txt').textContent)"), 4000)); await espera(2200); await foto(win, 'area-cerebro-nota');
     await js("pedir('mostra o escritório')"); await espera(900);
     confere('troca de área e para a anterior', await js("area==='escritorio'") && await contar('cerebro', 700) === 0); await foto(win, 'area-escritorio');
-    await js("pedir('desliga o pc')"); await espera(5500);
+    await js("pedir('estado confirmar')"); await espera(5500);
     confere('confirmação continua à vista sobre a área', await js("ult.estado==='confirmar'&&getComputedStyle(document.querySelector('.fala')).opacity==='1'")); await foto(win, 'area-confirmar');
     await js("pedir('dashboard da semana')"); await espera(900);
     confere('abre o dashboard', await js("area==='dashboard'")); await foto(win, 'area-dashboard');
@@ -163,8 +183,17 @@ app.whenReady().then(async () => {
       mudar('barra'); await espera(200);
     }
 
+    // A barra corta com reticências o que não cabe: as respostas curtas precisam aparecer inteiras
+    for (const t of ['aumenta o volume', 'bloqueia a tela', 'suspende o pc', 'fecha o spotify', 'volume em 40', 'próxima música', 'desliga o pc']) {
+      await js(`void pedir(${JSON.stringify(t)})`); await espera(150);
+      confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"), await js("document.querySelector('#txt2').textContent"));
+    }
+    await js("falar('Ações travadas. Destrave na bandeja.')");
+    confere('cabe na barra: aviso de trava', await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
+    await foto(win, 'barra-resposta');
+
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('microfone negado', await js("navigator.mediaDevices.getUserMedia({audio:true}).then(()=>false,()=>true)"));
     mudar('invalido'); confere('estado inválido é ignorado', ver().estado === 'barra');

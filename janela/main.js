@@ -15,8 +15,11 @@
   - Por que a barra não atrapalha quem está digitando? Ela aparece sem pegar o foco. Só recebe o
     teclado quando você clica no campo de texto, e devolve ao clicar fora.
   - Escondido gasta placa de vídeo? Não. A janela oculta deixa de receber quadros para desenhar.
-  - A tela pode mexer no PC? Não. Ela roda isolada, sem internet, e só pede as ações do preload.js.
-    A única exceção são os dois links da resposta abaixo.
+  - A tela pode mexer no PC? Não. Ela roda isolada, sem internet, e só pede. Quem confere e decide é este
+    processo, pela lista fechada do acoes.js. As áreas nem conseguem pedir.
+  - O que é o modo simulado? O padrão: ele diz o que faria e não faz. Para ligar o real, "modoReal": true no config.json.
+  - Como paro tudo? Ctrl+Alt+Backspace, ou "Travar ações" na bandeja. Só destrava pela bandeja, mesmo depois
+    de reiniciar o Ultron. Se esse atalho estiver ocupado, o modo real não liga.
   - E o segundo cérebro, o escritório e o dashboard? Cada um roda isolado, no próprio endereço, e só recebe
     os arquivos da lista em regras.js. Dos links
     dentro deles, só abrem nota no Obsidian e página do GitHub, e só com o Ultron em tela cheia.
@@ -28,6 +31,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron');
+const { criarAcoes, criarTrava } = require('./acoes');
+const { criarRegistro } = require('./registro');
 const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, linkLiberado, tipoDaImagem } = require('./regras');
 
 const TELA = path.join(__dirname, 'tela');
@@ -41,6 +46,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors ultron://app; base-uri 'none'; form-action 'none'";
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
+let acoes = null, trava = null, registrar = null, panicoPronto = false; // panicoPronto: o atalho de pânico registrou
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
 protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true } }]);
@@ -141,7 +147,7 @@ function mudar(novo) {
   const tela = estado === 'escondido' ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getDisplayMatching(win.getBounds());
   estado = novo;
   const m = medidas(novo, tela), b = tela.bounds;
-  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
+  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
   if (novo === 'escondido') { // espera a tela sair de cena; se mudar de ideia no meio, não some
     setTimeout(() => { if (estado === 'escondido' && !win.isDestroyed()) win.hide(); }, SAIDA);
     return;
@@ -167,12 +173,37 @@ function icone() {
 
 function criarBandeja() {
   bandeja = new Tray(icone());
-  bandeja.setToolTip('Ultron');
+  bandeja.on('click', alternar);
+  montarMenu();
+}
+
+const modoReal = () => config.modoReal && panicoPronto;
+
+// Refeito a cada mudança, para o menu mostrar sempre a situação certa
+function montarMenu() {
+  const travada = trava.travada();
+  bandeja.setToolTip(travada ? 'Ultron: ações travadas' : 'Ultron');
   bandeja.setContextMenu(Menu.buildFromTemplate([
     { label: 'Abrir', click: () => mudar('barra') },
+    { type: 'separator' },
+    { label: modoReal() ? 'Modo real' : 'Modo simulado', enabled: false },
+    travada ? { label: 'Destravar ações', click: destravar } : { label: 'Travar ações', click: panico },
+    { type: 'separator' },
     { label: 'Sair', click: () => app.quit() },
   ]));
-  bandeja.on('click', alternar);
+}
+
+// Pânico: só trava, nunca destrava. Apertar de novo não muda nada.
+function panico() {
+  if (trava.travada()) return;
+  trava.travar();
+  montarMenu();
+  avisar('Ações travadas. Para destravar, clique com o botão direito neste ícone.');
+}
+
+function destravar() {
+  if (!trava.destravar()) avisar('Não consegui destravar. Feche o Ultron e tente de novo.');
+  montarMenu();
 }
 
 function avisar(texto) {
@@ -187,9 +218,21 @@ function ligarAtalho() {
   return ok;
 }
 
+function ligarPanico() {
+  try { panicoPronto = globalShortcut.register(config.atalhoPanico, panico); } catch { /* nome de tecla inválido */ }
+  if (!panicoPronto) avisar(`O atalho de pânico ${config.atalhoPanico} está ocupado ou é inválido. Fico no modo simulado até você trocar no config.json.`);
+  montarMenu();
+}
+
 // Só a página do Ultron, no quadro principal, pode pedir alguma coisa.
 const confiavel = (e) => win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.startsWith('ultron://app/');
 ipcMain.on('estado', (e, nome) => { if (confiavel(e)) mudar(nome); });
+ipcMain.handle('acao', pedirAcao);
+function pedirAcao(e, nome, parametros) {
+  if (confiavel(e)) return acoes.pedir(nome, parametros);
+  registrar('desconhecida', 'barrada');
+  return { resultado: 'barrada', texto: 'Esse pedido não veio da minha tela.' };
+}
 ipcMain.on('teclado', (e) => { if (confiavel(e) && naBarra()) { focavel(true); win.focus(); } });
 
 if (!app.requestSingleInstanceLock()) app.quit(); // já tem um aberto: ele aparece e este sai
@@ -199,6 +242,10 @@ else {
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.whenReady().then(() => {
     config = lerConfig(path.join(__dirname, 'config.json'));
+    const dados = app.getPath('userData'); // fora do projeto e do git
+    trava = criarTrava(path.join(dados, 'acoes-travadas'));
+    registrar = criarRegistro(path.join(dados, 'acoes.jsonl'));
+    acoes = criarAcoes({ cadastro: config, trava, modoReal, registrar }); // sem executores: nesta etapa nada roda de verdade
     pastas = {
       cerebro: config.segundoCerebro || path.join(__dirname, '..', '..', 'Projeto_SecondBrain3D'),
       escritorio: path.join(__dirname, '..', 'escritorio'),
@@ -213,6 +260,7 @@ else {
     criarBandeja();
     if (config.aviso) avisar(config.aviso);
     ligarAtalho();
+    ligarPanico();
     screen.on('display-metrics-changed', () => { if (estado !== 'escondido') mudar(estado); }); // mudou a resolução
     screen.on('display-removed', () => { if (estado !== 'escondido') mudar(estado); });
     win.webContents.once('did-finish-load', () => mudar('barra')); // ao abrir, mostra a barra para você ver que ligou
@@ -220,4 +268,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, ver: () => ({ win, estado, config }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, ver: () => ({ win, estado, config, trava }) };

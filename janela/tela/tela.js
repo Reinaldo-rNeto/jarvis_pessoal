@@ -2,7 +2,9 @@
   Comportamento da tela do Ultron: estados, falas, pedidos escritos e a conversa com a janela.
 
   O que dá para pedir (na barra ou na tela cheia):
-    "abre o spotify"            animação de abrir aplicativo
+    "abre o spotify"            programa, pasta ou site cadastrado no config.json; também "fecha o spotify"
+    "aumenta o volume", "volume em 40", "tira o som", "pausa", "próxima música", "tira um print"
+    "bloqueia a tela", "suspende o pc"
     "ativa o modo bruto"        vermelho e mais agressivo; volta só com "modo normal"
     "mais instável", "fica mais calmo", "instabilidade em 80"
     "tela cheia", "volta pra barra", "some"
@@ -10,7 +12,7 @@
     "mostra o escritório", "manda eles trabalharem", "mostra o prédio"
     "dashboard do missões", "dashboard da semana"; com ele aberto, basta "e o missões?"
     "fecha"                      fecha a área aberta
-    "desliga o pc"              mostra a confirmação em âmbar; não desliga nada
+    "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
 
   Teclas na tela cheia: C segundo cérebro, E escritório, D dashboard. Esc fecha a área; sem área, F ou Esc
@@ -18,6 +20,7 @@
 
   Perguntas rápidas:
   - Ele já me ouve? Não. A voz entra em outra etapa; por enquanto, só escrito.
+  - Ele já mexe no PC? Ainda não. O pedido vai para o processo principal, que por enquanto só diz o que faria.
   - O que fica guardado? O modo e a instabilidade, no armazenamento da própria janela.
 */
 'use strict';
@@ -28,9 +31,10 @@ const lembrar = (k, v) => { try { localStorage.setItem(k, v); } catch { /* segue
 
 const NOMES = { dormindo: 'Dormindo', ouvindo: 'Ouvindo', pensando: 'Pensando', falando: 'Falando', confirmar: 'Precisa do seu ok', mudo: 'Microfone desligado' };
 const FRASES = {
-  normal: { dormindo: 'Estou aqui. Escreva quando precisar.', ouvindo: 'Pode falar.', pensando: 'Um instante.', falando: 'Pronto.', confirmar: 'Você pediu para desligar o PC. Posso continuar?', mudo: 'Não estou ouvindo.' },
-  bruto: { dormindo: 'Estou aqui.', ouvindo: 'Fala.', pensando: 'Um segundo.', falando: 'Feito.', confirmar: 'Isso desliga o PC. Confirma?', mudo: 'Não estou ouvindo.' },
+  normal: { dormindo: 'Estou aqui. Escreva quando precisar.', ouvindo: 'Pode falar.', pensando: 'Um instante.', falando: 'Pronto.', confirmar: 'Preciso da sua confirmação.', mudo: 'Não estou ouvindo.' },
+  bruto: { dormindo: 'Estou aqui.', ouvindo: 'Fala.', pensando: 'Um segundo.', falando: 'Feito.', confirmar: 'Preciso da sua confirmação.', mudo: 'Não estou ouvindo.' },
 };
+let cadastro = []; // nomes e apelidos do que está no config.json, sem os caminhos
 let janela = 'escondido', papelAtual = null, temPapel = false, calar, sumir;
 
 function dizer(titulo, texto) { $('#est').textContent = titulo; $('#txt').textContent = texto; $('#txt2').textContent = texto; $('#txt2').title = texto; }
@@ -70,6 +74,18 @@ function instabilidade(v) {
   return v;
 }
 
+// ---- Ações no PC: a tela só pede. A resposta vem do processo principal, que confere tudo de novo ----
+async function pedirAcao(p) {
+  if (p.recusa) return falar('Isso eu não faço. Desligar fica com você.');
+  if (p.duvida) return falar(`Qual deles: ${p.duvida.join(' ou ')}?`);
+  if (p.semCadastro) return falar(`Falta cadastrar ${p.semCadastro.slice(0, 40)}. Inclua no config.json, seguindo o config.exemplo.json.`);
+  let r;
+  try { r = await window.ultron.acao(p.acao, p.parametros); } catch { return falar('Não consegui fazer esse pedido. Tente de novo.'); }
+  const tipo = p.acao.startsWith('abrir_') && p.acao.slice(6), item = tipo && cadastro.find((c) => c.tipo === tipo && c.id === p.parametros[tipo]);
+  const i = item && ['simulada', 'feita'].includes(r.resultado) ? iconeDe(item) : -1;
+  if (i >= 0) abrir(i, item.nome, r.resultado === 'feita' ? 'Abrindo' : 'Simulando', r.texto); else falar(r.texto);
+}
+
 // ---- Pedidos ----
 function pedir(texto) {
   if (ocupado) return;
@@ -84,14 +100,14 @@ function pedir(texto) {
   }
   const est = t.match(/^estado (\w+)$/);
   if (est && Object.hasOwn(ES, est[1])) return ir(est[1]);
+  const acao = entenderAcao(t, cadastro);
+  if (acao && !acao.semCadastro) return pedirAcao(acao);
   if (/\b(volta|vai)\b.*\bbarra\b/.test(t)) return window.ultron.estado('barra');
   if (pedirArea(texto, t)) return;
   if (/\btela cheia\b/.test(t)) return window.ultron.estado('cheia');
   if (/^(ultron[ ,]*)?(some|suma|esconde|se esconde)\b/.test(t)) return window.ultron.estado('escondido');
-  if (/\b(deslig\w*|reinici\w*)\b.*\b(pc|computador|maquina)\b/.test(t)) return ir('confirmar');
-  const palavras = t.split(/[^a-z0-9]+/), i = APPS.findIndex((a) => a[1].some((w) => palavras.includes(w)));
-  if (i >= 0) return abrir(i);
-  falar('Ainda não sei fazer isso. Por enquanto conheço: ' + APPS.map((a) => a[0].toLowerCase()).join(', ') + '.');
+  if (acao) return pedirAcao(acao); // "abre X" sem cadastro: só depois de ver que não era uma área nem a tela
+  falar('Ainda não sei fazer isso. Entendo de abrir o que está cadastrado, volume, mídia e print.');
 }
 
 // ---- Papel de parede: carrega antes de mostrar, para não piscar ----
@@ -110,6 +126,7 @@ async function vestirPapel(versao) {
 // ---- A janela mudou: escondido, barra, painel (barra alta) ou cheia ----
 window.ultron.aoMudar((nome, m) => {
   janela = nome;
+  cadastro = m.cadastro;
   vestirPapel(m.papel);
   corpo.classList.toggle('visivel', nome !== 'escondido');
   if (nome === 'painel') return;            // quem pediu o painel foi a própria animação
@@ -133,8 +150,8 @@ $('#trocar').onclick = () => window.ultron.estado('cheia');
 $('#tela').onclick = () => window.ultron.estado('barra');
 document.querySelectorAll('.esconder').forEach((b) => { b.onclick = () => window.ultron.estado('escondido'); });
 $('#bruto').onclick = () => { if (!ocupado) trocarModo(!ult.bruto); };
-document.querySelectorAll('.bt.nao').forEach((b) => { b.onclick = () => falar('Certo, não desliguei nada.'); });
-document.querySelectorAll('.bt.sim').forEach((b) => { b.onclick = () => falar('Combinado. Por enquanto eu só finjo que desligo.'); });
+document.querySelectorAll('.bt.nao').forEach((b) => { b.onclick = () => falar('Certo, não fiz nada.'); });
+document.querySelectorAll('.bt.sim').forEach((b) => { b.onclick = () => falar('Não há nada para confirmar agora.'); });
 $('#inst').oninput = (e) => instabilidade(+e.target.value);
 addEventListener('keydown', (e) => {
   if (janela !== 'cheia') return;

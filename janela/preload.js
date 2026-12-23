@@ -1,11 +1,12 @@
 /*
   Ponte entre a tela e o Electron. É a única porta que a página tem para fora.
 
-  O que faz: oferece window.ultron com o mínimo: trocar o estado da janela, pedir o teclado, saber
-  quando o estado mudou e o que houve com um link clicado.
+  O que faz: oferece window.ultron com o mínimo: trocar o estado da janela, pedir o teclado, pedir uma
+  ação no PC, saber quando o estado mudou e o que houve com um link clicado.
 
   Perguntas rápidas:
-  - A tela consegue abrir programa ou ler arquivo por aqui? Não. Só existem os quatro itens abaixo.
+  - A tela consegue abrir programa ou ler arquivo por aqui? Não. Ela só pede, pelo nome da ação. O main.js
+    confere e decide. Só existem os cinco itens abaixo.
   - As áreas (segundo cérebro, escritório, dashboard) têm esta ponte? Não. Ela só existe na página principal.
   - Por que não entregar o ipcRenderer inteiro? Porque a página poderia mandar qualquer mensagem.
 */
@@ -15,7 +16,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('ultron', {
   estado: (nome) => ipcRenderer.send('estado', String(nome)), // 'barra', 'painel' (barra alta), 'cheia' ou 'escondido'
   teclado: () => ipcRenderer.send('teclado'), // a barra só recebe o teclado quando você clica no campo
-  // fn(nome, dados): dados traz a versão do papel de parede e onde a janela está dentro do monitor
+  acao: (nome, parametros) => ipcRenderer.invoke('acao', nome, parametros), // devolve { resultado, texto }; a lista está em acoes.js
+  // fn(nome, dados): dados traz o papel de parede, os nomes cadastrados e onde a janela está dentro do monitor
   aoMudar: (fn) => { ipcRenderer.on('mudou', (_e, nome, dados) => fn(nome, dados)); },
   aoLink: (fn) => { ipcRenderer.on('link', (_e, nome, abriu) => fn(nome, abriu)); }, // nome vazio: link barrado
 });
