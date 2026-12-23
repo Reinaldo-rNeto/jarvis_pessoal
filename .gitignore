@@ -31,3 +31,9 @@ __pycache__/
 .claude/
 CLAUDE.md
 CLAUDE.local.md
+
+# dashboard: numeros e textos pessoais, caminhos deste PC e cache
+dashboard/dados.js
+dashboard/config.json
+dashboard/.cache.json
+dashboard/*.tmp
