@@ -50,7 +50,8 @@
 </section>
 <div class="fala" aria-live="polite">
   <small id="est"></small><p id="txt"></p>
-  <div class="confirma"><button type="button" class="bt nao">Cancelar</button><button type="button" class="bt sim">Confirmar</button></div>
+  <!-- aria-live desligado: o leitor de tela não repete a contagem a cada segundo -->
+  <div class="confirma" aria-live="off"><button type="button" class="bt nao">Cancelar</button><button type="button" class="bt sim">Confirmar</button></div>
 </div>
 <nav class="pe">
   <form class="pedido"><input type="text" id="cmd" placeholder="Ultron, abre o Spotify" aria-label="Pedido para o Ultron" autocomplete="off"><button class="forte">Pedir</button></form>

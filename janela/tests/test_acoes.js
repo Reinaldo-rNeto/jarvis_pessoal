@@ -1,11 +1,11 @@
-// Testes da lista de ações, do modo simulado e do pânico. Como rodar, na pasta janela: npm test
+// Testes da lista de ações, do modo simulado, da confirmação e do pânico. Como rodar, na pasta janela: npm test
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { ACOES, criarAcoes, criarTrava } = require('../acoes');
+const { ACOES, PRAZO, criarAcoes, criarTrava } = require('../acoes');
 
 const CADASTRO = {
   programas: { spotify: { nome: 'Spotify', apelidos: [], caminho: 'C:\\Apps\\Spotify.exe', argumentos: [] } },
@@ -21,10 +21,10 @@ const CERTOS = {
 };
 // Monta tudo com executores que só anotam. Se algo "rodar", aparece em feitos.
 function montar({ real = false, travada = false } = {}) {
-  const feitos = [], registros = [], trava = { travada: () => travada };
+  const feitos = [], registros = [], pc = { real, travada, agora: 1000 }, trava = { travada: () => pc.travada }; // pc: o que o teste muda no meio do caminho
   const executores = Object.fromEntries(Object.keys(ACOES).map((n) => [n, async (p) => { feitos.push([n, p]); }]));
-  const acoes = criarAcoes({ cadastro: CADASTRO, trava, executores, modoReal: () => real, registrar: (a, r) => registros.push([a, r]) });
-  return { acoes, feitos, registros };
+  const acoes = criarAcoes({ cadastro: CADASTRO, trava, executores, modoReal: () => pc.real, registrar: (a, r) => registros.push([a, r]), agora: () => pc.agora });
+  return { acoes, feitos, registros, pc };
 }
 
 test('a lista tem só as ações combinadas, com o risco certo', () => {
@@ -72,12 +72,71 @@ test('com o pânico ligado nada executa, nem no modo real', async () => {
     assert.deepEqual(feitos, []);
   }
 });
-test('no modo real, a ação livre roda e a que pede confirmação não', async () => {
+test('no modo real, a ação livre roda e a que pede confirmação só pergunta', async () => {
   const { acoes, feitos } = montar({ real: true });
   assert.equal((await acoes.pedir('abrir_programa', { programa: 'spotify' })).resultado, 'feita');
   assert.deepEqual(feitos, [['abrir_programa', { programa: 'spotify' }]]);
-  for (const nome of ['fechar_programa', 'bloquear_tela', 'suspender']) assert.equal((await acoes.pedir(nome, CERTOS[nome])).resultado, 'indisponivel', nome);
+  for (const nome of ['fechar_programa', 'bloquear_tela', 'suspender']) {
+    const r = await acoes.pedir(nome, CERTOS[nome]);
+    assert.equal(r.resultado, 'confirmar', nome);
+    assert.equal(r.prazo, 15000);
+    assert.match(r.texto, /\?$/);
+  }
   assert.equal(feitos.length, 1);
+});
+test('com o ok, executa uma vez só o que foi perguntado', async () => {
+  for (const nome of ['fechar_programa', 'bloquear_tela', 'suspender']) {
+    const { acoes, feitos, registros } = montar({ real: true });
+    const { codigo } = await acoes.pedir(nome, CERTOS[nome]);
+    assert.equal((await acoes.responder(codigo, true)).resultado, 'feita', nome);
+    assert.equal((await acoes.responder(codigo, true)).resultado, 'expirada', nome); // clique repetido
+    assert.deepEqual(feitos, [[nome, CERTOS[nome]]]);
+    assert.deepEqual(registros.slice(0, 2), [[nome, 'confirmar'], [nome, 'feita']]);
+  }
+});
+test('sem um ok claro, nada executa', async () => {
+  for (const resposta of [false, undefined, null, 'true', 1, {}]) {
+    const { acoes, feitos } = montar({ real: true });
+    const { codigo } = await acoes.pedir('suspender', {});
+    assert.equal((await acoes.responder(codigo, resposta)).resultado, 'cancelada', String(resposta));
+    assert.equal((await acoes.responder(codigo, true)).resultado, 'expirada'); // cancelou, não volta atrás
+    assert.deepEqual(feitos, []);
+  }
+});
+test('código errado não confirma nem derruba a pergunta aberta', async () => {
+  const { acoes, feitos } = montar({ real: true });
+  for (const c of [undefined, null, '', 'x', {}]) assert.equal((await acoes.responder(c, true)).resultado, 'expirada'); // nada foi perguntado
+  const { codigo } = await acoes.pedir('bloquear_tela', {});
+  for (const c of [undefined, null, '', 'x', [codigo]]) assert.equal((await acoes.responder(c, true)).resultado, 'expirada');
+  assert.deepEqual(feitos, []);
+  assert.equal((await acoes.responder(codigo, true)).resultado, 'feita');
+});
+test('a pergunta vale 15 segundos, e relógio atrasado não estende', async () => {
+  for (const [passou, resultado] of [[PRAZO - 1, 'feita'], [PRAZO, 'expirada'], [-5000, 'expirada']]) {
+    const { acoes, feitos, pc } = montar({ real: true });
+    const { codigo } = await acoes.pedir('suspender', {});
+    pc.agora += passou;
+    assert.equal((await acoes.responder(codigo, true)).resultado, resultado, String(passou));
+    assert.equal(feitos.length, resultado === 'feita' ? 1 : 0);
+  }
+});
+test('outro pedido, esconder, pânico ou sair do modo real cancelam a pergunta', async () => {
+  const { acoes, feitos, pc } = montar({ real: true });
+  let { codigo } = await acoes.pedir('suspender', {});
+  await acoes.pedir('tirar_print', {});
+  assert.equal((await acoes.responder(codigo, true)).resultado, 'expirada');
+  ({ codigo } = await acoes.pedir('suspender', {}));
+  acoes.esquecer();
+  assert.equal((await acoes.responder(codigo, true)).resultado, 'expirada');
+  ({ codigo } = await acoes.pedir('suspender', {}));
+  pc.travada = true;
+  assert.equal((await acoes.responder(codigo, true)).resultado, 'travada');
+  pc.travada = false;
+  assert.equal((await acoes.responder(codigo, true)).resultado, 'expirada'); // destravar não ressuscita a pergunta
+  ({ codigo } = await acoes.pedir('suspender', {}));
+  pc.real = false;
+  assert.equal((await acoes.responder(codigo, true)).resultado, 'simulada');
+  assert.deepEqual(feitos.map(([n]) => n), ['tirar_print']);
 });
 test('no modo real, sem executor nada acontece, e falha não vira sucesso', async () => {
   const registros = [], base = { cadastro: CADASTRO, trava: { travada: () => false }, modoReal: () => true, registrar: (a, r) => registros.push(r) };

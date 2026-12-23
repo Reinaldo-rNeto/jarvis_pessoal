@@ -20,6 +20,7 @@
   - O que é o modo simulado? O padrão: ele diz o que faria e não faz. Para ligar o real, "modoReal": true no config.json.
   - Como paro tudo? Ctrl+Alt+Backspace, ou "Travar ações" na bandeja. Só destrava pela bandeja, mesmo depois
     de reiniciar o Ultron. Se esse atalho estiver ocupado, o modo real não liga.
+  - O que pede confirmação? Fechar programa, bloquear e suspender. Vale 15 segundos; esconder o Ultron cancela.
   - E o segundo cérebro, o escritório e o dashboard? Cada um roda isolado, no próprio endereço, e só recebe
     os arquivos da lista em regras.js. Dos links
     dentro deles, só abrem nota no Obsidian e página do GitHub, e só com o Ultron em tela cheia.
@@ -148,6 +149,7 @@ function mudar(novo) {
   // Vindo de escondido, abre no monitor onde está o mouse. Senão, continua no mesmo.
   const tela = estado === 'escondido' ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getDisplayMatching(win.getBounds());
   estado = novo;
+  if (novo === 'escondido') acoes.esquecer(); // ninguém confirma o que não está vendo
   const m = medidas(novo, tela), b = tela.bounds;
   win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
   if (novo === 'escondido') { // espera a tela sair de cena; se mudar de ideia no meio, não some
@@ -235,6 +237,12 @@ function pedirAcao(e, nome, parametros) {
   registrar('desconhecida', 'barrada');
   return { resultado: 'barrada', texto: 'Esse pedido não veio da minha tela.' };
 }
+ipcMain.handle('responder', responderAcao);
+function responderAcao(e, codigo, sim) {
+  if (confiavel(e)) return acoes.responder(codigo, sim);
+  registrar('desconhecida', 'barrada');
+  return { resultado: 'barrada', texto: 'Essa resposta não veio da minha tela.' };
+}
 ipcMain.on('teclado', (e) => { if (confiavel(e) && naBarra()) { focavel(true); win.focus(); } });
 
 if (!app.requestSingleInstanceLock()) app.quit(); // já tem um aberto: ele aparece e este sai
@@ -271,4 +279,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, ver: () => ({ win, estado, config, trava }) };

@@ -24,7 +24,7 @@ app.setPath('pictures', dados); // o print do teste vai para a pasta temporária
 // propósito em uma parte, para provar que o pânico segura. Precisa vir antes do main.js.
 const regras = require('../regras'), { medidas } = regras;
 regras.lerConfig = () => ({ ...regras.PADRAO, aviso: '', programas: { spotify: { nome: 'Spotify', apelidos: [], caminho: 'C:\\nao-existe\\Spotify.exe', argumentos: [] } } });
-const { mudar, alternar, panico, destravar, pedirAcao, ver } = require('../main');
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -42,7 +42,7 @@ async function perguntar(linha) { windows.stdin.write(linha + '\n'); return (awa
 const comTeclado = async (win) => (await perguntar('')) === String(win.getNativeWindowHandle().readInt32LE(0));
 let falhas = 0;
 // Normal: cerca de 1 minuto. Se algo travar, termina com falha em vez de esperar para sempre.
-setTimeout(() => { console.log('FALHA o teste passou de 110 s e foi encerrado'); app.exit(1); }, 110000);
+setTimeout(() => { console.log('FALHA o teste passou de 150 s e foi encerrado'); app.exit(1); }, 150000);
 function confere(nome, ok, extra = '') { if (!ok) falhas++; console.log(`${ok ? 'ok   ' : 'FALHA'} ${nome} ${extra}`); }
 async function foto(win, nome) {
   if (process.env.ULTRON_FOTOS) fs.writeFileSync(path.join(process.env.ULTRON_FOTOS, nome + '.png'), (await win.webContents.capturePage()).toPNG());
@@ -124,6 +124,29 @@ app.whenReady().then(async () => {
     const print = require('electron').nativeImage.createFromPath(path.join(dados, 'Ultron', fs.readdirSync(path.join(dados, 'Ultron'))[0])), pontos = print.toBitmap();
     let rosas = 0; for (let i = 0; i < pontos.length; i += 4000) if (pontos[i] > 240 && pontos[i + 1] < 15 && pontos[i + 2] > 240) rosas++;
     confere('o Ultron não sai no print', print.getSize().width > 0 && rosas === 0, `${JSON.stringify(print.getSize())}, ${rosas} pontos rosa`);
+    // Confirmação no modo real. Bloquear e suspender nunca recebem o ok aqui; fechar recebe, mas o programa não existe.
+    const perguntando = () => js("ult.estado==='confirmar'&&!!pendente"), clicarEm = (b) => js(`document.querySelector('.fala .bt.${b}').click()`);
+    confere('suspender pergunta antes', /^Suspender o PC\?$/.test(await pedido('suspende o pc')) && await perguntando(), await fala());
+    confere('o botão conta os segundos', await js("/^Cancelar \\(1[0-5]\\)$/.test(document.querySelector('.fala .bt.nao').textContent)"));
+    confere('resposta vinda de uma área é barrada', responderAcao({ sender: win.webContents, senderFrame: area }, await js('pendente.codigo'), true).resultado === 'barrada' && await perguntando());
+    await foto(win, 'cheia-suspender'); await clicarEm('nao');
+    confere('cancelar não faz nada', await ate(async () => /^Certo, não fiz nada/.test(await fala()), 1500) && await js('!pendente'));
+    await pedido('bloqueia a tela'); await js("dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+    confere('Esc cancela a pergunta', await ate(async () => /^Certo, não fiz nada/.test(await fala()), 1500) && ver().estado === 'cheia');
+    await pedido('bloqueia a tela'); panico(); await clicarEm('sim');
+    confere('pânico no meio da pergunta segura o ok', await ate(async () => /travadas/.test(await fala()), 1500), await fala()); destravar();
+    await pedido('fecha o spotify'); await clicarEm('sim');
+    confere('com o ok, tenta fechar e avisa que não estava aberto', await ate(async () => /não está aberto/.test(await fala()), 10000), await fala());
+    await pedido('bloqueia a tela');
+    confere('sem resposta, a pergunta expira', await ate(async () => /^O tempo acabou/.test(await fala()), 17000) && await js('!pendente'), await fala());
+    mudar('barra'); await espera(400);
+    for (const t of ['suspende o pc', 'bloqueia a tela', 'fecha o spotify']) {
+      await js(`void pedir(${JSON.stringify(t)})`); await espera(300);
+      confere(`pergunta cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2'),b=document.querySelector('.barra .bt.sim').getBoundingClientRect(),c=document.querySelector('.barra').getBoundingClientRect();return !!pendente&&p.scrollWidth<=p.clientWidth&&b.height>0&&b.bottom<=c.bottom})()"), await js("document.querySelector('#txt2').textContent"));
+    }
+    await foto(win, 'barra-confirmar');
+    mudar('escondido'); await espera(600); mudar('cheia'); await espera(500);
+    confere('esconder cancela a pergunta', await js("!pendente&&ult.estado!=='confirmar'"));
     config.modoReal = false;
     confere('destravou pela bandeja', !ver().trava.travada() && /^Simulado/.test(await pedido('tira um print')));
     const registro = fs.readFileSync(path.join(dados, 'acoes.jsonl'), 'utf8');
@@ -199,14 +222,14 @@ app.whenReady().then(async () => {
       await js(`void pedir(${JSON.stringify(t)})`); await espera(150);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"), await js("document.querySelector('#txt2').textContent"));
     }
-    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.']) {
+    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.', 'Fechei a janela. Segue em segundo plano.', 'Ainda aberto. Veja se ele pede para salvar.', 'O tempo acabou. Não fiz nada.', 'Fechar Visual Studio Code?']) {
       await js(`falar(${JSON.stringify(t)})`);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
     }
     await foto(win, 'barra-resposta');
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('microfone negado', await js("navigator.mediaDevices.getUserMedia({audio:true}).then(()=>false,()=>true)"));
     mudar('invalido'); confere('estado inválido é ignorado', ver().estado === 'barra');

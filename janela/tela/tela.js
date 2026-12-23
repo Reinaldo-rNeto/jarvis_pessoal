@@ -4,7 +4,7 @@
   O que dá para pedir (na barra ou na tela cheia):
     "abre o spotify"            programa, pasta ou site cadastrado no config.json; também "fecha o spotify"
     "aumenta o volume", "volume em 40", "tira o som", "pausa", "próxima música", "tira um print"
-    "bloqueia a tela", "suspende o pc"
+    "bloqueia a tela", "suspende o pc"   estes e "fecha o spotify" pedem o seu ok, por 15 segundos
     "ativa o modo bruto"        vermelho e mais agressivo; volta só com "modo normal"
     "mais instável", "fica mais calmo", "instabilidade em 80"
     "tela cheia", "volta pra barra", "some"
@@ -15,12 +15,12 @@
     "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
 
-  Teclas na tela cheia: C segundo cérebro, E escritório, D dashboard. Esc fecha a área; sem área, F ou Esc
+  Teclas na tela cheia: C segundo cérebro, E escritório, D dashboard. Esc cancela uma confirmação ou fecha a área; sem nada disso, F ou Esc
   voltam para a barra.
 
   Perguntas rápidas:
   - Ele já me ouve? Não. A voz entra em outra etapa; por enquanto, só escrito.
-  - Ele já mexe no PC? Ainda não. O pedido vai para o processo principal, que por enquanto só diz o que faria.
+  - Ele já mexe no PC? Só com o modo real ligado. A tela apenas pede; quem confere e faz é o processo principal.
   - O que fica guardado? O modo e a instabilidade, no armazenamento da própria janela.
 */
 'use strict';
@@ -36,12 +36,15 @@ const FRASES = {
 };
 let cadastro = []; // nomes e apelidos do que está no config.json, sem os caminhos
 let janela = 'escondido', papelAtual = null, temPapel = false, calar, sumir;
+let pendente = null; // a pergunta aberta: { codigo, relogio }
 
 function dizer(titulo, texto) { $('#est').textContent = titulo; $('#txt').textContent = texto; $('#txt2').textContent = texto; $('#txt2').title = texto; }
 
 // Troca o estado: cor, núcleo e frase. Depois de falar, volta a dormir sozinho.
 function ir(estado, texto) {
   clearTimeout(calar); clearTimeout(sumir);
+  const aberta = largar(); // qualquer outra fala tira a pergunta da tela, então ela é cancelada junto
+  if (aberta) window.ultron.responder(aberta, false).catch(() => {});
   ult.estado = estado;
   dizer(NOMES[estado], texto || FRASES[ult.bruto ? 'bruto' : 'normal'][estado]);
   corpo.classList.toggle('confirmar', estado === 'confirmar');
@@ -81,9 +84,36 @@ async function pedirAcao(p) {
   if (p.semCadastro) return falar(`Falta cadastrar ${p.semCadastro.slice(0, 40)}. Inclua no config.json, seguindo o config.exemplo.json.`);
   let r;
   try { r = await window.ultron.acao(p.acao, p.parametros); } catch { return falar('Não consegui fazer esse pedido. Tente de novo.'); }
+  if (r.resultado === 'confirmar') return perguntar(r);
   const tipo = p.acao.startsWith('abrir_') && p.acao.slice(6), item = tipo && cadastro.find((c) => c.tipo === tipo && c.id === p.parametros[tipo]);
   const i = item && ['simulada', 'feita'].includes(r.resultado) ? iconeDe(item) : -1;
   if (i >= 0) abrir(i, item.nome, r.resultado === 'feita' ? 'Abrindo' : 'Simulando', r.texto); else falar(r.texto);
+}
+
+// ---- Confirmação: a pergunta fica na tela por 15 segundos. O prazo que vale é o do processo principal ----
+const contagem = (texto) => document.querySelectorAll('.bt.nao').forEach((b) => { b.textContent = texto; });
+// Tira a pergunta da tela e devolve o código dela, ou null se não havia nenhuma
+function largar() {
+  if (!pendente) return null;
+  const { codigo, relogio } = pendente;
+  clearInterval(relogio); contagem('Cancelar');
+  pendente = null;
+  return codigo;
+}
+function perguntar({ texto, codigo, prazo }) {
+  ir('confirmar', texto);
+  const fim = Date.now() + prazo;
+  const contar = () => { const falta = Math.ceil((fim - Date.now()) / 1000); if (falta > 0) contagem(`Cancelar (${falta})`); else responder(false); };
+  pendente = { codigo, relogio: setInterval(contar, 250) };
+  contar();
+}
+async function responder(sim) {
+  const codigo = largar();
+  if (!codigo) return falar(sim ? 'Não há nada para confirmar agora.' : 'Certo, não fiz nada.');
+  if (sim) ir('pensando'); // fechar um programa pode levar alguns segundos
+  let r;
+  try { r = await window.ultron.responder(codigo, sim); } catch { r = { texto: 'Não consegui fazer esse pedido. Tente de novo.' }; }
+  if (!pendente) falar(r.texto); // se já há outra pergunta na tela, ela não é apagada
 }
 
 // ---- Pedidos ----
@@ -133,7 +163,7 @@ window.ultron.aoMudar((nome, m) => {
   if (ocupado) { limparBusca(); ir('dormindo'); } // mudou no meio da animação: ela para
   janelaMudou(nome);
   if (nome !== 'barra') clearTimeout(sumir); // foi para outro lugar: esquece o sumiço marcado
-  if (nome === 'escondido') { document.activeElement.blur(); return; }
+  if (nome === 'escondido') { if (pendente) ir('dormindo'); document.activeElement.blur(); return; } // escondeu: a pergunta é cancelada
   for (const [k, v] of [['--jx', m.x], ['--jy', m.y], ['--ml', m.largura], ['--ma', m.altura]]) if (nome === 'barra') raiz.style.setProperty(k, v + 'px');
   ult.mini = nome === 'barra';
   corpo.classList.toggle('mini', ult.mini);
@@ -150,12 +180,12 @@ $('#trocar').onclick = () => window.ultron.estado('cheia');
 $('#tela').onclick = () => window.ultron.estado('barra');
 document.querySelectorAll('.esconder').forEach((b) => { b.onclick = () => window.ultron.estado('escondido'); });
 $('#bruto').onclick = () => { if (!ocupado) trocarModo(!ult.bruto); };
-document.querySelectorAll('.bt.nao').forEach((b) => { b.onclick = () => falar('Certo, não fiz nada.'); });
-document.querySelectorAll('.bt.sim').forEach((b) => { b.onclick = () => falar('Não há nada para confirmar agora.'); });
+document.querySelectorAll('.bt.nao').forEach((b) => { b.onclick = () => responder(false); });
+document.querySelectorAll('.bt.sim').forEach((b) => { b.onclick = () => responder(true); });
 $('#inst').oninput = (e) => instabilidade(+e.target.value);
 addEventListener('keydown', (e) => {
   if (janela !== 'cheia') return;
-  if (e.key === 'Escape') { if (area) fecharArea(); else window.ultron.estado('barra'); return; }
+  if (e.key === 'Escape') { if (pendente) responder(false); else if (area) fecharArea(); else window.ultron.estado('barra'); return; }
   if ((e.target.tagName === 'INPUT' && e.target.type === 'text') || e.ctrlKey || e.altKey || e.metaKey) return;
   const tecla = e.key.toLowerCase(), k = { c: 'cerebro', e: 'escritorio', d: 'dashboard' }[tecla];
   if (tecla === 'f') window.ultron.estado('barra'); else if (k) alternarArea(k);

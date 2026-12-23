@@ -79,6 +79,7 @@ button.painel small { color: var(--txt2); font-size: 13px; }
 .confirma { display: none; gap: 10px; justify-content: center; margin-top: 8px; }
 .confirmar .confirma { display: flex; }
 .bt { padding: 9px 18px; border-radius: 10px; font-weight: 600; background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4); }
+.bt.nao { font-variant-numeric: tabular-nums; min-width: 8.5em; } /* a contagem não mexe na largura */
 .bt.sim { background: var(--cor); color: #0a0c1c; box-shadow: none; }
 
 /* ---- Aplicativos nos arcos: a posição vem do aplicativos.js, quadro a quadro ---- */

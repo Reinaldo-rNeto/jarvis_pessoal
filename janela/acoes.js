@@ -1,7 +1,7 @@
 /*
-  Ações do Ultron no PC: a lista fechada, a conferência de cada pedido e a trava do pânico.
+  Ações do Ultron no PC: a lista fechada, a conferência de cada pedido, a confirmação e a trava do pânico.
 
-  O que faz: recebe o nome de uma ação e os parâmetros, confere tudo e decide: barrar, simular ou executar.
+  O que faz: recebe o nome de uma ação e os parâmetros, confere tudo e decide: barrar, simular, perguntar ou executar.
   Não abre janela nem programa. Quem executa de verdade são os "executores" que o main.js entrega.
   Como testar:  npm test
 
@@ -9,7 +9,10 @@
     barrada       fora da lista, ou parâmetro inválido
     travada       o pânico está ligado
     simulada      modo simulado: só diz o que faria
-    indisponivel  ainda não há como executar, ou falta a confirmação
+    indisponivel  ainda não há como executar
+    confirmar     perguntou e espera a resposta; vem com "codigo" e "prazo"
+    cancelada     a resposta foi não
+    expirada      a resposta demorou, ou a pergunta já não valia
     feita         executou
     falhou        tentou e não conseguiu
 
@@ -18,18 +21,23 @@
   - Dá para passar um comando pelo texto do pedido? Não. O parâmetro é só a chave de algo já cadastrado no
     config.json, ou um número. O caminho e os argumentos saem do cadastro, nunca do pedido.
   - O que ele já executa? No modo real, abre programas, pastas e sites do cadastro, controla volume e mídia e tira
-    print (executores.js). Fechar programa, bloquear e suspender respondem "indisponivel" até a confirmação ficar pronta.
+    print (executores.js). Fechar programa, bloquear e suspender só depois do meu ok.
+  - Como funciona a confirmação? Vale 15 segundos e uma vez só, para o que foi perguntado. Outro pedido, esconder o
+    Ultron ou o pânico cancelam. O prazo é conferido aqui, não na tela. No modo simulado ele nem pergunta.
   - O modo bruto muda alguma coisa aqui? Não. Este arquivo nem sabe que ele existe.
 */
 'use strict';
 const fs = require('node:fs');
+const { randomUUID } = require('node:crypto');
+
+const PRAZO = 15000; // ms para responder a uma confirmação
 
 // Cada parâmetro tem uma conferência. As chaves valem só se estiverem no cadastro (hasOwn ignora "constructor" e afins).
 const chaveDe = (grupo) => (v, cadastro) => typeof v === 'string' && Object.hasOwn(cadastro[grupo], v);
 const programa = chaveDe('programas'), pasta = chaveDe('pastas'), site = chaveDe('sites');
 const nivel = (v) => Number.isInteger(v) && v >= 0 && v <= 100;
 
-// risco 'livre': pode executar direto. risco 'confirmar': só depois do meu ok.
+// risco 'livre': pode executar direto. risco 'confirmar': só depois do meu ok, com a pergunta escrita em "pergunta".
 const ACOES = {
   abrir_programa: { risco: 'livre', parametros: { programa }, faria: (p, c) => `abriria ${c.programas[p.programa].nome}` },
   abrir_pasta: { risco: 'livre', parametros: { pasta }, faria: (p, c) => `abriria a pasta ${c.pastas[p.pasta].nome}` },
@@ -43,9 +51,9 @@ const ACOES = {
   midia_proxima: { risco: 'livre', parametros: {}, faria: () => 'passaria para a próxima' },
   midia_anterior: { risco: 'livre', parametros: {}, faria: () => 'voltaria para a anterior' },
   tirar_print: { risco: 'livre', parametros: {}, faria: () => 'tiraria um print' },
-  fechar_programa: { risco: 'confirmar', parametros: { programa }, faria: (p, c) => `pediria ok para fechar ${c.programas[p.programa].nome}` },
-  bloquear_tela: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para bloquear a tela' },
-  suspender: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para suspender o PC' },
+  fechar_programa: { risco: 'confirmar', parametros: { programa }, faria: (p, c) => `pediria ok para fechar ${c.programas[p.programa].nome}`, pergunta: (p, c) => `Fechar ${c.programas[p.programa].nome}?` },
+  bloquear_tela: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para bloquear a tela', pergunta: () => 'Bloquear a tela?' },
+  suspender: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para suspender o PC', pergunta: () => 'Suspender o PC?' },
 };
 
 // Exige exatamente os parâmetros da ação: faltando, sobrando ou inválido, não passa.
@@ -61,15 +69,18 @@ function parametrosCertos(acao, p, cadastro) {
   executores: { nome_da_acao: async (parametros, cadastro) => frase para a tela, ou nada }
   modoReal:   função que responde true só quando o modo real está valendo
   registrar:  função (acao, resultado)
+  agora:      relógio, trocado só nos testes
 */
-function criarAcoes({ cadastro, trava, executores = {}, modoReal, registrar }) {
-  async function decidir(nome, p) {
-    if (typeof nome !== 'string' || !Object.hasOwn(ACOES, nome)) return ['barrada', 'Isso não está na minha lista de ações.'];
-    const acao = ACOES[nome];
-    if (!parametrosCertos(acao, p, cadastro)) return ['barrada', nome === 'volume_definir' ? 'O volume vai de 0 a 100.' : 'Pedido inválido. Não fiz nada.'];
+function criarAcoes({ cadastro, trava, executores = {}, modoReal, registrar, agora = Date.now }) {
+  let pendente = null; // a pergunta aberta: { codigo, nome, p, desde }. Só existe uma por vez.
+
+  // O que impede agora, ou null se está liberado. Conferido no pedido e de novo na hora do ok.
+  function impedimento(nome, p) {
     if (trava.travada()) return ['travada', 'Ações travadas. Destrave na bandeja.'];
-    if (!modoReal()) return ['simulada', `Simulado: eu ${acao.faria(p, cadastro)}.`];
-    if (acao.risco !== 'livre' || !Object.hasOwn(executores, nome)) return ['indisponivel', 'Ainda não faço isso de verdade.'];
+    if (!modoReal()) return ['simulada', `Simulado: eu ${ACOES[nome].faria(p, cadastro)}.`];
+    return Object.hasOwn(executores, nome) ? null : ['indisponivel', 'Ainda não faço isso de verdade.'];
+  }
+  async function executar(nome, p) {
     try {
       const frase = await executores[nome](p, cadastro);
       return ['feita', frase || 'Pronto.'];
@@ -78,13 +89,40 @@ function criarAcoes({ cadastro, trava, executores = {}, modoReal, registrar }) {
       return ['falhou', e.aviso || 'Não consegui fazer isso.']; // aviso: motivo escrito para a tela
     }
   }
+  async function decidir(nome, p) {
+    if (typeof nome !== 'string' || !Object.hasOwn(ACOES, nome)) return ['barrada', 'Isso não está na minha lista de ações.'];
+    const acao = ACOES[nome];
+    if (!parametrosCertos(acao, p, cadastro)) return ['barrada', nome === 'volume_definir' ? 'O volume vai de 0 a 100.' : 'Pedido inválido. Não fiz nada.'];
+    const nao = impedimento(nome, p);
+    if (nao) return nao;
+    if (acao.risco === 'livre') return executar(nome, p);
+    pendente = { codigo: randomUUID(), nome, p: { ...p }, desde: agora() };
+    return ['confirmar', acao.pergunta(p, cadastro), { codigo: pendente.codigo, prazo: PRAZO }];
+  }
+  async function resolver({ nome, p, desde }, sim) {
+    const passou = agora() - desde;
+    if (passou < 0 || passou >= PRAZO) return ['expirada', 'O tempo acabou. Não fiz nada.']; // negativo: mexeram no relógio
+    if (sim !== true) return ['cancelada', 'Certo, não fiz nada.'];
+    return impedimento(nome, p) || executar(nome, p);
+  }
   return {
     async pedir(nome, p) {
-      const [resultado, texto] = await decidir(nome, p);
+      pendente = null; // um pedido novo cancela a pergunta aberta
+      const [resultado, texto, extra] = await decidir(nome, p);
       // Nome fora da lista pode ser qualquer texto, então não vai para o registro
       registrar(typeof nome === 'string' && Object.hasOwn(ACOES, nome) ? nome : 'desconhecida', resultado);
+      return { resultado, texto, ...extra };
+    },
+    // Resposta a uma pergunta. Só vale o código da que está aberta, e uma vez só.
+    async responder(codigo, sim) {
+      if (!pendente || codigo !== pendente.codigo) return { resultado: 'expirada', texto: 'Essa pergunta não vale mais.' };
+      const pergunta = pendente;
+      pendente = null; // antes de executar, para um clique repetido não executar de novo
+      const [resultado, texto] = await resolver(pergunta, sim);
+      registrar(pergunta.nome, resultado);
       return { resultado, texto };
     },
+    esquecer() { pendente = null; }, // o Ultron foi escondido
     // O que a tela pode saber: nomes e apelidos. Caminhos e endereços ficam aqui.
     catalogo: () => [['programa', 'programas'], ['pasta', 'pastas'], ['site', 'sites']].flatMap(([tipo, grupo]) =>
       Object.entries(cadastro[grupo]).map(([id, { nome, apelidos }]) => ({ tipo, id, nome, apelidos }))),
@@ -109,4 +147,4 @@ function criarTrava(arquivo) {
   };
 }
 
-module.exports = { ACOES, criarAcoes, criarTrava };
+module.exports = { ACOES, PRAZO, criarAcoes, criarTrava };
