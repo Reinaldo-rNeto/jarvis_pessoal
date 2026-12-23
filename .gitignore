@@ -36,6 +36,7 @@ CLAUDE.local.md
 dashboard/dados.js
 dashboard/config.json
 dashboard/.cache.json
+dashboard/.vivo
 dashboard/*.tmp
 
 # janela do Ultron (Electron): dependencias baixadas e caminhos deste PC

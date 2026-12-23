@@ -14,6 +14,7 @@ Perguntas rápidas:
   - O que vai para dados.js? Números, mensagens de commit curtas, sessões e próximos passos. Nunca código nem
     o texto das notas. Mesmo assim é pessoal: dados.js e config.json ficam fora do git.
   - Onde configuro as pastas? Em config.json (copie de config.exemplo.json).
+  - Preciso ligar o --observar? Com o Ultron aberto, não: ele liga. O arquivo .vivo mostra que já há um rodando.
   - Por que a segunda vez é rápida? O histórico já lido fica em .cache.json e só é relido se houver commit novo.
 """
 from __future__ import annotations
@@ -318,6 +319,10 @@ def main() -> int:
                 print(f"coletor: {e}", file=sys.stderr, flush=True)
             agora = assinatura(cfg, repos)
         ultima = agora
+        try:
+            (a.saida / ".vivo").touch()  # sinal para o Ultron não ligar um segundo coletor
+        except OSError:
+            pass  # sem o sinal, o pior caso são dois coletores gravando a mesma coisa
         time.sleep(a.intervalo)
     return 0
 

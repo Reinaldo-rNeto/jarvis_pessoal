@@ -16,7 +16,7 @@ As imagens usam os dados fictícios de `exemplo/`.
 2. Dois cliques em `atualizar.bat` (ou `python coletar.py`).
 3. Abra `index.html`, ou peça ao Ultron.
 
-Para os números se atualizarem sozinhos: `python coletar.py --observar`.
+Com a [janela do Ultron](../janela/README.md) aberta, os números se atualizam sozinhos. Sem ela: `python coletar.py --observar`.
 
 ## O que pedir ao Ultron
 
