@@ -16,6 +16,7 @@
     "como está o tempo?", "vai chover?", "quais as notícias?"
     "o que tenho hoje?"         o próximo compromisso; o painel "Hoje" mostra os outros
     "me lembra de ligar pro banco amanhã às 15h", "me lembra em 20 minutos de tirar o bolo", "quais meus lembretes?"
+    Quando um lembrete vence ou um compromisso está a 10 minutos, a barra desce sozinha: "Feito" e "Adiar 10 min", ou "Ok"
     "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
 
@@ -28,7 +29,8 @@
   - Os números do painel são de verdade? Sim, medidos a cada 3 segundos, só com a tela cheia à vista. "—" é sem leitura.
   - E o clima e as notícias? Também, renovados a cada 30 minutos pelo noticias_clima.js. Dado antigo aparece com a hora dele.
   - E a agenda? Vem do Google Agenda, só leitura, pelo agenda.js. O painel tira o que já acabou.
-  - E os lembretes? Ficam na nota pessoal/Lembretes.md do vault. No painel têm uma caixinha e só saem quando você marca na nota.
+  - E os lembretes? Ficam na nota pessoal/Lembretes.md do vault. No painel têm uma caixinha e saem no "Feito" do aviso ou quando você marca na nota.
+  - Chegaram vários avisos juntos? Aparece um por vez. Pedir outra coisa não perde o aviso: ele volta depois da resposta.
   - Clicar numa manchete faz o quê? Abre a matéria no navegador, e o Ultron vira barra.
   - O que fica guardado? O modo e a instabilidade, no armazenamento da própria janela.
 */
@@ -46,25 +48,29 @@ const FRASES = {
 let cadastro = []; // nomes e apelidos do que está no config.json, sem os caminhos
 let janela = 'escondido', papelAtual = null, temPapel = false, calar, sumir;
 let pendente = null; // a pergunta aberta: { codigo, relogio }
+let avisos = [], naTela = null, desceuSozinha = false; // avisos por responder, o que está à vista e se a barra só desceu por causa deles
 
 function dizer(titulo, texto) { $('#est').textContent = titulo; $('#txt').textContent = texto; $('#txt2').textContent = texto; $('#txt2').title = texto; }
 
 // Troca o estado: cor, núcleo e frase. Depois de falar, volta a dormir sozinho.
-function ir(estado, texto) {
+function ir(estado, texto, aviso = null) {
   clearTimeout(calar); clearTimeout(sumir);
   const aberta = largar(); // qualquer outra fala tira a pergunta da tela, então ela é cancelada junto
   if (aberta) window.ultron.responder(aberta, false).catch(() => {});
-  ult.estado = estado;
-  dizer(NOMES[estado], texto || FRASES[ult.bruto ? 'bruto' : 'normal'][estado]);
-  corpo.classList.toggle('confirmar', estado === 'confirmar');
+  if (estado === 'dormindo' && avisos.length && janela !== 'escondido') return mostrarAviso(); // em vez de descansar, o próximo aviso
+  ult.estado = estado; naTela = aviso;
+  dizer(aviso ? 'Aviso' : NOMES[estado], texto || FRASES[ult.bruto ? 'bruto' : 'normal'][estado]);
+  corpo.classList.toggle('confirmar', estado === 'confirmar' && !aviso);
+  corpo.classList.toggle('avisando', !!aviso);
   corpo.classList.toggle('quieto', estado === 'dormindo'); // com uma área aberta, a fala sai da frente
   raiz.style.setProperty('--cor', estado === 'confirmar' ? '#ffb03a' : estado === 'mudo' ? '#a5a7b3' : ult.bruto ? '#ff5a4b' : '#8c92ff');
+  if (estado === 'dormindo' && desceuSozinha) { desceuSozinha = false; sumirDepois(300); } // respondeu tudo: a barra volta para onde estava
   if (estado === 'falando') calar = setTimeout(() => ir('dormindo'), area ? 4500 : 6000);
 }
 const falar = (texto) => ir('falando', texto);
 
 // Depois de abrir um aplicativo, some sozinho. Qualquer novo pedido ou clique no campo cancela.
-function sumirDepois(ms) { clearTimeout(sumir); sumir = setTimeout(() => { if (janela === 'barra') window.ultron.estado('escondido'); }, ms); }
+function sumirDepois(ms) { clearTimeout(sumir); sumir = setTimeout(() => { if (avisos.length) ir('dormindo'); else if (janela === 'barra') window.ultron.estado('escondido'); }, ms); }
 
 // ---- Modo bruto: só muda quando pedem, e fica guardado. Muda aparência e fala, nunca as confirmações ----
 function vestir() { raiz.classList.toggle('bruto', ult.bruto); $('#bruto').textContent = ult.bruto ? 'Modo normal' : 'Modo bruto'; }
@@ -174,6 +180,31 @@ async function responder(sim) {
   if (!pendente) falar(r.texto); // se já há outra pergunta na tela, ela não é apagada
 }
 
+// ---- Avisos: quem decide a hora é o processo principal. Usa a cor da confirmação, com os próprios botões ----
+function mostrarAviso() {
+  const a = avisos[0], botoes = a.tipo === 'evento' ? [['Ok', () => window.ultron.avisoVisto(a.codigo)]]
+    : [['Feito', () => cuidarDoAviso('concluir_lembrete', a)], ['Adiar 10 min', () => cuidarDoAviso('adiar_lembrete', a)]];
+  document.querySelectorAll('.avisa').forEach((caixa) => caixa.replaceChildren(...botoes.map(([nome, fn], i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = i ? 'bt' : 'bt sim'; b.textContent = nome; b.onclick = fn;
+    return b;
+  })));
+  ir('confirmar', lembrar.fraseDoAviso(a), a);
+}
+async function cuidarDoAviso(acao, a) {
+  if (naTela !== a) return; // clique repetido
+  naTela = null;
+  await pedirAcao({ acao, parametros: { aviso: a.codigo } });
+  mostrarAgenda();
+}
+window.ultron.aoAvisar((lista, desceu) => {
+  avisos = lista;
+  if (desceu) desceuSozinha = true;
+  const mesmo = naTela && avisos.find((a) => a.codigo === naTela.codigo);
+  if (mesmo) { avisos = [mesmo, ...avisos.filter((a) => a !== mesmo)]; naTela = null; mostrarAviso(); return; } // não troca o aviso debaixo do seu clique
+  if ((naTela || ult.estado === 'dormindo') && !ocupado) ir('dormindo'); // no meio de outra coisa, ele espera a vez
+});
+
 // ---- Pedidos ----
 function pedir(texto) {
   if (ocupado) return;
@@ -229,8 +260,8 @@ window.ultron.aoMudar((nome, m) => {
   if (nome === 'painel') return;            // quem pediu o painel foi a própria animação
   if (ocupado) { limparBusca(); ir('dormindo'); } // mudou no meio da animação: ela para
   janelaMudou(nome);
-  if (nome !== 'barra') clearTimeout(sumir); // foi para outro lugar: esquece o sumiço marcado
-  if (nome === 'escondido') { if (pendente) ir('dormindo'); document.activeElement.blur(); return; } // escondeu: a pergunta é cancelada
+  if (nome !== 'barra') { clearTimeout(sumir); desceuSozinha = false; } // foi para outro lugar: esquece o sumiço marcado
+  if (nome === 'escondido') { avisos = []; desceuSozinha = false; if (pendente || naTela) ir('dormindo'); document.activeElement.blur(); return; } // escondeu: a pergunta é cancelada e os avisos se calam
   for (const [k, v] of [['--jx', m.x], ['--jy', m.y], ['--ml', m.largura], ['--ma', m.altura]]) if (nome === 'barra') raiz.style.setProperty(k, v + 'px');
   ult.mini = nome === 'barra';
   corpo.classList.toggle('mini', ult.mini);
@@ -242,7 +273,7 @@ window.ultron.aoMudar((nome, m) => {
 // ---- Botões, campos e teclas ----
 document.querySelectorAll('.pedido').forEach((f) => { f.onsubmit = (e) => { e.preventDefault(); const c = f.querySelector('input'), t = c.value; if (!ocupado) c.value = ''; pedir(t); }; });
 // Clicar no campo é o único jeito de a barra receber o teclado
-$('#cmd-barra').addEventListener('pointerdown', () => { clearTimeout(sumir); if (janela === 'barra') window.ultron.teclado(); });
+$('#cmd-barra').addEventListener('pointerdown', () => { clearTimeout(sumir); desceuSozinha = false; if (janela === 'barra') window.ultron.teclado(); });
 $('#trocar').onclick = () => window.ultron.estado('cheia');
 $('#tela').onclick = () => window.ultron.estado('barra');
 document.querySelectorAll('.esconder').forEach((b) => { b.onclick = () => window.ultron.estado('escondido'); });

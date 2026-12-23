@@ -17,7 +17,7 @@
   - Por que o endereço é secreto? Quem tem ele lê a sua agenda inteira. Fica só no config.json, fora do git, e não vai para
     a tela nem para mensagem de erro. Se vazar, a mesma página do Google tem o botão "Redefinir".
   - O que chega à tela? Título e horário dos eventos de hoje. Descrição, local e convidados são descartados na leitura.
-  - De quanto em quanto tempo busca? A cada 10 minutos, só com o Ultron à vista. Se falhar, tenta de novo depois de 1 minuto.
+  - De quanto em quanto tempo busca? A cada 10 minutos, mesmo com o Ultron escondido, para avisar antes do compromisso. Se falhar, tenta de novo depois de 1 minuto.
   - Mudei no Google e não apareceu. O Google pode demorar para atualizar esse endereço; não depende do Ultron.
   - Entende evento que se repete? Diário, semanal, mensal e anual, com dia apagado, remarcado ou cancelado. Uma regra que ele
     não conhece mostra só o primeiro dia.

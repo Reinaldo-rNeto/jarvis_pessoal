@@ -30,7 +30,7 @@ const pecas = require('../executores'), { criarExecutores } = pecas;
 pecas.criarExecutores = (o) => ({ ...criarExecutores(o), bloquear_tela: async () => 'Bloqueio de mentira.', suspender: async () => 'Suspensão de mentira.' });
 // Internet de mentira: clima e manchetes fixos, contando os pedidos. Uma manchete vem com código, para provar que vira texto.
 const noticiasClima = require('../noticias_clima'), { criarNoticiasClima } = noticiasClima;
-let buscas = 0, horaFalsa = 0, caiu = false;
+let buscas = 0, daAgenda = 0, horaFalsa = 0, caiu = false;
 const manchete = (titulo, link) => `<item><title>${titulo}</title><link>${link}</link><pubDate>${new Date().toUTCString()}</pubDate></item>`;
 noticiasClima.criarNoticiasClima = (o) => criarNoticiasClima({ ...o, agora: () => Date.now() + horaFalsa, buscar: async (url) => {
   buscas++;
@@ -42,12 +42,14 @@ noticiasClima.criarNoticiasClima = (o) => criarNoticiasClima({ ...o, agora: () =
 // Agenda de mentira: quatro eventos de dia todo e um às 23:59, um deles com código no título
 const pecasAgenda = require('../agenda'), { criarAgenda } = pecasAgenda, hojeIcs = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
 const compromisso = (titulo, hora) => `BEGIN:VEVENT\r\nDTSTART${hora ? ':' + hojeIcs() + hora : ';VALUE=DATE:' + hojeIcs()}\r\nSUMMARY:${titulo}\r\nEND:VEVENT\r\n`;
-pecasAgenda.criarAgenda = () => criarAgenda({ endereco: 'https://calendar.google.com/calendar/ical/teste/private-0/basic.ics', agora: () => Date.now() + horaFalsa, buscar: async () => {
-  buscas++;
+let logoMais = []; // eventos que o teste acrescenta no meio do caminho, para conferir o aviso
+const comLogoMais = (a) => ({ ler: async (b) => { const r = await a.ler(b); return { ...r, eventos: r.eventos && [...r.eventos, ...logoMais] }; } });
+pecasAgenda.criarAgenda = () => comLogoMais(criarAgenda({ endereco: 'https://calendar.google.com/calendar/ical/teste/private-0/basic.ics', agora: () => Date.now() + horaFalsa, buscar: async () => {
+  buscas++; daAgenda++;
   if (caiu) throw new Error('sem internet');
   return 'BEGIN:VCALENDAR\r\n' + compromisso('<img src=x onerror="window.furou=1">Folga') + compromisso('Um compromisso de título bem comprido para conferir se ele para no fim da linha') + compromisso('Três') + compromisso('Quatro') + compromisso('Gravar vídeo', 'T235900') + 'END:VCALENDAR';
-} });
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, abrirNoticia, ver } = require('../main');
+} }));
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -90,7 +92,7 @@ app.whenReady().then(async () => {
     alternar(); await espera(500);
     const c = await quadros(); await espera(1500); const d = await quadros();
     confere('escondido some', !win.isVisible());
-    await js('Promise.all([window.ultron.noticiasClima(),window.ultron.agenda()])'); confere('escondido não usa a internet', buscas === 0, `${buscas} pedidos`);
+    await js('Promise.all([window.ultron.noticiasClima(),window.ultron.agenda()])'); confere('escondido não busca clima nem notícias, e a agenda só uma vez', buscas === daAgenda && daAgenda <= 1, `${buscas} pedidos`);
     confere('escondido não desenha', d === c, `${d - c} quadros em 1,5 s`);
 
     alternar(); await espera(500);
@@ -281,6 +283,41 @@ app.whenReady().then(async () => {
       mudar('barra'); await espera(200);
     }
 
+    // Avisos: a barra desce sozinha, sem pegar o teclado, e volta para onde estava
+    const avisando = () => js("document.body.classList.contains('avisando')"), naBarra = () => js("document.querySelector('#txt2').textContent"), botao = (n, onde = '.barra') => js(`[...document.querySelectorAll('${onde} .avisa button')].find((b)=>b.textContent===${JSON.stringify(n)}).click()`);
+    const data = (ms) => { const d = new Date(ms), n = (v) => String(v).padStart(2, '0'); return `${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())} ${n(d.getHours())}:${n(d.getMinutes())}`; };
+    const ontem = data(Date.now() - 864e5), agoraMesmo = data(Date.now()), acrescente = (l) => fs.appendFileSync(notaDosLembretes, l + '\n');
+    await js("ir('dormindo')"); mudar('escondido'); await espera(600);
+    acrescente(`- [ ] ${agoraMesmo} Tirar o <b>bolo</b>`); acrescente(`- [ ] ${ontem} Pagar o boleto`); conferirAvisos();
+    confere('aviso: a barra desce sozinha', await ate(async () => ver().estado === 'barra' && win.isVisible() && await avisando(), 2000));
+    confere('aviso: não pega o teclado', !win.isFocusable() && !await comTeclado(win));
+    confere('aviso: diz o que é, só como texto', new RegExp(`^Lembrete, ${agoraMesmo.slice(-5)}: Tirar o <b>bolo`).test(await naBarra()), await naBarra());
+    confere('aviso: frase e botões cabem na barra', await js("(()=>{const p=document.querySelector('#txt2'),c=document.querySelector('.barra').getBoundingClientRect(),b=[...document.querySelectorAll('.barra .avisa button')];return b.length===2&&p.scrollWidth<=p.clientWidth&&b.every((x)=>{const r=x.getBoundingClientRect();return r.height>0&&r.bottom<=c.bottom})&&document.querySelector('.barra .confirma').getBoundingClientRect().height===0})()"));
+    await espera(500); await foto(win, 'barra-aviso');
+    const area2 = quadro('escritorio'), codigoNaTela = await js('naTela.codigo');
+    dispensarAviso({ sender: win.webContents, senderFrame: area2 }, codigoNaTela); await espera(150);
+    confere('uma área não dispensa aviso', await avisando() && await js('naTela.codigo') === codigoNaTela);
+    await botao('Feito');
+    confere('Feito: marca na nota', await ate(async () => await fala() === 'Feito.', 1500) && nota().includes(`- [x] ${agoraMesmo} Tirar o <b>bolo</b>\n`), await fala());
+    confere('depois vem o próximo aviso', await ate(async () => await avisando() && /^Atrasado: ontem, .*Pagar o/.test(await naBarra()), 8000), await naBarra());
+    await botao('Adiar 10 min');
+    confere('Adiar: muda o horário na nota', await ate(async () => /^Adiado: /.test(await fala()), 1500) && !nota().includes(ontem) && /- \[ \] [\d-]+ [\d:]+ Pagar o boleto\n/.test(nota()), await fala());
+    confere('respondeu tudo: a barra some de novo', await ate(() => ver().estado === 'escondido' && !win.isVisible(), 8000));
+    // Compromisso, com o Ultron em uso: espera a resposta em andamento
+    mudar('barra'); await espera(400); await js("falar('Uma resposta.')");
+    logoMais = [{ titulo: 'Reunião com a equipe', inicio: Date.now() + 5 * 60000, fim: Date.now() + 65 * 60000, diaTodo: false }]; conferirAvisos(); await espera(400);
+    confere('o aviso espera a resposta terminar', !await avisando() && await fala() === 'Uma resposta.');
+    confere('compromisso avisa antes, com Ok', await ate(async () => await avisando() && /^Agenda, \d\d:\d\d: Reunião com/.test(await naBarra()), 8000) && await js("document.querySelectorAll('.barra .avisa button').length===1"), await naBarra());
+    mudar('cheia'); await espera(500); confere('o aviso continua na tela cheia', await avisando() && await texto('#est') === 'Aviso' && await js("document.querySelector('.fala .avisa button').getBoundingClientRect().height>0")); await foto(win, 'cheia-aviso');
+    await botao('Ok', '.fala'); confere('Ok tira o aviso', await ate(async () => !await avisando(), 1500) && ver().estado === 'cheia');
+    conferirAvisos(); await espera(300); confere('e ele não volta', !await avisando()); logoMais = [];
+    // Esconder com aviso na tela
+    acrescente(`- [ ] ${ontem} Regar as plantas`); conferirAvisos(); await ate(avisando, 1500);
+    panico(); await botao('Feito', '.fala'); confere('com as ações travadas, Feito não mexe na nota', await ate(async () => /travadas/.test(await fala()), 1500) && nota().includes(`- [ ] ${ontem} Regar`), await fala()); destravar();
+    mudar('escondido'); await espera(500); conferirAvisos(); await espera(500);
+    confere('escondido, o aviso não insiste, e o lembrete segue aberto', ver().estado === 'escondido' && nota().includes(`- [ ] ${ontem} Regar`));
+    mudar('barra'); await espera(400);
+
     // As respostas de lembrete mais compridas, montadas pelo próprio código
     const { comAssunto, fraseDosLembretes } = require('../tela/lembrar'), longo = 'Comprar mais material de escritório', dia = 864e5, l = (q) => ({ texto: longo, quando: Date.now() + q });
     const frasesDeLembrete = [comAssunto('Anotado: segunda, 04/01/2027, 15:00.', longo), comAssunto('Já estava anotado: amanhã, 15:00.', longo), ...[false, true].flatMap((conflito) => [[l(400 * dia)], [l(-dia), l(dia)], [...Array(12).fill(l(-dia)), l(400 * dia)], [l(-9 * dia)]].map((itens) => fraseDosLembretes({ configurada: true, itens, conflito }, 'todos')))];
@@ -296,7 +333,7 @@ app.whenReady().then(async () => {
     await foto(win, 'barra-resposta');
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,abrirNoticia,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,abrirNoticia,avisoVisto,aoAvisar,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.

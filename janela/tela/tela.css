@@ -87,8 +87,8 @@ button.painel small { color: var(--txt2); font-size: 13px; }
 .fala small { color: var(--cor); font-size: 14px; font-weight: 600; }
 .fala p { font-size: 20px; margin-top: 3px; text-wrap: balance; min-height: 58px; }
 .busca .fala { bottom: auto; top: 26px; }
-.confirma { display: none; gap: 10px; justify-content: center; margin-top: 8px; }
-.confirmar .confirma { display: flex; }
+.confirma, .avisa { display: none; gap: 10px; justify-content: center; margin-top: 8px; }
+.confirmar .confirma, .avisando .avisa { display: flex; }
 .bt { padding: 9px 18px; border-radius: 10px; font-weight: 600; background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4); }
 .bt.nao { font-variant-numeric: tabular-nums; min-width: 8.5em; } /* a contagem não mexe na largura */
 .bt.sim { background: var(--cor); color: #0a0c1c; box-shadow: none; }
@@ -130,9 +130,9 @@ button.painel small { color: var(--txt2); font-size: 13px; }
 .dizer { flex: 1; min-width: 0; display: grid; gap: 4px; }
 .dizer p { font-size: 14px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dizer input { width: 100%; height: 30px; padding: 0 13px; border-radius: 15px; border: 1px solid rgba(255, 255, 255, .28); background: rgba(var(--noite), .38); font-size: 14px; }
-.dizer .confirma { justify-content: flex-start; margin: 0; }
+.dizer :is(.confirma, .avisa) { justify-content: flex-start; margin: 0; }
 .dizer .bt { padding: 4px 14px; font-size: 14px; }
-.confirmar .dizer .pedido { display: none; }
+:is(.confirmar, .avisando) .dizer .pedido { display: none; }
 .mic { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4); transition: background .2s; }
 .mic:hover { background: rgba(255, 255, 255, .26); }
 .mic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -148,7 +148,7 @@ button.painel small { color: var(--txt2); font-size: 13px; }
 .na-area #c { z-index: 5; inset: auto auto 74px 20px; width: 92px; height: 92px; }
 .na-area .fala { z-index: 5; left: 120px; bottom: 98px; transform: none; text-align: left; width: max-content; min-width: 0; max-width: min(420px, calc(100vw - 150px)); padding: 9px 16px; border-radius: 18px; background: rgba(var(--noite), .62); backdrop-filter: blur(8px); transition: opacity .6s; }
 .na-area .fala p { font-size: 16px; min-height: 0; margin: 0; }
-.na-area .fala .confirma { justify-content: flex-start; }
+.na-area .fala :is(.confirma, .avisa) { justify-content: flex-start; }
 .na-area.quieto .fala { opacity: 0; pointer-events: none; }
 .pe [data-area], .na-area .pe :is(#tela, .esconder) { display: none; }
 .na-area .pe [data-area] { display: block; }

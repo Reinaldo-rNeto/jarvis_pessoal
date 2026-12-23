@@ -33,6 +33,8 @@
     Clicar numa manchete abre a matéria no navegador, só se ela for do próprio site e tiver aparecido na tela.
   - E a agenda? Do mesmo jeito, no agenda.js, e só leitura. O endereço secreto do config.json nunca vai para a tela.
   - E os lembretes? Ficam numa nota do vault, pelo lembretes.js. Anotar é uma ação da lista, então o pânico também segura.
+  - Ele aparece sozinho? Só para avisar de um lembrete na hora ou de um compromisso 10 minutos antes, pelo avisos.js. A barra
+    desce sem pegar o teclado. Por causa disso, a agenda é lida também com o Ultron escondido; clima e notícias, não.
   - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
     Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
@@ -43,6 +45,7 @@ const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron');
 const { criarAcoes, criarTrava } = require('./acoes');
 const { criarAgenda } = require('./agenda');
+const { criarAvisos } = require('./avisos');
 const { capturarTela } = require('./captura');
 const { criarExecutores } = require('./executores');
 const { criarLembretes } = require('./lembretes');
@@ -56,6 +59,7 @@ const TELA = path.join(__dirname, 'tela');
 const INICIO = 'ultron://app/index.html';
 // Cópia que o próprio Windows guarda do papel de parede em uso
 const PAPEL = path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper');
+const CONFERIR = 10000; // ms entre uma conferida e outra nos avisos
 const SAIDA = 260; // ms para a barra subir antes de a janela sumir
 // A página só carrega o que é dela. Nada de internet. O obsidian: só deixa o clique chegar ao abrirLink.
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src ultron://cerebro ultron://escritorio ultron://dashboard obsidian:; base-uri 'none'; form-action 'none'";
@@ -63,7 +67,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors ultron://app; base-uri 'none'; form-action 'none'";
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
-let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, lembretes = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
+let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, lembretes = null, avisos = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
 protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true } }]);
@@ -171,7 +175,7 @@ function mudar(novo) {
   // Vindo de escondido, abre no monitor onde está o mouse. Senão, continua no mesmo.
   const tela = estado === 'escondido' ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getDisplayMatching(win.getBounds());
   estado = novo;
-  if (novo === 'escondido') acoes.esquecer(); // ninguém confirma o que não está vendo
+  if (novo === 'escondido') { acoes.esquecer(); avisos.dispensarTodos(); } // ninguém confirma o que não está vendo; e esconder cala os avisos
   const m = medidas(novo, tela), b = tela.bounds;
   win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
   if (novo === 'escondido') { // espera a tela sair de cena; se mudar de ideia no meio, não some
@@ -182,6 +186,16 @@ function mudar(novo) {
   encaixar(novo, tela);
   focavel(novo === 'cheia');
   if (novo === 'cheia') { win.show(); win.focus(); } else win.showInactive(); // a barra aparece sem roubar o foco
+}
+
+// Manda os avisos para a tela. Só um aviso novo faz a barra descer, e "desceu" diz à tela para sumir de novo depois da resposta.
+function mostrarAvisos(lista, novo) {
+  const desceu = novo && estado === 'escondido';
+  if (desceu) mudar('barra');
+  win.webContents.send('avisos', lista, desceu);
+}
+function conferirAvisos() {
+  if (win && !win.isDestroyed()) avisos.conferir().catch((e) => console.warn('Não consegui conferir os avisos:', e.message));
 }
 
 const alternar = () => mudar(estado === 'escondido' ? 'barra' : 'escondido');
@@ -274,6 +288,8 @@ ipcMain.handle('agenda', lerAgenda);
 async function lerAgenda(e) { return confiavel(e) ? agenda.ler(estado !== 'escondido') : null; }
 ipcMain.handle('lembretes', lerLembretes);
 async function lerLembretes(e) { return confiavel(e) ? lembretes.ler() : null; }
+ipcMain.on('aviso-visto', dispensarAviso);
+function dispensarAviso(e, codigo) { if (confiavel(e)) avisos.dispensar(codigo); }
 ipcMain.on('noticia', abrirNoticia);
 function abrirNoticia(e, link) { if (confiavel(e)) abrirFora(fora.materia(link)); }
 ipcMain.on('teclado', (e) => { if (confiavel(e) && naBarra()) { focavel(true); win.focus(); } });
@@ -289,10 +305,11 @@ else {
     trava = criarTrava(path.join(dados, 'acoes-travadas'));
     registrar = criarRegistro(path.join(dados, 'acoes.jsonl'));
     lembretes = criarLembretes({ vault: config.vault });
-    const executores = criarExecutores({ shell, lembretes, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
+    agenda = criarAgenda({ endereco: config.agenda });
+    avisos = criarAvisos({ lembretes, agenda, mostrar: mostrarAvisos });
+    const executores = criarExecutores({ shell, lembretes, avisos, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
     acoes = criarAcoes({ cadastro: config, trava, modoReal, registrar, executores });
     fora = criarNoticiasClima(config.clima);
-    agenda = criarAgenda({ endereco: config.agenda });
     pastas = {
       cerebro: config.segundoCerebro || path.join(__dirname, '..', '..', 'Projeto_SecondBrain3D'),
       escritorio: path.join(__dirname, '..', 'escritorio'),
@@ -318,9 +335,12 @@ else {
     }
     screen.on('display-metrics-changed', () => { if (estado !== 'escondido') mudar(estado); }); // mudou a resolução
     screen.on('display-removed', () => { if (estado !== 'escondido') mudar(estado); });
-    win.webContents.once('did-finish-load', () => mudar('barra')); // ao abrir, mostra a barra para você ver que ligou
+    win.webContents.once('did-finish-load', () => { // ao abrir, mostra a barra para você ver que ligou, e o que venceu enquanto estava fechado
+      mudar('barra'); conferirAvisos();
+      setInterval(conferirAvisos, CONFERIR);
+    });
   });
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
