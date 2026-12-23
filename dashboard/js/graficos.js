@@ -9,7 +9,7 @@
 window.GR = (function () {
   'use strict';
   var NS = 'http://www.w3.org/2000/svg';
-  function el(tag, at, pai, txt) { var e = document.createElementNS(NS, tag); for (var k in at) e.setAttribute(k, at[k]); if (txt != null) e.textContent = txt; if (pai) pai.appendChild(e); return e; }
+  function el(tag, at, pai, txt) { var e = document.createElementNS(NS, tag); for (var k in at) { if (k === 'style') e.style.cssText = at[k]; else e.setAttribute(k, at[k]); } /* style assim funciona na janela do Ultron, que barra estilo embutido */ if (txt != null) e.textContent = txt; if (pai) pai.appendChild(e); return e; }
   function num(v, casas) { return Math.abs(v) >= 10000 ? (v / 1000).toLocaleString('pt-BR', { maximumFractionDigits: Math.abs(v) >= 100000 ? 0 : 1 }) + ' mil' : v.toLocaleString('pt-BR', { minimumFractionDigits: casas || 0, maximumFractionDigits: casas || 0 }); }
   // Topo "redondo" do eixo, sempre divisível por 4 para as linhas não caírem em número quebrado
   function teto(v) { if (v <= 4) return 4; var p = Math.pow(10, Math.floor(Math.log10(v))); return [1, 1.2, 1.6, 2, 2.4, 3.2, 4, 6, 8, 10, 12].map(function (x) { return Math.round(x * p); }).filter(function (x) { return x >= v && x % 4 === 0; })[0] || Math.ceil(v / 4) * 4; }
