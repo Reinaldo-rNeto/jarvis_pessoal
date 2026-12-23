@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { PADRAO, medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, tipoDaImagem } = require('../regras');
+const { PADRAO, medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, linkLiberado, tipoDaImagem } = require('../regras');
 
 // Segundo monitor, à esquerda do principal, com barra de tarefas de 40 pontos no topo
 const TELA = { bounds: { x: -1920, y: 0, width: 1920, height: 1080 }, workArea: { x: -1920, y: 40, width: 1920, height: 1040 } };
@@ -73,4 +73,11 @@ test('cada área só entrega o que a página dela usa', () => {
 test('dentro de uma área, só a própria página inicial abre', () => {
   assert.ok(paginaDeArea('ultron://cerebro/index.html?embutido=1'));
   for (const ruim of ['obsidian://open?vault=x', 'https://github.com/x', 'ultron://app/index.html', 'ultron://cerebro/index.html?embutido=1&x=ultron', 'about:blank']) assert.ok(!paginaDeArea(ruim), ruim);
+});
+test('só saem links de nota do Obsidian e do GitHub', () => {
+  assert.equal(linkLiberado('obsidian://open?vault=Reynas&file=projetos%2Findex').nome, 'Obsidian');
+  assert.equal(linkLiberado('https://github.com/alguem/projeto').nome, 'GitHub');
+  for (const ruim of ['obsidian://new?vault=x&content=y', 'obsidian://open', 'obsidian://open?file=x', 'obsidian://open?vault=x&content=y', 'obsidian://open?vault=x&path=C:/x',
+    'obsidian://open/outra?vault=x', 'obsidian://advanced-uri?vault=x', 'http://github.com/x', 'https://github.com.golpe.com/x', 'https://github.com@golpe.com/', 'https://a:b@github.com/',
+    'https://github.com:8443/', 'https://gist.github.com/x', 'file:///C:/Windows/System32/calc.exe', 'ms-settings:', 'javascript:alert(1)', 'nada', '']) assert.equal(linkLiberado(ruim), null, ruim);
 });

@@ -7,7 +7,9 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { app, globalShortcut } = require('electron');
+const { app, globalShortcut, shell } = require('electron');
+const abertos = []; // o teste anota os links no lugar de abrir o programa de verdade
+shell.openExternal = async (url) => { abertos.push(url); };
 const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-teste-'));
 app.setPath('userData', dados);
 const { mudar, alternar, ver } = require('../main');
@@ -17,6 +19,8 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
 async function ate(cond, max) { const fim = Date.now() + max; while (Date.now() < fim) { if (await cond()) return true; await espera(40); } return false; }
 let falhas = 0;
+// Normal: cerca de 1 minuto. Se algo travar, termina com falha em vez de esperar para sempre.
+setTimeout(() => { console.log('FALHA o teste passou de 110 s e foi encerrado'); app.exit(1); }, 110000);
 function confere(nome, ok, extra = '') { if (!ok) falhas++; console.log(`${ok ? 'ok   ' : 'FALHA'} ${nome} ${extra}`); }
 async function foto(win, nome) {
   if (process.env.ULTRON_FOTOS) fs.writeFileSync(path.join(process.env.ULTRON_FOTOS, nome + '.png'), (await win.webContents.capturePage()).toPNG());
@@ -99,12 +103,19 @@ app.whenReady().then(async () => {
     confere('abre o dashboard', await js("area==='dashboard'")); await foto(win, 'area-dashboard');
     await js("pedir('ativa o modo bruto')"); await espera(600);
     confere('a área acompanha o modo bruto', await quadro('dashboard').executeJavaScript("document.documentElement.classList.contains('bruto')")); await foto(win, 'area-dashboard-bruto'); await js("pedir('modo normal')");
-    await quadro('dashboard').executeJavaScript("void (()=>{const a=document.createElement('a');a.href='obsidian://open?vault=teste';document.body.append(a);a.click();a.remove()})()", true);
-    confere('link dentro da área é barrado', await ate(() => js("document.querySelector('#txt').textContent==='Ainda não abro links daqui.'"), 1500));
+    const clicar = (url, alvo = '') => quadro('dashboard').executeJavaScript(`void (()=>{const a=document.createElement('a');a.href=${JSON.stringify(url)};a.target='${alvo}';document.body.append(a);a.click();a.remove()})()`, true);
+    for (const [url, alvo] of [['obsidian://new?vault=teste', ''], ['https://example.com/', '_blank']]) {
+      await js("falar('Teste.')"); await clicar(url, alvo);
+      confere(`link barrado: ${url} ${alvo}`, await ate(() => js("document.querySelector('#txt').textContent==='Esse link eu não abro.'"), 1500) && abertos.length === 0);
+    }
     await js("dispatchEvent(new MessageEvent('message',{data:{sb3d:'fechar'},origin:'ultron://dashboard'}))");
     confere('mensagem de fora é ignorada', await js("area==='dashboard'"));
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' });
     confere('Esc fecha a área e volta para a barra', await ate(() => ver().estado === 'barra', 1500) && await js('area===null'));
+    for (const [nome, url, alvo] of [['Obsidian', 'obsidian://open?vault=teste&file=nota', ''], ['GitHub', 'https://github.com/alguem/projeto', '_blank']]) {
+      abertos.length = 0; await js("pedir('dashboard da semana')"); await ate(() => js("area==='dashboard'"), 3000); await espera(1100); await clicar(url, alvo);
+      confere(`${nome}: abre uma vez e o Ultron vira barra`, await ate(() => ver().estado === 'barra', 1500) && await ate(() => js(`area===null&&document.querySelector('#txt2').textContent==='Abri no ${nome}.'`), 1500) && abertos.join() === url, abertos.join());
+    }
     mudar('cheia'); await espera(500); await js("document.activeElement.blur();dispatchEvent(new KeyboardEvent('keydown',{key:'e'}))"); await espera(500);
     confere('tecla E abre o escritório', await js("area==='escritorio'"));
     await js("dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))"); await espera(500);
@@ -113,6 +124,13 @@ app.whenReady().then(async () => {
     confere('a barra esquece a frase da área', await js("!/escritório/.test(document.querySelector('#txt2').textContent)"));
     confere('esconder com área aberta fecha e para', await js('area===null') && await contar('escritorio', 700) === 0); await foto(win, 'barra-areas');
     confere('as áreas não tiveram erros', erros.length === 0, erros.join(' | '));
+
+    // Endereço de internet dentro do quadro: o navegador bloqueia e troca a página da área por um aviso de erro.
+    // Nenhuma página nossa tem link assim (os do GitHub usam _blank). Fica por último porque derruba o dashboard.
+    abertos.length = 0; await js("pedir('dashboard da semana')"); await ate(() => js("area==='dashboard'"), 3000);
+    clicar('https://example.com/').catch(() => {}); await espera(800);
+    confere('internet dentro da área é bloqueada', abertos.length === 0 && !win.webContents.mainFrame.frames.some((f) => f.url.startsWith('https:') && f.origin !== 'null') && win.webContents.getURL().startsWith('ultron://app/'));
+    mudar('barra'); await espera(300);
 
     // Cada monitor pode ter uma escala diferente: a tela cheia precisa caber certinho em todos
     for (const m of require('electron').screen.getAllDisplays()) {
@@ -124,7 +142,7 @@ app.whenReady().then(async () => {
     }
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,aoMudar,aoBarrarLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('microfone negado', await js("navigator.mediaDevices.getUserMedia({audio:true}).then(()=>false,()=>true)"));
     mudar('invalido'); confere('estado inválido é ignorado', ver().estado === 'barra');
