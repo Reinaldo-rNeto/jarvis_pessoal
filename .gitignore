@@ -37,3 +37,7 @@ dashboard/dados.js
 dashboard/config.json
 dashboard/.cache.json
 dashboard/*.tmp
+
+# janela do Ultron (Electron): dependencias baixadas e caminhos deste PC
+janela/node_modules/
+janela/config.json
