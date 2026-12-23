@@ -38,7 +38,15 @@ noticiasClima.criarNoticiasClima = (o) => criarNoticiasClima({ ...o, agora: () =
   return url.includes('tecnoblog') ? manchete('Manchete &lt;img src=x onerror=&quot;window.furou=1&quot;&gt;de tecnologia', 'https://tecnoblog.net/noticias/teste/') + manchete('Uma manchete bem comprida para conferir se ela para na segunda linha e não empurra o resto do painel para fora da tela', 'https://tecnoblog.net/noticias/longa/')
     : manchete('Outra manchete comprida, agora sobre jogos, para ocupar as duas linhas que o painel permite', 'https://br.ign.com/jogo/1/teste') + manchete('Mais uma manchete de jogos que também ocupa duas linhas inteiras no painel', 'https://br.ign.com/jogo/2/teste');
 } });
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, abrirNoticia, ver } = require('../main');
+// Agenda de mentira: quatro eventos de dia todo e um às 23:59, um deles com código no título
+const pecasAgenda = require('../agenda'), { criarAgenda } = pecasAgenda, hojeIcs = () => { const d = new Date(); return `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}`; };
+const compromisso = (titulo, hora) => `BEGIN:VEVENT\r\nDTSTART${hora ? ':' + hojeIcs() + hora : ';VALUE=DATE:' + hojeIcs()}\r\nSUMMARY:${titulo}\r\nEND:VEVENT\r\n`;
+pecasAgenda.criarAgenda = () => criarAgenda({ endereco: 'https://calendar.google.com/calendar/ical/teste/private-0/basic.ics', agora: () => Date.now() + horaFalsa, buscar: async () => {
+  buscas++;
+  if (caiu) throw new Error('sem internet');
+  return 'BEGIN:VCALENDAR\r\n' + compromisso('<img src=x onerror="window.furou=1">Folga') + compromisso('Um compromisso de título bem comprido para conferir se ele para no fim da linha') + compromisso('Três') + compromisso('Quatro') + compromisso('Gravar vídeo', 'T235900') + 'END:VCALENDAR';
+} });
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -81,7 +89,7 @@ app.whenReady().then(async () => {
     alternar(); await espera(500);
     const c = await quadros(); await espera(1500); const d = await quadros();
     confere('escondido some', !win.isVisible());
-    await js('window.ultron.noticiasClima()'); confere('escondido não usa a internet', buscas === 0, `${buscas} pedidos`);
+    await js('Promise.all([window.ultron.noticiasClima(),window.ultron.agenda()])'); confere('escondido não usa a internet', buscas === 0, `${buscas} pedidos`);
     confere('escondido não desenha', d === c, `${d - c} quadros em 1,5 s`);
 
     alternar(); await espera(500);
@@ -137,6 +145,10 @@ app.whenReady().then(async () => {
     const texto = (s) => js(`document.querySelector(${JSON.stringify(s)}).textContent`);
     confere('painel com o clima', await ate(async () => await texto('#graus') === '28°', 3000) && await texto('#cidade') === 'Recife', `${await texto('#ceu')}, ${await texto('#faixa')}`);
     confere('quatro manchetes, só como texto', await js("document.querySelectorAll('#noticias button').length===4&&!document.querySelector('#noticias img')&&!window.furou"));
+    confere('painel da agenda: três eventos, só como texto', await ate(() => js("document.querySelectorAll('#agenda .item').length===3"), 2000) && await texto('#agenda-hora') === 'mais 2' && await js("!document.querySelector('#agenda img')&&!window.furou"), await texto('#agenda'));
+    confere('evento com hora não some atrás dos de dia todo', /23:59Gravar vídeo$/.test(await texto('#agenda')));
+    confere('título comprido não sai do painel', await js("(()=>{const p=document.querySelector('#agenda').getBoundingClientRect();return [...document.querySelectorAll('#agenda span')].every((s)=>s.getBoundingClientRect().right<=p.right+1&&s.getBoundingClientRect().height<30)})()"));
+    confere('uma área não lê a agenda', !!area && await lerAgenda({ sender: win.webContents, senderFrame: area }) === null);
     confere('a coluna da direita cabe na tela', await js("document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom<=document.querySelector('.pe').getBoundingClientRect().top"), await js("Math.round(document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom)+' de '+Math.round(document.querySelector('.pe').getBoundingClientRect().top)"));
     await foto(win, 'cheia-noticias');
     confere('uma área não lê clima nem notícias', !!area && await lerFora({ sender: win.webContents, senderFrame: area }) === null);
@@ -146,10 +158,12 @@ app.whenReady().then(async () => {
     confere('clicar na manchete abre a matéria e vira barra', await ate(() => ver().estado === 'barra', 1500) && await ate(async () => await fala() === 'Abri no Tecnoblog.', 1500) && abertos.join() === 'https://tecnoblog.net/noticias/teste/', abertos.join());
     abertos.length = 0; await js("void pedir('vai chover?')");
     confere('responde da barra, sem abrir a tela cheia', await ate(async () => await fala() === 'Está chovendo agora.', 1500) && ver().estado === 'barra', await fala());
+    await js("void pedir('o que tenho hoje?')");
+    confere('responde a agenda da barra', await ate(async () => await fala() === '5 hoje. 23:59: Gravar vídeo.', 1500) && ver().estado === 'barra', await fala());
     await js("void pedir('quais as notícias?')");
     confere('as notícias abrem a tela cheia', await ate(() => ver().estado === 'cheia', 1500) && await ate(async () => await fala() === 'As notícias estão na tela.', 1500), await fala());
-    const antes = buscas; caiu = true; horaFalsa = 40 * 60000; await js('mostrarFora()');
-    confere('sem internet, fica o último dado com a hora', buscas === antes + 3 && await texto('#graus') === '28°' && /\d/.test(await texto('#clima-hora')) && /\d/.test(await texto('#noticias-hora')), `${await texto('#clima-hora')} e ${await texto('#noticias-hora')}`);
+    const antes = buscas; caiu = true; horaFalsa = 40 * 60000; await js('Promise.all([mostrarFora(),mostrarAgenda()])');
+    confere('sem internet, fica o último dado com a hora', buscas === antes + 4 && /^\d/.test(await texto('#agenda-hora')) && await texto('#graus') === '28°' && /\d/.test(await texto('#clima-hora')) && /\d/.test(await texto('#noticias-hora')), `${await texto('#clima-hora')} e ${await texto('#noticias-hora')}`);
     caiu = false; horaFalsa = 0;
     confere('atalho de pânico registrado', globalShortcut.isRegistered(config.atalhoPanico), config.atalhoPanico);
     config.modoReal = true; panico();
@@ -262,14 +276,14 @@ app.whenReady().then(async () => {
       await js(`void pedir(${JSON.stringify(t)})`); await espera(150);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"), await js("document.querySelector('#txt2').textContent"));
     }
-    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.', 'Fechei a janela. Segue em segundo plano.', 'Ainda aberto. Veja se ele pede para salvar.', 'O tempo acabou. Não fiz nada.', 'Fechar Visual Studio Code?', 'Tudo bem. Processador 100%, memória 89%.', 'Atenção: placa a 100 °C, memória 100% e mais 2.', 'Não consegui medir o PC agora.', '38 °C, pancadas fortes de chuva. Máx. 39 °C.', 'Sem internet. Às 14:05 fazia 28 °C.', 'Acho que não: 5% nas próximas 12 horas.', 'Sem internet, não sei dizer se vai chover.', 'Não consegui buscar as notícias agora.']) {
+    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.', 'Fechei a janela. Segue em segundo plano.', 'Ainda aberto. Veja se ele pede para salvar.', 'O tempo acabou. Não fiz nada.', 'Fechar Visual Studio Code?', 'Tudo bem. Processador 100%, memória 89%.', 'Atenção: placa a 100 °C, memória 100% e mais 2.', 'Não consegui medir o PC agora.', '38 °C, pancadas fortes de chuva. Máx. 39 °C.', 'Sem internet. Às 14:05 fazia 28 °C.', 'Acho que não: 5% nas próximas 12 horas.', 'Sem internet, não sei dizer se vai chover.', 'Não consegui buscar as notícias agora.', 'Falta ligar a agenda no config.json.', 'Sem internet. Nada mais na agenda hoje.', 'Sem internet. 12 hoje. Dia todo: Reunião com…', '15:00: Reunião de alinhamento com a equi…']) {
       await js(`falar(${JSON.stringify(t)})`);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
     }
     await foto(win, 'barra-resposta');
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,abrirNoticia,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,abrirNoticia,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.

@@ -123,3 +123,27 @@ test('hora de hoje, data nos outros dias', () => {
   assert.equal(quandoFoi(new Date(2026, 11, 22, 23, 50).getTime(), AGORA), '22/12');
   assert.equal(fraseDoClima({ ...CEU, velho: true, quando: new Date(2026, 11, 22, 23, 50).getTime() }, AGORA), 'Sem internet. Em 22/12 fazia 28 °C.');
 });
+
+test('agenda: entende a pergunta sobre hoje e não pega o resto', () => {
+  const { entenderAgenda } = require('../tela/entender');
+  for (const t of ['o que tenho hoje?', 'o que eu tenho pra hoje', 'ultron, o que tem na agenda hoje?', 'agenda', 'minha agenda', 'qual e a minha agenda', 'como esta minha agenda hoje?', 'agenda de hoje', 'agenda do dia', 'quais meus compromissos?', 'tenho reuniao hoje?', 'qual o meu proximo compromisso?', 'qual a proxima reuniao']) assert.ok(entenderAgenda(t), t);
+  for (const t of ['o que tenho amanha', 'agenda de amanha', 'procura agenda no segundo cerebro', 'abre a agenda', 'marca uma reuniao hoje', 'dashboard de hoje', 'o que tenho', 'hoje', '']) assert.ok(!entenderAgenda(t), t);
+});
+test('agenda: a resposta traz o próximo e cabe na barra', () => {
+  const { fraseDaAgenda } = require('../tela/entender');
+  const as = (h, m = 0) => new Date(2026, 11, 23, h, m).getTime(), agora = as(12);
+  const e = (titulo, inicio, fim = inicio, diaTodo = false) => ({ titulo, inicio, fim, diaTodo }), frase = (eventos, mais) => fraseDaAgenda({ configurada: true, eventos, quando: agora, velho: false, ...mais }, agora);
+  const cedo = e('Cedo', as(8), as(9)), almoco = e('Almoço', as(11, 30), as(13)), tarde = e('Dentista', as(15), as(16)), folga = e('Folga', as(0), as(24), true);
+  assert.equal(fraseDaAgenda({ configurada: false, eventos: null }), 'Falta ligar a agenda no config.json.');
+  for (const nada of [null, { configurada: true, eventos: null }]) assert.equal(fraseDaAgenda(nada), 'Não consegui ler a agenda agora.');
+  assert.equal(frase([]), 'Nada na agenda hoje.');
+  assert.equal(frase([cedo]), 'Nada mais na agenda hoje.');
+  assert.equal(frase([cedo, tarde]), '15:00: Dentista.');
+  assert.equal(frase([folga, almoco, tarde]), '3 hoje. 15:00: Dentista.');
+  assert.equal(frase([folga, almoco]), '2 hoje. Agora: Almoço.');
+  assert.equal(frase([folga]), 'Dia todo: Folga.');
+  assert.equal(frase([tarde], { velho: true }), 'Sem internet. 15:00: Dentista.');
+  const longa = e('Reunião de alinhamento com a equipe inteira', as(15));
+  assert.equal(frase([longa]), '15:00: Reunião de alinhamento com a equipe…');
+  assert.ok(frase([longa, tarde], { velho: true }).length <= 47);
+});

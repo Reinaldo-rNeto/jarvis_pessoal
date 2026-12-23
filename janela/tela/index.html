@@ -12,7 +12,7 @@
     areas.js         segundo cérebro, escritório e dashboard
     tela.js          estados, falas, pedidos e a conversa com a janela
 
-  Os dados são reais? O relógio, as medidas do PC, o clima e as notícias, sim. A agenda é um exemplo até a próxima etapa.
+  Os dados são reais? O relógio, as medidas do PC, o clima, as notícias e a agenda, sim.
 -->
 <html lang="pt-BR">
 <head>
@@ -44,7 +44,7 @@
     <button type="button" class="painel vidro" data-area="dashboard"><svg viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="15" rx="3.500"/><path d="M8 15.500v-3M12 15.500v-7M16 15.500v-5"/></svg><b>Dashboard</b><small>Carregando</small></button>
     <button type="button" class="painel vidro" data-area="escritorio"><svg viewBox="0 0 24 24"><path d="M3 9.500 12 5l9 4.500L12 14ZM3 9.500V15l9 4.500V14M21 9.500V15l-9 4.500"/><path d="M7.500 9.700h.01M12 8h.01M16.500 9.700h.01M12 11.500h.01"/></svg><b>Escritório</b><small>Carregando</small></button>
     <div class="painel vidro"><h2><span id="cidade">Clima</span><b id="clima-hora"></b></h2><div class="clima"><strong id="graus">—</strong><p><span id="ceu"></span><br><span id="faixa"></span></p></div></div>
-    <div class="painel vidro"><h2>Hoje (exemplo)</h2><div class="item"><time>09:00</time>Reunião com o time</div><div class="item"><time>14:30</time>Testar a carga no homolog</div><div class="item"><time>20:00</time>Gravar narração do canal</div></div>
+    <div class="painel vidro"><h2>Hoje<b id="agenda-hora"></b></h2><div id="agenda">—</div></div>
     <div class="painel vidro"><h2>Notícias<b id="noticias-hora"></b></h2><div id="noticias">—</div></div>
   </div>
 </section>

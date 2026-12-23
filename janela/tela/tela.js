@@ -14,6 +14,7 @@
     "fecha"                      fecha a área aberta
     "como está meu pc?"         mede na hora e avisa se algo está no limite
     "como está o tempo?", "vai chover?", "quais as notícias?"
+    "o que tenho hoje?"         o próximo compromisso; o painel "Hoje" mostra os outros
     "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
 
@@ -25,6 +26,7 @@
   - Ele já mexe no PC? Só com o modo real ligado. A tela apenas pede; quem confere e faz é o processo principal.
   - Os números do painel são de verdade? Sim, medidos a cada 3 segundos, só com a tela cheia à vista. "—" é sem leitura.
   - E o clima e as notícias? Também, renovados a cada 30 minutos pelo noticias_clima.js. Dado antigo aparece com a hora dele.
+  - E a agenda? Vem do Google Agenda, só leitura, pelo agenda.js. O painel tira o que já acabou.
   - Clicar numa manchete faz o quê? Abre a matéria no navegador, e o Ultron vira barra.
   - O que fica guardado? O modo e a instabilidade, no armazenamento da própria janela.
 */
@@ -117,6 +119,14 @@ async function contarFora(tipo) {
   falar('As notícias estão na tela.');
 }
 
+// ---- Agenda: quem busca é o processo principal ----
+const lerAgenda = () => window.ultron.agenda().catch(() => null);
+async function contarAgenda() {
+  ir('pensando');
+  const a = await lerAgenda();
+  if (ult.estado === 'pensando') falar(fraseDaAgenda(a));
+}
+
 // ---- Confirmação: a pergunta fica na tela por 15 segundos. O prazo que vale é o do processo principal ----
 const contagem = (texto) => document.querySelectorAll('.bt.nao').forEach((b) => { b.textContent = texto; });
 // Tira a pergunta da tela e devolve o código dela, ou null se não havia nenhuma
@@ -160,6 +170,7 @@ function pedir(texto) {
   if (entenderSaude(t)) return contarSaude();
   const deFora = entenderFora(t);
   if (deFora) return contarFora(deFora);
+  if (entenderAgenda(t)) return contarAgenda();
   const acao = entenderAcao(t, cadastro);
   if (acao && !acao.semCadastro) return pedirAcao(acao);
   if (/\b(volta|vai)\b.*\bbarra\b/.test(t)) return window.ultron.estado('barra');
@@ -199,7 +210,7 @@ window.ultron.aoMudar((nome, m) => {
   corpo.classList.toggle('mini', ult.mini);
   corpo.classList.toggle('cheia-tela', !ult.mini);
   trocarForma();
-  if (ult.mini) document.activeElement.blur(); else { relogio(); mostrarPC(); mostrarFora(); }
+  if (ult.mini) document.activeElement.blur(); else { relogio(); mostrarPC(); mostrarFora(); mostrarAgenda(); }
 });
 
 // ---- Botões, campos e teclas ----
@@ -260,6 +271,26 @@ function escreverFora(d) {
 }
 async function mostrarFora() { if (janela === 'cheia' && !area) escreverFora(await lerFora()); }
 
+// ---- Painel "Hoje": os três próximos. O resto só é contado, para a coluna caber na tela ----
+const NO_PAINEL = 3;
+function escreverAgenda(a) {
+  const agora = Date.now(), restam = a && a.eventos ? aindaVale(a.eventos, agora) : [], sobra = restam.length - NO_PAINEL;
+  $('#agenda-hora').textContent = a && a.velho ? quandoFoi(a.quando) : sobra > 0 ? `mais ${sobra}` : '';
+  // Com hora marcada tem preferência: vários avisos de dia todo não podem esconder uma reunião
+  const cabem = new Set([...restam.filter((e) => !e.diaTodo), ...restam.filter((e) => e.diaTodo)].slice(0, NO_PAINEL));
+  const linhas = restam.filter((e) => cabem.has(e)).map((e) => {
+    const linha = document.createElement('div'), hora = document.createElement('time'), titulo = document.createElement('span');
+    linha.className = 'item'; linha.title = e.titulo;
+    hora.textContent = e.diaTodo ? 'dia todo' : new Date(e.inicio).toDateString() === new Date(agora).toDateString() ? quandoFoi(e.inicio) : 'segue'; // segue: começou ontem
+    titulo.textContent = e.titulo; // nunca vira HTML
+    linha.append(hora, titulo);
+    return linha;
+  });
+  if (linhas.length) $('#agenda').replaceChildren(...linhas);
+  else $('#agenda').textContent = !a || (a.configurada && !a.eventos) ? 'Sem dados ainda' : !a.configurada ? 'Falta ligar no config.json' : a.eventos.length ? 'Nada mais por hoje' : 'Nada marcado';
+}
+async function mostrarAgenda() { if (janela === 'cheia' && !area) escreverAgenda(await lerAgenda()); }
+
 function relogio() {
   if (janela !== 'cheia') return;
   const d = new Date(), t = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -269,6 +300,7 @@ function relogio() {
 setInterval(relogio, 2000);
 setInterval(mostrarPC, 3000);
 setInterval(mostrarFora, 60000); // só pergunta; o processo principal decide se já é hora de buscar
+setInterval(mostrarAgenda, 60000);
 
 // ---- Começo ----
 ult.bruto = guardado('ultron-modo') === 'bruto';

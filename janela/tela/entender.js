@@ -1,5 +1,5 @@
 /*
-  Entende pedidos sobre as áreas (segundo cérebro, escritório e dashboard), as ações no PC, a saúde do PC, o clima e as notícias.
+  Entende pedidos sobre as áreas (segundo cérebro, escritório e dashboard), as ações no PC, a saúde do PC, o clima, as notícias e a agenda.
 
   O que faz: recebe a frase sem acento e em minúsculas, mais a área aberta agora, e diz o que fazer.
   Não mexe na tela; por isso dá para testar sem abrir a janela (npm test).
@@ -20,6 +20,7 @@
   entenderSaude diz se perguntaram como está o PC; fraseDaSaude monta a resposta com as medidas do saude.js.
   entenderFora diz se perguntaram do tempo ('clima'), da chuva ('chuva') ou das notícias ('noticias'); fraseDoClima e
   fraseDaChuva respondem com os dados do noticias_clima.js.
+  entenderAgenda diz se perguntaram dos compromissos de hoje; fraseDaAgenda responde com os dados do agenda.js.
 
   Perguntas rápidas:
   - "dashboard do second brain" abre qual? O dashboard, falando do Second Brain. Por isso ele é testado primeiro.
@@ -160,4 +161,21 @@ function fraseDaChuva(c, agora) {
   return `${c.chuva >= 60 ? 'É provável' : c.chuva >= 30 ? 'Talvez' : 'Acho que não'}: ${c.chuva}% nas próximas 12 horas.`;
 }
 
-if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao, entenderSaude, fraseDaSaude, entenderFora, fraseDoClima, fraseDaChuva, quandoFoi }; // só para o teste no Node
+// ---- Agenda. Só hoje: "o que tenho amanhã" ainda não é com ele ----
+const PERGUNTA_DA_AGENDA = /^(?:o que (?:eu )?(?:tenho|tem)(?: na agenda)?(?: (?:pra|para))?(?: hoje)|(?:(?:como (?:esta|ta)|qual(?: e)?|mostra|me mostra|ve) )?(?:a )?(?:minha )?agenda(?: (?:de|do|pra|para))?(?: hoje| dia)?|(?:quais(?: sao)? )?(?:os )?(?:meus )?compromissos(?: de)?(?: hoje)?|(?:eu )?tenho (?:algum compromisso|alguma reuniao|reuniao|compromisso)(?: hoje)?|qual(?: e)? (?:o |a )?(?:meu |minha )?(?:proximo compromisso|proximo evento|proxima reuniao))$/;
+const entenderAgenda = (t) => PERGUNTA_DA_AGENDA.test(t.replace(/^ultron[ ,]*/, '').replace(/[\s,.!?]+$/, ''));
+const aindaVale = (eventos, agora) => eventos.filter((e) => e.fim > agora || e.inicio > agora); // tira o que já acabou
+const encurtar = (t, max) => (t.length > max ? t.slice(0, max - 1).trimEnd() + '…' : t);
+// A frase precisa caber na barra: só o próximo, com o título encurtado. O painel mostra os outros.
+function fraseDaAgenda(a, agora = Date.now()) {
+  if (a && !a.configurada) return 'Falta ligar a agenda no config.json.';
+  if (!a || !a.eventos) return 'Não consegui ler a agenda agora.';
+  const restam = aindaVale(a.eventos, agora), semNet = a.velho ? 'Sem internet. ' : '';
+  if (!restam.length) return `${semNet}Nada ${a.eventos.length ? 'mais ' : ''}na agenda hoje.`;
+  // O próximo com hora vale mais que um aviso de dia todo; o que já começou só aparece se não houver outro
+  const e = restam.find((x) => !x.diaTodo && x.inicio > agora) || restam.find((x) => !x.diaTodo) || restam[0];
+  const hora = e.diaTodo ? 'Dia todo' : e.inicio > agora ? quandoFoi(e.inicio, agora) : 'Agora', inicio = semNet + (restam.length > 1 ? `${restam.length} hoje. ` : '');
+  return `${inicio}${hora}: ${encurtar(e.titulo, 36 - inicio.length)}.`.replace('….', '…');
+}
+
+if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao, entenderSaude, fraseDaSaude, entenderFora, fraseDoClima, fraseDaChuva, quandoFoi, entenderAgenda, aindaVale, fraseDaAgenda }; // só para o teste no Node
