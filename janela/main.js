@@ -24,6 +24,9 @@
   - E o segundo cérebro, o escritório e o dashboard? Cada um roda isolado, no próprio endereço, e só recebe
     os arquivos da lista em regras.js. Dos links
     dentro deles, só abrem nota no Obsidian e página do GitHub, e só com o Ultron em tela cheia.
+  - "Sem internet" inclui chamada de vídeo e download? Sim. O WebRTC não passa pelo bloqueio de endereços, então tem
+    o próprio bloqueio, em duas partes. Download é sempre cancelado.
+  - Os dados das áreas se atualizam sozinhos? Sim, enquanto o Ultron estiver aberto. Quem cuida é o observadores.js.
   - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
     Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
@@ -35,6 +38,7 @@ const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, ne
 const { criarAcoes, criarTrava } = require('./acoes');
 const { capturarTela } = require('./captura');
 const { criarExecutores } = require('./executores');
+const { criarObservadores } = require('./observadores');
 const { criarRegistro } = require('./registro');
 const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, linkLiberado, tipoDaImagem } = require('./regras');
 
@@ -49,10 +53,16 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors ultron://app; base-uri 'none'; form-action 'none'";
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
-let acoes = null, trava = null, registrar = null, panicoPronto = false; // panicoPronto: o atalho de pânico registrou
+let acoes = null, trava = null, registrar = null, observadores = null, panicoPronto = false; // panicoPronto: o atalho de pânico registrou
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
 protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true } }]);
+
+// O WebRTC (chamada de vídeo) não passa pelo onBeforeRequest. Sem encontrar servidor nenhum, ele não conecta por TCP;
+// a parte de UDP é fechada no criarJanela. As duas são necessárias: cada uma sozinha deixa a outra passar.
+app.commandLine.appendSwitch('host-resolver-rules', 'MAP * ~NOTFOUND');
+// Sem o menu padrão do Electron: ele não aparece, mas os atalhos valem (Ctrl+R deixava a tela vazia, Ctrl+Shift+I abria o inspetor)
+Menu.setApplicationMenu(null);
 
 // Muda quando o papel de parede muda. Vazio quando não há imagem (a tela usa um fundo próprio).
 function versaoDoPapel() {
@@ -97,6 +107,7 @@ function criarJanela() {
     },
   });
   win.setAlwaysOnTop(true, 'screen-saver'); // fica acima até da barra de tarefas
+  win.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp'); // vale também para as áreas
   win.webContents.setWindowOpenHandler(({ url }) => { abrirLink(url); return { action: 'deny' }; }); // a tela não abre outras janelas
   win.webContents.on('will-navigate', (e) => e.preventDefault()); // nem sai da própria página
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !paginaDeArea(e.url)) { e.preventDefault(); abrirLink(e.url); } });
@@ -249,7 +260,7 @@ if (!app.requestSingleInstanceLock()) app.quit(); // já tem um aberto: ele apar
 else {
   app.on('second-instance', () => mudar('barra'));
   app.on('before-quit', () => { app.saindo = true; });
-  app.on('will-quit', () => globalShortcut.unregisterAll());
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); observadores?.parar(); });
   app.whenReady().then(() => {
     config = lerConfig(path.join(__dirname, 'config.json'));
     const dados = app.getPath('userData'); // fora do projeto e do git
@@ -267,11 +278,19 @@ else {
     s.setPermissionRequestHandler((_w, _p, responder) => responder(false)); // microfone, câmera, local: tudo negado
     s.setPermissionCheckHandler(() => false);
     s.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, responder) => responder({ cancel: true }));
+    s.on('will-download', (e) => e.preventDefault()); // nenhuma página daqui baixa arquivo
     criarJanela();
     criarBandeja();
     if (config.aviso) avisar(config.aviso);
     ligarAtalho();
     ligarPanico();
+    if (config.observadores) {
+      observadores = criarObservadores({ avisar, coletores: [
+        { nome: 'cerebro', script: path.join(pastas.cerebro, 'gerar.py'), sinal: path.join(pastas.cerebro, 'vivo.js') },
+        { nome: 'dashboard', script: path.join(pastas.dashboard, 'coletar.py'), sinal: path.join(pastas.dashboard, '.vivo') },
+      ] });
+      observadores.comecar();
+    }
     screen.on('display-metrics-changed', () => { if (estado !== 'escondido') mudar(estado); }); // mudou a resolução
     screen.on('display-removed', () => { if (estado !== 'escondido') mudar(estado); });
     win.webContents.once('did-finish-load', () => mudar('barra')); // ao abrir, mostra a barra para você ver que ligou

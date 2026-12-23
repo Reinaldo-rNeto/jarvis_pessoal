@@ -2,6 +2,7 @@
   "atalho": "Control+Alt+U",
   "segundoCerebro": "",
   "modoReal": false,
+  "observadores": true,
   "atalhoPanico": "Control+Alt+Backspace",
   "programas": {
     "spotify": {

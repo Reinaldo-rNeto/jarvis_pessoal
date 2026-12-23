@@ -14,16 +14,19 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
-const { app, globalShortcut, shell } = require('electron');
+const { app, globalShortcut, Menu, session, shell } = require('electron');
 const abertos = []; // o teste anota os links no lugar de abrir o programa de verdade
 shell.openExternal = async (url) => { abertos.push(url); };
 const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-teste-'));
 app.setPath('userData', dados);
 app.setPath('pictures', dados); // o print do teste vai para a pasta temporária
-// Cadastro de mentira, no lugar do config.json: o teste não depende do que está neste PC. O modo real fica ligado de
+// Cadastro de mentira, no lugar do config.json: o teste não depende do que está neste PC, e os coletores ficam desligados. O modo real fica ligado de
 // propósito em uma parte, para provar que o pânico segura. Precisa vir antes do main.js.
 const regras = require('../regras'), { medidas } = regras;
-regras.lerConfig = () => ({ ...regras.PADRAO, aviso: '', programas: { spotify: { nome: 'Spotify', apelidos: [], caminho: 'C:\\nao-existe\\Spotify.exe', argumentos: [] } } });
+regras.lerConfig = () => ({ ...regras.PADRAO, aviso: '', observadores: false, programas: { spotify: { nome: 'Spotify', apelidos: [], caminho: 'C:\\nao-existe\\Spotify.exe', argumentos: [] } } });
+// Um clique seu no "Sim" durante o teste não pode bloquear nem suspender o PC: aqui essas duas ações só fingem.
+const pecas = require('../executores'), { criarExecutores } = pecas;
+pecas.criarExecutores = (o) => ({ ...criarExecutores(o), bloquear_tela: async () => 'Bloqueio de mentira.', suspender: async () => 'Suspensão de mentira.' });
 const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -231,6 +234,17 @@ app.whenReady().then(async () => {
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
     confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
+    confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
+    // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.
+    const ip = Object.values(os.networkInterfaces()).flat().find((i) => i.family === 'IPv4' && !i.internal)?.address || '127.0.0.1';
+    let chegou = 0; const udp = require('node:dgram').createSocket('udp4').on('message', () => chegou++), tcp = require('node:net').createServer((s) => { chegou++; s.destroy(); });
+    await new Promise((r) => udp.bind(0, ip, r)); await new Promise((r) => tcp.listen(0, ip, r));
+    const rtc = `(async()=>{const c=new RTCPeerConnection({iceServers:[{urls:'stun:${ip}:${udp.address().port}'},{urls:'turn:${ip}:${tcp.address().port}?transport=tcp',username:'a',credential:'b'}]});c.createDataChannel('x');await c.setLocalDescription(await c.createOffer());await new Promise((r)=>setTimeout(r,3000));c.close()})()`;
+    await Promise.all([js(rtc), quadro('escritorio').executeJavaScript(rtc)]); udp.close(); tcp.close();
+    confere('WebRTC não sai da janela', chegou === 0, `${chegou} conexões`);
+    let baixou = null; session.defaultSession.once('will-download', (e) => { baixou = !e.defaultPrevented; });
+    await quadro('escritorio').executeJavaScript("void(()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob(['x']));a.download='teste.txt';document.body.append(a);a.click();a.remove()})()", true);
+    confere('download é cancelado', await ate(() => baixou !== null, 2000) && baixou === false);
     confere('microfone negado', await js("navigator.mediaDevices.getUserMedia({audio:true}).then(()=>false,()=>true)"));
     mudar('invalido'); confere('estado inválido é ignorado', ver().estado === 'barra');
   } catch (e) { falhas++; console.error(e); }

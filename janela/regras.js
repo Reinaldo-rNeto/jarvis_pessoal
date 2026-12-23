@@ -14,8 +14,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria.
-const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, programas: {}, pastas: {}, sites: {} };
+// segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria. observadores: ver observadores.js.
+const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, programas: {}, pastas: {}, sites: {} };
 const BARRA = { largura: 720, altura: 96 }; // espaço reservado no topo; o que sobra fica transparente
 const PAINEL = 430; // altura da barra enquanto ela mostra os aplicativos
 
@@ -73,7 +73,7 @@ function lerConfig(arquivo) {
   const erros = [], cadastro = (grupo) => lerCadastro(bruto?.[grupo], grupo, erros);
   const lido = {
     atalho: texto('atalho'), segundoCerebro: texto('segundoCerebro'), atalhoPanico: texto('atalhoPanico'),
-    modoReal: bruto?.modoReal === true,
+    modoReal: bruto?.modoReal === true, observadores: bruto?.observadores !== false,
     programas: cadastro('programas'), pastas: cadastro('pastas'), sites: cadastro('sites'),
   };
   return { ...lido, aviso: erros.length ? `Ignorei um cadastro errado no config.json: ${erros.join(', ')}.` : '' };
