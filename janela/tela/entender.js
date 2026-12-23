@@ -1,5 +1,5 @@
 /*
-  Entende pedidos sobre as áreas (segundo cérebro, escritório e dashboard), as ações no PC e a saúde do PC.
+  Entende pedidos sobre as áreas (segundo cérebro, escritório e dashboard), as ações no PC, a saúde do PC, o clima e as notícias.
 
   O que faz: recebe a frase sem acento e em minúsculas, mais a área aberta agora, e diz o que fazer.
   Não mexe na tela; por isso dá para testar sem abrir a janela (npm test).
@@ -18,12 +18,14 @@
     null                    não era uma ação
 
   entenderSaude diz se perguntaram como está o PC; fraseDaSaude monta a resposta com as medidas do saude.js.
+  entenderFora diz se perguntaram do tempo ('clima'), da chuva ('chuva') ou das notícias ('noticias'); fraseDoClima e
+  fraseDaChuva respondem com os dados do noticias_clima.js.
 
   Perguntas rápidas:
   - "dashboard do second brain" abre qual? O dashboard, falando do Second Brain. Por isso ele é testado primeiro.
   - Quem entende o assunto do dashboard? A própria página dele, que recebe a frase inteira.
   - Entender errado é perigoso? Não. Aqui só sai um nome de ação; quem confere e decide é o acoes.js.
-  - Quando a resposta vira "Atenção"? Nos limites da lista LIMITES, no fim deste arquivo.
+  - Quando a resposta vira "Atenção"? Nos limites da lista LIMITES, mais abaixo.
 */
 'use strict';
 const PEDE = {
@@ -127,4 +129,35 @@ function fraseDaSaude(m) {
   return `Atenção: ${avisos.slice(0, 2).join(', ')}${avisos.length > 2 ? ` e mais ${avisos.length - 2}` : ''}.`;
 }
 
-if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao, entenderSaude, fraseDaSaude }; // só para o teste no Node
+// ---- Clima e notícias. Frases inteiras, para não pegar "procura notícias no segundo cérebro" ----
+const PERGUNTA_DE_FORA = [
+  ['clima', /^(?:(?:como (?:esta|ta|anda|vai) )?o (?:tempo|clima)|clima|(?:qual (?:e )?)?a (?:temperatura|previsao)(?: do tempo)?|temperatura|previsao(?: do tempo)?|quantos graus(?: (?:esta|ta))?(?: fazendo)?)(?: hoje| agora| la fora)*$/],
+  ['chuva', /^(?:sera que )?(?:vai chover|(?:esta|ta) chovendo)(?: hoje| agora| la fora)*$/],
+  ['noticias', /^(?:(?:quais(?: sao)?|mostra|me mostra|ve|abre) )?(?:as )?(?:ultimas )?(?:noticias|manchetes)(?: de hoje| do dia)?$/],
+];
+function entenderFora(t) {
+  t = t.replace(/^ultron[ ,]*/, '').replace(/[\s,.!?]+$/, '');
+  return PERGUNTA_DE_FORA.find(([, frase]) => frase.test(t))?.[0] ?? null;
+}
+
+// "14:05" se foi hoje; "22/12" se foi em outro dia
+function quandoFoi(ms, agora = Date.now()) {
+  const d = new Date(ms), hoje = d.toDateString() === new Date(agora).toDateString();
+  return hoje ? d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+}
+const SEM_PREVISAO = 'Não consegui ver a previsão agora.';
+function fraseDoClima(c, agora) {
+  if (!c) return SEM_PREVISAO;
+  if (c.velho) { const q = quandoFoi(c.quando, agora); return `Sem internet. ${q.includes(':') ? 'Às' : 'Em'} ${q} fazia ${c.temperatura} °C.`; }
+  const agoraFaz = c.descricao ? `${c.temperatura} °C, ${c.descricao.toLowerCase()}.` : `Faz ${c.temperatura} °C.`;
+  return agoraFaz + (c.maxima === null ? '' : ` Máx. ${c.maxima} °C.`);
+}
+function fraseDaChuva(c, agora) {
+  if (!c) return SEM_PREVISAO;
+  if (c.velho) return 'Sem internet, não sei dizer se vai chover.';
+  if (c.chovendo) return 'Está chovendo agora.';
+  if (c.chuva === null) return SEM_PREVISAO;
+  return `${c.chuva >= 60 ? 'É provável' : c.chuva >= 30 ? 'Talvez' : 'Acho que não'}: ${c.chuva}% nas próximas 12 horas.`;
+}
+
+if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao, entenderSaude, fraseDaSaude, entenderFora, fraseDoClima, fraseDaChuva, quandoFoi }; // só para o teste no Node

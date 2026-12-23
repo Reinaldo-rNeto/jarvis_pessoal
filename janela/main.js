@@ -29,6 +29,8 @@
   - Os dados das áreas se atualizam sozinhos? Sim, enquanto o Ultron estiver aberto. Quem cuida é o observadores.js.
   - E as medidas do PC no painel? São só leitura, no saude.js, e só enquanto a tela pede: na tela cheia ou quando você
     pergunta. Não passam pelo modo simulado nem pela trava, porque não mexem em nada.
+  - E o clima e as notícias? Este processo busca, no noticias_clima.js, e entrega só texto. A tela continua sem internet.
+    Clicar numa manchete abre a matéria no navegador, só se ela for do próprio site e tiver aparecido na tela.
   - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
     Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
@@ -40,6 +42,7 @@ const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, ne
 const { criarAcoes, criarTrava } = require('./acoes');
 const { capturarTela } = require('./captura');
 const { criarExecutores } = require('./executores');
+const { criarNoticiasClima } = require('./noticias_clima');
 const { criarObservadores } = require('./observadores');
 const { criarRegistro } = require('./registro');
 const { criarSaude } = require('./saude');
@@ -56,7 +59,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors ultron://app; base-uri 'none'; form-action 'none'";
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
-let acoes = null, trava = null, registrar = null, observadores = null, panicoPronto = false; // panicoPronto: o atalho de pânico registrou
+let acoes = null, trava = null, registrar = null, observadores = null, fora = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
 protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true } }]);
@@ -119,11 +122,12 @@ function criarJanela() {
   win.loadURL(INICIO);
 }
 
-// Link clicado dentro de uma área. Abre só o que linkLiberado aceita, no máximo um por segundo, e vira barra
-// para não cobrir o programa. A tela recebe o nome e se deu certo, para o Ultron avisar.
+// Link clicado dentro de uma área (vale o que linkLiberado aceita) ou manchete clicada (vale o que materia aceita).
+// Abre no máximo um por segundo e vira barra para não cobrir o programa. A tela recebe o nome e se deu certo, para o Ultron avisar.
 let ultimoLink = 0;
-async function abrirLink(url) {
-  const link = linkLiberado(url), agora = Date.now();
+const abrirLink = (url) => abrirFora(linkLiberado(url));
+async function abrirFora(link) {
+  const agora = Date.now();
   if (!link || estado !== 'cheia') { win.webContents.send('link', '', false); return; }
   if (agora - ultimoLink < 1000) return;
   ultimoLink = agora;
@@ -260,6 +264,10 @@ function responderAcao(e, codigo, sim) {
 const medirSaude = criarSaude();
 ipcMain.handle('saude', lerSaude);
 async function lerSaude(e) { return confiavel(e) ? medirSaude() : null; }
+ipcMain.handle('noticias-clima', lerFora);
+async function lerFora(e) { return confiavel(e) ? fora.ler(estado !== 'escondido') : null; } // escondido, não usa a internet
+ipcMain.on('noticia', abrirNoticia);
+function abrirNoticia(e, link) { if (confiavel(e)) abrirFora(fora.materia(link)); }
 ipcMain.on('teclado', (e) => { if (confiavel(e) && naBarra()) { focavel(true); win.focus(); } });
 
 if (!app.requestSingleInstanceLock()) app.quit(); // já tem um aberto: ele aparece e este sai
@@ -274,6 +282,7 @@ else {
     registrar = criarRegistro(path.join(dados, 'acoes.jsonl'));
     const executores = criarExecutores({ shell, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
     acoes = criarAcoes({ cadastro: config, trava, modoReal, registrar, executores });
+    fora = criarNoticiasClima(config.clima);
     pastas = {
       cerebro: config.segundoCerebro || path.join(__dirname, '..', '..', 'Projeto_SecondBrain3D'),
       escritorio: path.join(__dirname, '..', 'escritorio'),
@@ -304,4 +313,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, abrirNoticia, ver: () => ({ win, estado, config, trava }) };

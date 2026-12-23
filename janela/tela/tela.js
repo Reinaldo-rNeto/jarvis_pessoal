@@ -13,6 +13,7 @@
     "dashboard do missões", "dashboard da semana"; com ele aberto, basta "e o missões?"
     "fecha"                      fecha a área aberta
     "como está meu pc?"         mede na hora e avisa se algo está no limite
+    "como está o tempo?", "vai chover?", "quais as notícias?"
     "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
 
@@ -23,6 +24,8 @@
   - Ele já me ouve? Não. A voz entra em outra etapa; por enquanto, só escrito.
   - Ele já mexe no PC? Só com o modo real ligado. A tela apenas pede; quem confere e faz é o processo principal.
   - Os números do painel são de verdade? Sim, medidos a cada 3 segundos, só com a tela cheia à vista. "—" é sem leitura.
+  - E o clima e as notícias? Também, renovados a cada 30 minutos pelo noticias_clima.js. Dado antigo aparece com a hora dele.
+  - Clicar numa manchete faz o quê? Abre a matéria no navegador, e o Ultron vira barra.
   - O que fica guardado? O modo e a instabilidade, no armazenamento da própria janela.
 */
 'use strict';
@@ -100,6 +103,20 @@ async function contarSaude() {
   if (ult.estado === 'pensando') falar(fraseDaSaude(m)); // se você pediu outra coisa no meio, não atropela
 }
 
+// ---- Clima e notícias: quem busca é o processo principal ----
+const lerFora = () => window.ultron.noticiasClima().catch(() => null);
+async function contarFora(tipo) {
+  ir('pensando');
+  const d = await lerFora();
+  if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
+  if (tipo !== 'noticias') return falar(tipo === 'chuva' ? fraseDaChuva(d && d.clima) : fraseDoClima(d && d.clima));
+  if (!d || !d.noticias.length) return falar('Não consegui buscar as notícias agora.');
+  if (area) fecharArea(true); // as manchetes ficam no painel, atrás da área
+  if (janela !== 'cheia') window.ultron.estado('cheia');
+  escreverFora(d);
+  falar('As notícias estão na tela.');
+}
+
 // ---- Confirmação: a pergunta fica na tela por 15 segundos. O prazo que vale é o do processo principal ----
 const contagem = (texto) => document.querySelectorAll('.bt.nao').forEach((b) => { b.textContent = texto; });
 // Tira a pergunta da tela e devolve o código dela, ou null se não havia nenhuma
@@ -141,6 +158,8 @@ function pedir(texto) {
   const est = t.match(/^estado (\w+)$/);
   if (est && Object.hasOwn(ES, est[1])) return ir(est[1]);
   if (entenderSaude(t)) return contarSaude();
+  const deFora = entenderFora(t);
+  if (deFora) return contarFora(deFora);
   const acao = entenderAcao(t, cadastro);
   if (acao && !acao.semCadastro) return pedirAcao(acao);
   if (/\b(volta|vai)\b.*\bbarra\b/.test(t)) return window.ultron.estado('barra');
@@ -180,7 +199,7 @@ window.ultron.aoMudar((nome, m) => {
   corpo.classList.toggle('mini', ult.mini);
   corpo.classList.toggle('cheia-tela', !ult.mini);
   trocarForma();
-  if (ult.mini) document.activeElement.blur(); else { relogio(); mostrarPC(); }
+  if (ult.mini) document.activeElement.blur(); else { relogio(); mostrarPC(); mostrarFora(); }
 });
 
 // ---- Botões, campos e teclas ----
@@ -215,6 +234,32 @@ async function mostrarPC() {
     linha.querySelector('i')?.style.setProperty('--v', (v ?? 0) + '%');
   });
 }
+
+// ---- Painéis de clima e notícias. Tudo entra com textContent: manchete nunca vira HTML ----
+function escreverFora(d) {
+  const c = d && d.clima, noticias = d ? d.noticias : [];
+  if (c) $('#cidade').textContent = c.cidade;
+  $('#clima-hora').textContent = c && c.velho ? quandoFoi(c.quando) : '';
+  $('#graus').textContent = c ? c.temperatura + '°' : '—';
+  $('#ceu').textContent = c ? c.descricao : 'Sem dados ainda';
+  $('#faixa').textContent = c && c.maxima !== null && c.minima !== null ? `Máx. ${c.maxima}°, mín. ${c.minima}°` : '';
+  $('#noticias-hora').textContent = d && d.noticiasDe ? quandoFoi(d.noticiasDe) : '';
+  const lista = $('#noticias');
+  if (lista.dataset.links === noticias.map((n) => n.link).join(' ')) return; // nada novo: não tira o foco de quem está nela
+  lista.dataset.links = noticias.map((n) => n.link).join(' ');
+  lista.replaceChildren(...noticias.map((n) => {
+    const b = document.createElement('button'), titulo = document.createElement('span'), pe = document.createElement('small');
+    b.type = 'button'; b.className = 'item noticia'; b.title = n.titulo;
+    titulo.textContent = n.titulo;
+    pe.textContent = n.fonte + (n.quando ? `, ${quandoFoi(n.quando)}` : '');
+    b.append(titulo, pe);
+    b.onclick = () => window.ultron.abrirNoticia(n.link);
+    return b;
+  }));
+  if (!noticias.length) lista.textContent = '—';
+}
+async function mostrarFora() { if (janela === 'cheia' && !area) escreverFora(await lerFora()); }
+
 function relogio() {
   if (janela !== 'cheia') return;
   const d = new Date(), t = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
@@ -223,6 +268,7 @@ function relogio() {
 }
 setInterval(relogio, 2000);
 setInterval(mostrarPC, 3000);
+setInterval(mostrarFora, 60000); // só pergunta; o processo principal decide se já é hora de buscar
 
 // ---- Começo ----
 ult.bruto = guardado('ultron-modo') === 'bruto';

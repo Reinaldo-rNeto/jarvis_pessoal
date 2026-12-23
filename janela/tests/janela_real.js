@@ -27,7 +27,18 @@ regras.lerConfig = () => ({ ...regras.PADRAO, aviso: '', observadores: false, pr
 // Um clique seu no "Sim" durante o teste não pode bloquear nem suspender o PC: aqui essas duas ações só fingem.
 const pecas = require('../executores'), { criarExecutores } = pecas;
 pecas.criarExecutores = (o) => ({ ...criarExecutores(o), bloquear_tela: async () => 'Bloqueio de mentira.', suspender: async () => 'Suspensão de mentira.' });
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, ver } = require('../main');
+// Internet de mentira: clima e manchetes fixos, contando os pedidos. Uma manchete vem com código, para provar que vira texto.
+const noticiasClima = require('../noticias_clima'), { criarNoticiasClima } = noticiasClima;
+let buscas = 0, horaFalsa = 0, caiu = false;
+const manchete = (titulo, link) => `<item><title>${titulo}</title><link>${link}</link><pubDate>${new Date().toUTCString()}</pubDate></item>`;
+noticiasClima.criarNoticiasClima = (o) => criarNoticiasClima({ ...o, agora: () => Date.now() + horaFalsa, buscar: async (url) => {
+  buscas++;
+  if (caiu) throw new Error('sem internet');
+  if (url.includes('open-meteo')) return JSON.stringify({ current: { temperature_2m: 28, weather_code: 82 }, hourly: { precipitation_probability: [80] }, daily: { temperature_2m_max: [31], temperature_2m_min: [24] } });
+  return url.includes('tecnoblog') ? manchete('Manchete &lt;img src=x onerror=&quot;window.furou=1&quot;&gt;de tecnologia', 'https://tecnoblog.net/noticias/teste/') + manchete('Uma manchete bem comprida para conferir se ela para na segunda linha e não empurra o resto do painel para fora da tela', 'https://tecnoblog.net/noticias/longa/')
+    : manchete('Outra manchete comprida, agora sobre jogos, para ocupar as duas linhas que o painel permite', 'https://br.ign.com/jogo/1/teste') + manchete('Mais uma manchete de jogos que também ocupa duas linhas inteiras no painel', 'https://br.ign.com/jogo/2/teste');
+} });
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -70,6 +81,7 @@ app.whenReady().then(async () => {
     alternar(); await espera(500);
     const c = await quadros(); await espera(1500); const d = await quadros();
     confere('escondido some', !win.isVisible());
+    await js('window.ultron.noticiasClima()'); confere('escondido não usa a internet', buscas === 0, `${buscas} pedidos`);
     confere('escondido não desenha', d === c, `${d - c} quadros em 1,5 s`);
 
     alternar(); await espera(500);
@@ -121,6 +133,24 @@ app.whenReady().then(async () => {
     await js("void pedir('como está meu PC?')");
     confere('responde como está o PC', await ate(async () => /^(Tudo bem|Atenção)/.test(await fala()), 5000), await fala());
     confere('uma área não lê as medidas', !!area && await lerSaude({ sender: win.webContents, senderFrame: area }) === null);
+    // Clima e notícias
+    const texto = (s) => js(`document.querySelector(${JSON.stringify(s)}).textContent`);
+    confere('painel com o clima', await ate(async () => await texto('#graus') === '28°', 3000) && await texto('#cidade') === 'Recife', `${await texto('#ceu')}, ${await texto('#faixa')}`);
+    confere('quatro manchetes, só como texto', await js("document.querySelectorAll('#noticias button').length===4&&!document.querySelector('#noticias img')&&!window.furou"));
+    confere('a coluna da direita cabe na tela', await js("document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom<=document.querySelector('.pe').getBoundingClientRect().top"), await js("Math.round(document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom)+' de '+Math.round(document.querySelector('.pe').getBoundingClientRect().top)"));
+    await foto(win, 'cheia-noticias');
+    confere('uma área não lê clima nem notícias', !!area && await lerFora({ sender: win.webContents, senderFrame: area }) === null);
+    abrirNoticia({ sender: win.webContents, senderFrame: area }, 'https://tecnoblog.net/noticias/teste/'); await js("window.ultron.abrirNoticia('https://tecnoblog.net/outra')"); await espera(200);
+    confere('só abre manchete que está na tela', abertos.length === 0 && ver().estado === 'cheia', abertos.join());
+    await js("document.querySelector('#noticias button').click()");
+    confere('clicar na manchete abre a matéria e vira barra', await ate(() => ver().estado === 'barra', 1500) && await ate(async () => await fala() === 'Abri no Tecnoblog.', 1500) && abertos.join() === 'https://tecnoblog.net/noticias/teste/', abertos.join());
+    abertos.length = 0; await js("void pedir('vai chover?')");
+    confere('responde da barra, sem abrir a tela cheia', await ate(async () => await fala() === 'Está chovendo agora.', 1500) && ver().estado === 'barra', await fala());
+    await js("void pedir('quais as notícias?')");
+    confere('as notícias abrem a tela cheia', await ate(() => ver().estado === 'cheia', 1500) && await ate(async () => await fala() === 'As notícias estão na tela.', 1500), await fala());
+    const antes = buscas; caiu = true; horaFalsa = 40 * 60000; await js('mostrarFora()');
+    confere('sem internet, fica o último dado com a hora', buscas === antes + 3 && await texto('#graus') === '28°' && /\d/.test(await texto('#clima-hora')) && /\d/.test(await texto('#noticias-hora')), `${await texto('#clima-hora')} e ${await texto('#noticias-hora')}`);
+    caiu = false; horaFalsa = 0;
     confere('atalho de pânico registrado', globalShortcut.isRegistered(config.atalhoPanico), config.atalhoPanico);
     config.modoReal = true; panico();
     confere('com o pânico nada executa, nem no modo real', /travadas/.test(await pedido('abre o spotify')) && await js('!ocupado'), await fala());
@@ -232,14 +262,14 @@ app.whenReady().then(async () => {
       await js(`void pedir(${JSON.stringify(t)})`); await espera(150);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"), await js("document.querySelector('#txt2').textContent"));
     }
-    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.', 'Fechei a janela. Segue em segundo plano.', 'Ainda aberto. Veja se ele pede para salvar.', 'O tempo acabou. Não fiz nada.', 'Fechar Visual Studio Code?', 'Tudo bem. Processador 100%, memória 89%.', 'Atenção: placa a 100 °C, memória 100% e mais 2.', 'Não consegui medir o PC agora.']) {
+    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.', 'Fechei a janela. Segue em segundo plano.', 'Ainda aberto. Veja se ele pede para salvar.', 'O tempo acabou. Não fiz nada.', 'Fechar Visual Studio Code?', 'Tudo bem. Processador 100%, memória 89%.', 'Atenção: placa a 100 °C, memória 100% e mais 2.', 'Não consegui medir o PC agora.', '38 °C, pancadas fortes de chuva. Máx. 39 °C.', 'Sem internet. Às 14:05 fazia 28 °C.', 'Acho que não: 5% nas próximas 12 horas.', 'Sem internet, não sei dizer se vai chover.', 'Não consegui buscar as notícias agora.']) {
       await js(`falar(${JSON.stringify(t)})`);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
     }
     await foto(win, 'barra-resposta');
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,abrirNoticia,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.

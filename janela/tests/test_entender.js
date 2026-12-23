@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { entenderArea, entenderAcao, entenderSaude, fraseDaSaude } = require('../tela/entender');
+const { entenderArea, entenderAcao, entenderSaude, fraseDaSaude, entenderFora, fraseDoClima, fraseDaChuva, quandoFoi } = require('../tela/entender');
 
 test('abre cada área pelo nome', () => {
   for (const t of ['mostra o second brain', 'segundo cerebro', 'abre meu cerebro', 'galaxia']) assert.deepEqual(entenderArea(t, null), { area: 'cerebro' }, t);
@@ -92,4 +92,34 @@ test('responde como está o PC, com o problema primeiro', () => {
 test('sem leitura, não diz que está tudo bem', () => {
   for (const m of [null, { ...BEM, processador: null, memoria: null }, { ...BEM, memoria: null }]) assert.equal(fraseDaSaude(m), 'Não consegui medir o PC agora.');
   assert.equal(fraseDaSaude({ ...BEM, placa: null, memoriaPlaca: null, temperatura: null }), 'Tudo bem. Processador 18%, memória 61%.');
+});
+
+test('entende perguntas sobre tempo, chuva e notícias', () => {
+  const casos = {
+    clima: ['como esta o tempo?', 'ultron, como ta o clima hoje', 'qual a temperatura', 'previsao do tempo', 'quantos graus esta fazendo?'],
+    chuva: ['vai chover?', 'vai chover hoje', 'esta chovendo?', 'ta chovendo la fora'],
+    noticias: ['quais as noticias?', 'quais sao as noticias de hoje', 'noticias', 'mostra as noticias', 'ultimas noticias'],
+  };
+  for (const [tipo, frases] of Object.entries(casos)) for (const t of frases) assert.equal(entenderFora(t), tipo, t);
+  for (const t of ['', 'como esta meu pc', 'procura noticias no segundo cerebro', 'vai chover amanha', 'temperatura da placa', 'como esta o projeto', 'ha quanto tempo', 'abre o clima']) assert.equal(entenderFora(t), null, t);
+});
+const AGORA = new Date(2026, 11, 23, 20, 0).getTime(), CEU = { temperatura: 28, descricao: 'Parcialmente nublado', maxima: 31, minima: 24, chuva: 5, chovendo: false, quando: new Date(2026, 11, 23, 14, 5).getTime(), velho: false };
+test('responde o tempo e a chuva', () => {
+  assert.equal(fraseDoClima(CEU, AGORA), '28 °C, parcialmente nublado. Máx. 31 °C.');
+  assert.equal(fraseDoClima({ ...CEU, descricao: '', maxima: null }, AGORA), 'Faz 28 °C.');
+  assert.equal(fraseDaChuva(CEU, AGORA), 'Acho que não: 5% nas próximas 12 horas.');
+  assert.equal(fraseDaChuva({ ...CEU, chuva: 45 }, AGORA), 'Talvez: 45% nas próximas 12 horas.');
+  assert.equal(fraseDaChuva({ ...CEU, chuva: 80 }, AGORA), 'É provável: 80% nas próximas 12 horas.');
+  assert.equal(fraseDaChuva({ ...CEU, chovendo: true }, AGORA), 'Está chovendo agora.');
+});
+test('dado velho leva a hora, e sem dado ele admite', () => {
+  assert.equal(fraseDoClima({ ...CEU, velho: true }, AGORA), 'Sem internet. Às 14:05 fazia 28 °C.');
+  assert.equal(fraseDaChuva({ ...CEU, velho: true, chovendo: true }, AGORA), 'Sem internet, não sei dizer se vai chover.');
+  assert.equal(fraseDaChuva({ ...CEU, chuva: null }, AGORA), 'Não consegui ver a previsão agora.');
+  for (const f of [fraseDoClima, fraseDaChuva]) assert.equal(f(null, AGORA), 'Não consegui ver a previsão agora.');
+});
+test('hora de hoje, data nos outros dias', () => {
+  assert.equal(quandoFoi(CEU.quando, AGORA), '14:05');
+  assert.equal(quandoFoi(new Date(2026, 11, 22, 23, 50).getTime(), AGORA), '22/12');
+  assert.equal(fraseDoClima({ ...CEU, velho: true, quando: new Date(2026, 11, 22, 23, 50).getTime() }, AGORA), 'Sem internet. Em 22/12 fazia 28 °C.');
 });
