@@ -8,6 +8,10 @@ Assistente de IA pessoal, local-first, com três módulos:
 
 Também dá pra acessar o núcleo pelo celular, via `jarvis serve` (servidor compatível com clientes OpenAI) + Tailscale.
 
+## Janela do Ultron
+
+A interface do assistente no Windows, com barra no topo, tela cheia e pedidos escritos, fica em [`janela/`](janela/README.md).
+
 ## Plano completo
 
 O roteiro detalhado (arquitetura, fases, comandos reais, decisões em aberto) fica em [`docs/plano.html`](docs/plano.html) — atualizado conforme o projeto avança.

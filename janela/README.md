@@ -1,0 +1,200 @@
+<div align="center">
+
+<img src="docs/capa.jpg" alt="Ultron: a janela do assistente no Windows, com o núcleo azul e a barra do topo" width="100%">
+
+<br><br>
+
+![Windows](https://img.shields.io/badge/Windows-11-6C72E8?style=for-the-badge)
+![Electron](https://img.shields.io/badge/Electron-45-2B2E6B?style=for-the-badge&logo=electron&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-sem%20framework-2B2E6B?style=for-the-badge&logo=javascript&logoColor=white)
+![Versão](https://img.shields.io/badge/versão-0.1.0-2B2E6B?style=for-the-badge)
+
+**Um assistente que desce do topo da tela, atende o pedido e some.**<br>
+Abre programas, controla o som e mostra suas notas e projetos, sem tirar o teclado de quem está digitando.
+
+[Ver funcionando](#ver-funcionando) · [Telas](#telas) · [Instalar](#instalar-em-1-minuto) · [Como usar](#como-usar) · [Segurança](#segurança) · [Dúvidas](#perguntas-rápidas)
+
+</div>
+
+---
+
+## Ver funcionando
+
+<div align="center">
+<img src="docs/demo.webp" alt="A barra recebe um pedido, procura o Spotify, vira tela cheia, pede confirmação, muda para o modo bruto e abre o segundo cérebro e o dashboard" width="100%">
+</div>
+
+As imagens desta página usam dados fictícios, e nenhuma ação foi executada. "Simulado" é o modo em que ele só diz o que faria.
+
+## O que ele faz
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+### Aparece sem atrapalhar
+A barra surge por cima de tudo e não pega o teclado. `Ctrl+Alt+U` mostra e esconde.
+
+</td>
+<td width="50%" valign="top">
+
+### Atende pedidos escritos
+Abre programas, pastas e sites, ajusta o volume, controla a música e tira print.
+
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+
+### Pergunta antes do que incomoda
+Fechar programa, bloquear a tela e suspender o PC só acontecem com o seu ok, em até 15 segundos.
+
+</td>
+<td width="50%" valign="top">
+
+### Reúne suas áreas
+Segundo cérebro, escritório e dashboard ficam carregados e abrem dentro da própria janela. Suas notas e projetos se atualizam sozinhos.
+
+</td>
+</tr>
+</table>
+
+## Telas
+
+<table>
+<tr>
+<td width="50%"><img width="100%" src="docs/tela-cheia.jpg" alt="Tela cheia com o núcleo azul no centro e painéis de vidro nas laterais"><br><sub>Tela cheia. PC, clima, agenda e notícias ainda são exemplos.</sub></td>
+<td width="50%"><img width="100%" src="docs/confirmacao.jpg" alt="Núcleo laranja com a pergunta Suspender o PC e os botões Cancelar e Confirmar"><br><sub>Confirmação, com os segundos contando.</sub></td>
+</tr>
+<tr>
+<td width="50%"><img width="100%" src="docs/segundo-cerebro.jpg" alt="Notas desenhadas como estrelas, com uma nota aberta no painel da direita"><br><sub>Segundo cérebro: procurou uma nota e a trouxe para o centro.</sub></td>
+<td width="50%"><img width="100%" src="docs/escritorio.jpg" alt="Escritório em 3D visto de cima, com mesas e personagens"><br><sub>Escritório.</sub></td>
+</tr>
+</table>
+
+## Instalar em 1 minuto
+
+Precisa do [Node.js](https://nodejs.org) e de internet na primeira vez. Para as notas e os projetos se atualizarem sozinhos, precisa também do [Python](https://www.python.org).
+
+1. Entre na pasta `janela`, dentro do projeto.
+2. Dê dois cliques em `abrir.bat`. Ele instala o que falta e abre a barra no topo.
+
+Pelo terminal, dentro da pasta `janela`:
+
+```powershell
+npm install
+npm start
+```
+
+Para cadastrar seus programas, copie o modelo, edite os caminhos e abra o Ultron de novo:
+
+```powershell
+Copy-Item config.exemplo.json config.json
+```
+
+> [!IMPORTANT]
+> Ele começa no **modo simulado**. Para valer de verdade, troque para `"modoReal": true` no `config.json`, sem aspas no `true`.
+
+## Como usar
+
+| Quero | Faço |
+|---|---|
+| Mostrar ou esconder | `Ctrl+Alt+U`, ou clique no ícone perto do relógio |
+| Abrir algo cadastrado | "abre o spotify" |
+| Fechar um programa | "fecha o spotify", e confirmo |
+| Mexer no som | "volume em 40", "aumenta o volume", "tira o som" |
+| Controlar a música | "pausa", "próxima música" |
+| Tirar um print | "tira um print" (vai para Imagens, pasta Ultron) |
+| Bloquear ou suspender | "bloqueia a tela", "suspende o pc", e confirmo |
+| Achar uma nota | "procura docker no segundo cérebro" |
+| Ver meus projetos | "dashboard da semana" |
+| Trocar o visual | "ativa o modo bruto", "modo normal" |
+| Parar tudo | `Ctrl+Alt+Backspace` |
+
+Na tela cheia, `C`, `E` e `D` abrem segundo cérebro, escritório e dashboard. `Esc` cancela ou volta.
+
+## Segurança
+
+- **Lista fechada.** Só roda o que está em `acoes.js`. O pedido leva o nome de algo já cadastrado, nunca um caminho ou comando.
+- **Tela sem poder.** Ela roda isolada e só pede. As áreas nem isso conseguem.
+- **Sem internet.** As páginas não acessam rede, microfone nem câmera e não baixam arquivos. Para fora, só abrem nota no Obsidian e página do GitHub.
+- **Trava de pânico.** `Ctrl+Alt+Backspace` para todas as ações, e só o menu do ícone destrava. Sem esse atalho livre, o modo real não liga.
+- **Registro mínimo.** Guarda data, ação e resultado por 30 dias, só neste PC e sem o texto do pedido.
+
+O `config.json` tem os caminhos do seu PC e fica fora do git.
+
+## Perguntas rápidas
+
+<details>
+<summary><b>Ele me ouve?</b></summary>
+<br>
+Ainda não. Por enquanto, os pedidos são escritos.
+</details>
+
+<details>
+<summary><b>Pesa no PC?</b></summary>
+<br>
+Num notebook com 16 GB e RTX 4050, usou cerca de 500 MB de memória na barra e 1,1 GB na tela cheia, com um quarto da placa de vídeo. Escondido, não usa a placa.
+</details>
+
+<details>
+<summary><b>Fechar um programa pode perder trabalho?</b></summary>
+<br>
+Ele faz o mesmo que clicar no X, então o programa pode perguntar se você quer salvar. Nunca encerra à força.
+</details>
+
+<details>
+<summary><b>Por que não abre um aplicativo da Microsoft Store?</b></summary>
+<br>
+O cadastro só aceita arquivos <code>.exe</code>.
+</details>
+
+<details>
+<summary><b>O segundo cérebro não apareceu. E agora?</b></summary>
+<br>
+Ele é outro projeto. A pasta <code>Projeto_SecondBrain3D</code> precisa estar ao lado deste projeto, ou no campo <code>segundoCerebro</code> do <code>config.json</code>.
+</details>
+
+<details>
+<summary><b>Os dados do segundo cérebro e do dashboard se atualizam sozinhos?</b></summary>
+<br>
+Sim, enquanto o Ultron estiver aberto. Ele liga os coletores em Python, só se não houver um rodando, e os encerra ao sair. Para desligar, use <code>"observadores": false</code> no <code>config.json</code>. O dashboard precisa do próprio <code>config.json</code>, explicado no <a href="../dashboard/README.md">README dele</a>.
+</details>
+
+<details>
+<summary><b>O atalho já está em uso. Dá para trocar?</b></summary>
+<br>
+Sim, nos campos <code>atalho</code> e <code>atalhoPanico</code> do <code>config.json</code>.
+</details>
+
+## Por dentro
+
+Electron, JavaScript puro, WebGL no núcleo e PowerShell para volume, mídia e janelas.
+
+```
+janela/
+├── main.js          janela, atalhos, bandeja e bloqueios
+├── preload.js       a ponte entre a tela e o processo principal
+├── acoes.js         lista de ações, confirmação e trava
+├── executores.js    o que mexe de verdade no PC
+├── observadores.js  mantém os dados das áreas atualizados
+├── acompanhar.py    encerra os coletores junto com o Ultron
+├── regras.js        tamanhos, configuração e arquivos permitidos
+├── tela/            a página: núcleo, vidro, áreas e pedidos
+└── tests/           testes das regras e da janela de verdade
+```
+
+```powershell
+npm test
+npm run test:janela
+```
+
+O segundo abre a janela por pouco mais de 1 minuto. Não use o PC até ele terminar.
+
+---
+
+<div align="center">
+
+Feito por [Reinaldo Rodrigues](https://github.com/Reinaldo-rNeto), em Recife
+
+</div>
