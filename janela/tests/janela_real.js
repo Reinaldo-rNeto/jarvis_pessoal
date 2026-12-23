@@ -2,11 +2,18 @@
   Teste com a janela de verdade. Como rodar, na pasta janela, com o Ultron fechado:  npm run test:janela
   A janela aparece e some sozinha por alguns segundos. Não mexa no mouse nem no teclado até acabar.
   Usa uma pasta de dados temporária. Para guardar imagens: defina ULTRON_FOTOS com uma pasta.
+
+  Perguntas rápidas:
+  - Por que não usar win.isFocused() para saber quem tem o teclado? O Windows só dá o foco a um programa que
+    acabou de receber uma tecla ou clique. Quando ele nega, o isFocused() responde "sim" mesmo assim, e o
+    teste falhava sem haver defeito. Por isso a pergunta vai direto ao Windows, pelo PowerShell.
+  - Por que o teste aperta F24? É uma tecla global que quase nenhum programa usa. Com ela o Ultron ganha o foco de verdade.
 */
 'use strict';
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { spawn } = require('node:child_process');
 const { app, globalShortcut, shell } = require('electron');
 const abertos = []; // o teste anota os links no lugar de abrir o programa de verdade
 shell.openExternal = async (url) => { abertos.push(url); };
@@ -18,6 +25,17 @@ const { medidas } = require('../regras');
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
 async function ate(cond, max) { const fim = Date.now() + max; while (Date.now() < fim) { if (await cond()) return true; await espera(40); } return false; }
+// Ajudante do Windows: a cada linha recebida responde qual janela está com o teclado. A linha "tecla" aperta F24 antes.
+const AJUDANTE = `
+Add-Type 'using System;using System.Runtime.InteropServices;public class W{[DllImport("user32.dll")]public static extern IntPtr GetForegroundWindow();[DllImport("user32.dll")]public static extern void keybd_event(byte v,byte s,uint f,UIntPtr e);}'
+while($null -ne ($c=[Console]::In.ReadLine())){
+  if($c -eq 'tecla'){[W]::keybd_event(0x87,0,0,[UIntPtr]::Zero);[W]::keybd_event(0x87,0,2,[UIntPtr]::Zero)}
+  [Console]::Out.WriteLine([W]::GetForegroundWindow().ToString())
+}`;
+const windows = spawn('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(AJUDANTE, 'utf16le').toString('base64')], { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+const respostas = require('node:readline').createInterface({ input: windows.stdout })[Symbol.asyncIterator]();
+async function perguntar(linha) { windows.stdin.write(linha + '\n'); return (await respostas.next()).value; }
+const comTeclado = async (win) => (await perguntar('')) === String(win.getNativeWindowHandle().readInt32LE(0));
 let falhas = 0;
 // Normal: cerca de 1 minuto. Se algo travar, termina com falha em vez de esperar para sempre.
 setTimeout(() => { console.log('FALHA o teste passou de 110 s e foi encerrado'); app.exit(1); }, 110000);
@@ -35,7 +53,7 @@ app.whenReady().then(async () => {
     await espera(2500);
     const { win, config } = ver(), js = (c) => win.webContents.executeJavaScript(c), quadros = () => js('+document.body.dataset.quadros');
     confere('abre como barra, visível', ver().estado === 'barra' && win.isVisible());
-    confere('barra não tem o foco', !win.isFocused());
+    confere('barra não tem o foco', !await comTeclado(win));
     confere('sempre por cima', win.isAlwaysOnTop());
     confere('atalho registrado', globalShortcut.isRegistered(config.atalho), config.atalho);
     const a = await quadros(); await espera(1000); const b = await quadros();
@@ -48,15 +66,18 @@ app.whenReady().then(async () => {
     confere('escondido não desenha', d === c, `${d - c} quadros em 1,5 s`);
 
     alternar(); await espera(500);
-    confere('volta sem pegar o foco', win.isVisible() && !win.isFocused());
+    confere('volta sem pegar o foco', win.isVisible() && !await comTeclado(win));
     await js("document.querySelector('#cmd-barra').dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))"); await espera(400);
     confere('clicar no campo libera o teclado', win.isFocusable());
-    await js("document.querySelector('#trocar').click()"); await espera(700);
+    globalShortcut.register('F24', () => js("document.querySelector('#trocar').click()")); // a tecla dá ao Ultron o direito ao foco
+    await perguntar('tecla'); await espera(700); globalShortcut.unregister('F24');
+    confere('tela cheia recebe o teclado', await comTeclado(win));
     const t = require('electron').screen.getDisplayMatching(win.getBounds()).bounds, g = win.getBounds();
     confere('tela cheia cobre o monitor', JSON.stringify(t) === JSON.stringify(g), JSON.stringify(g));
     await foto(win, 'cheia');
     win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Escape' }); await espera(500);
     confere('Esc volta para a barra', ver().estado === 'barra' && win.getBounds().height < 200 && !win.isFocusable());
+    confere('Esc devolve o teclado ao outro programa', !await comTeclado(win));
 
     // O visual: núcleo, vidro, papel de parede e a animação de abrir aplicativo
     confere('núcleo ligado', await js("glOk&&!g.isContextLost()&&g.getError()===0"));
@@ -65,7 +86,8 @@ app.whenReady().then(async () => {
     await js("pedir('ativa o modo bruto')"); await espera(900); await foto(win, 'barra-bruto');
     await js("pedir('modo normal')"); await espera(300);
     await js("void pedir('abre o spotify')"); await espera(450);
-    confere('abrir app: a barra cresce', ver().estado === 'painel' && win.getBounds().height > 300 && !win.isFocused(), `${ver().estado}, altura ${win.getBounds().height}, foco ${win.isFocused()}`);
+    confere('abrir app: a barra cresce', ver().estado === 'painel' && win.getBounds().height > 300, `${ver().estado}, altura ${win.getBounds().height}`);
+    confere('abrir app: não pega o teclado', !await comTeclado(win));
     await ate(() => js('foco>.8'), 1000); await foto(win, 'painel');
     confere('abrir app: a barra volta', await ate(() => ver().estado === 'barra' && win.getBounds().height < 200, 3000));
     confere('abrir app: depois some', await ate(() => ver().estado === 'escondido' && !win.isVisible(), 7000));
@@ -148,6 +170,7 @@ app.whenReady().then(async () => {
     mudar('invalido'); confere('estado inválido é ignorado', ver().estado === 'barra');
   } catch (e) { falhas++; console.error(e); }
   console.log(falhas ? `${falhas} falha(s)` : 'Tudo certo');
+  windows.kill();
   app.saindo = true;
   app.exit(falhas ? 1 : 0);
 });
