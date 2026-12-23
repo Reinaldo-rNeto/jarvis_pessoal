@@ -14,8 +14,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria. observadores: ver observadores.js.
-const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, programas: {}, pastas: {}, sites: {} };
+// segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria. observadores: ver observadores.js. clima: ver noticias_clima.js.
+const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, clima: { cidade: 'Recife', latitude: -8.05, longitude: -34.88 }, programas: {}, pastas: {}, sites: {} };
 const BARRA = { largura: 720, altura: 96 }; // espaço reservado no topo; o que sobra fica transparente
 const PAINEL = 430; // altura da barra enquanto ela mostra os aplicativos
 
@@ -61,6 +61,15 @@ function lerCadastro(bruto, grupo, erros) {
   return certos;
 }
 
+// Cidade do clima. Ausente: vale o padrão. Errada: vale o padrão e entra em "erros".
+function lerClima(bruto, erros) {
+  if (bruto === undefined) return PADRAO.clima;
+  const { cidade, latitude, longitude } = bruto || {}, ate = (v, max) => Number.isFinite(v) && Math.abs(v) <= max;
+  if (ehTexto(cidade) && cidade.trim().length <= 40 && ate(latitude, 90) && ate(longitude, 180)) return { cidade: cidade.trim(), latitude, longitude };
+  erros.push('clima');
+  return PADRAO.clima;
+}
+
 // Lê o config local. Campo que falta ou veio errado usa o padrão.
 function lerConfig(arquivo) {
   let bruto;
@@ -73,7 +82,7 @@ function lerConfig(arquivo) {
   const erros = [], cadastro = (grupo) => lerCadastro(bruto?.[grupo], grupo, erros);
   const lido = {
     atalho: texto('atalho'), segundoCerebro: texto('segundoCerebro'), atalhoPanico: texto('atalhoPanico'),
-    modoReal: bruto?.modoReal === true, observadores: bruto?.observadores !== false,
+    modoReal: bruto?.modoReal === true, observadores: bruto?.observadores !== false, clima: lerClima(bruto?.clima, erros),
     programas: cadastro('programas'), pastas: cadastro('pastas'), sites: cadastro('sites'),
   };
   return { ...lido, aviso: erros.length ? `Ignorei um cadastro errado no config.json: ${erros.join(', ')}.` : '' };
@@ -116,7 +125,7 @@ function arquivoDaArea(url, pastas) {
 // As áreas só podem abrir a própria página inicial. Qualquer outro endereço é link, e passa por linkLiberado.
 const paginaDeArea = (url) => /^ultron:\/\/(cerebro|escritorio|dashboard)\/index\.html\?embutido=1$/.test(url);
 
-// Os dois únicos links que saem da janela: abrir uma nota no Obsidian e uma página do GitHub.
+// Os dois únicos links que saem das áreas: abrir uma nota no Obsidian e uma página do GitHub. Manchete é com o noticias_clima.js.
 // Devolve { nome, url } ou null. No Obsidian vale só "open": outras ações dele criam ou mudam notas.
 function linkLiberado(url) {
   let u;

@@ -49,6 +49,17 @@ test('config: ausente, certo, vazio e quebrado', (t) => {
   fs.writeFileSync(arq, '{quebrado');
   assert.match(lerConfig(arq).aviso, /erro de escrita/);
 });
+test('config: a cidade do clima, e a errada vira Recife com aviso', (t) => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-'));
+  t.after(() => fs.rmSync(pasta, { recursive: true }));
+  const arq = path.join(pasta, 'config.json'), ler = (clima) => { fs.writeFileSync(arq, JSON.stringify({ clima })); return lerConfig(arq); };
+  assert.equal(PADRAO.clima.cidade, 'Recife');
+  assert.deepEqual(ler({ cidade: ' Olinda ', latitude: -8.01, longitude: -34.85, outro: 1 }).clima, { cidade: 'Olinda', latitude: -8.01, longitude: -34.85 });
+  for (const ruim of [null, 'Olinda', { cidade: 'Olinda' }, { cidade: '', latitude: 0, longitude: 0 }, { cidade: 'X', latitude: 91, longitude: 0 }, { cidade: 'X', latitude: 0, longitude: 181 }, { cidade: 'X', latitude: '-8&x=1', longitude: 0 }]) {
+    assert.deepEqual(ler(ruim).clima, PADRAO.clima, JSON.stringify(ruim));
+    assert.match(ler(ruim).aviso, /clima/, JSON.stringify(ruim));
+  }
+});
 test('a tela só lê a própria pasta', () => {
   const p = path.resolve('tela');
   assert.equal(arquivoDaTela('ultron://app/', p), path.join(p, 'index.html'));

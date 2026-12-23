@@ -3,6 +3,11 @@
   "segundoCerebro": "",
   "modoReal": false,
   "observadores": true,
+  "clima": {
+    "cidade": "Recife",
+    "latitude": -8.05,
+    "longitude": -34.88
+  },
   "atalhoPanico": "Control+Alt+Backspace",
   "programas": {
     "spotify": {
