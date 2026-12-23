@@ -1,6 +1,6 @@
 // Testes de como o Ultron abre programas, pastas e sites, controla volume e mídia e guarda prints. Como rodar, na pasta janela: npm test
 // O programa aberto aqui é o próprio Node, que só grava um arquivo temporário e fecha. Pasta e site usam um shell de mentira.
-// Volume, mídia e print também são de mentira: o teste não muda o som do PC nem fotografa a tela.
+// Volume, mídia, print, fechar, bloquear e suspender também são de mentira: o teste não mexe no som, na tela nem nos programas.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -27,9 +27,27 @@ async function esperarArquivo(arq) {
   throw new Error('o programa não gravou o arquivo');
 }
 
-test('toda ação livre tem executor, e nenhuma das que pedem confirmação', () => {
-  const livres = Object.keys(ACOES).filter((n) => ACOES[n].risco === 'livre');
-  assert.deepEqual(Object.keys(criarExecutores({ shell: shellDeMentira() })).sort(), livres.sort());
+test('toda ação da lista tem executor, e não há executor sobrando', () => {
+  assert.deepEqual(Object.keys(criarExecutores({ shell: shellDeMentira() })).sort(), Object.keys(ACOES).sort());
+});
+test('fechar usa só o cadastro e conta o que aconteceu de verdade', async () => {
+  const programas = { spotify: { nome: 'Spotify', caminho: 'C:\\Apps\\Spotify.exe', janela: '' }, steam: { nome: 'Steam', caminho: 'C:\\Steam\\steam.exe', janela: 'C:\\Steam\\bin\\helper.exe' } };
+  const pedidos = [], com = (resposta) => criarExecutores({ shell: shellDeMentira(), sistema: async (...p) => { pedidos.push(p); return resposta; } });
+  assert.equal(await com('fechou').fechar_programa({ programa: 'spotify' }, { programas }), 'Fechei: Spotify.');
+  assert.match(await com('fundo').fechar_programa({ programa: 'steam' }, { programas }), /segundo plano/);
+  await assert.rejects(com('aberto').fechar_programa({ programa: 'spotify' }, { programas }), (e) => /salvar/.test(e.aviso));
+  await assert.rejects(com('').fechar_programa({ programa: 'spotify' }, { programas })); // resposta estranha não vira sucesso
+  assert.deepEqual(pedidos.slice(0, 2), [['fechar_programa', '-Caminho', 'C:\\Apps\\Spotify.exe'],
+    ['fechar_programa', '-Caminho', 'C:\\Steam\\steam.exe', '-Janela', 'C:\\Steam\\bin\\helper.exe']]);
+});
+test('bloquear e suspender chamam a ação certa', async () => {
+  const pedidos = [], ex = criarExecutores({ shell: shellDeMentira(), sistema: async (...p) => { pedidos.push(p); return ''; } });
+  await ex.bloquear_tela({}); await ex.suspender({});
+  assert.deepEqual(pedidos, [['bloquear_tela'], ['suspender']]);
+});
+test('fechar um programa que não está aberto avisa, sem fechar nada', async (t) => {
+  await assert.rejects(rodarSistema('fechar_programa', '-Caminho', path.join(pastaTemporaria(t), 'nao-existe.exe')), (e) => /não está aberto/.test(e.aviso));
+  await assert.rejects(rodarSistema('fechar_programa')); // sem dizer qual
 });
 test('volume e mídia chamam a ação certa e dizem como ficou', async () => {
   const pedidos = [], ex = criarExecutores({ shell: shellDeMentira(), sistema: async (...p) => { pedidos.push(p); return '40'; } });

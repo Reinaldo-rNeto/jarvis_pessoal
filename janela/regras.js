@@ -32,10 +32,12 @@ const CAMINHO = /^[a-z]:[\\/][^<>:"|?*\x00-\x1f]*$/i;
 const ehTexto = (v) => typeof v === 'string' && v.trim() !== '' && v.length <= 300;
 // Confere a parte própria de cada tipo de cadastro. Devolve null se estiver errada.
 const CADASTROS = {
-  programas({ caminho, argumentos = [] }) {
-    if (!ehTexto(caminho) || !CAMINHO.test(caminho) || !/\.exe$/i.test(caminho)) return null;
+  // janela (opcional): o .exe dono das janelas, quando não é o mesmo que abre o programa. É o caso da Steam.
+  programas({ caminho, argumentos = [], janela }) {
+    const exe = (c) => ehTexto(c) && CAMINHO.test(c) && /\.exe$/i.test(c);
+    if (!exe(caminho) || (janela !== undefined && !exe(janela))) return null;
     if (!Array.isArray(argumentos) || !argumentos.every((a) => typeof a === 'string' && !a.includes('\0'))) return null;
-    return { caminho: path.normalize(caminho), argumentos };
+    return { caminho: path.normalize(caminho), argumentos, ...(janela && { janela: path.normalize(janela) }) };
   },
   pastas: ({ caminho }) => (ehTexto(caminho) && CAMINHO.test(caminho) ? { caminho: path.normalize(caminho) } : null),
   sites({ endereco }) {

@@ -105,7 +105,7 @@ test('config: só entra cadastro certo, e o errado vira aviso', (t) => {
   assert.deepEqual(certo.pastas.downloads.apelidos, []);
   assert.equal(certo.sites.github.endereco, 'https://github.com/');
   const p = (caminho, extra = {}) => ({ programas: { x: { nome: 'X', caminho, ...extra } } });
-  for (const ruim of [p('x.exe'), p('C:/a.bat'), p('C:/a.exe /c calc'), p('\\\\servidor\\a.exe'), p('C:/a\0.exe'), p('C:/a.exe', { argumentos: '--x' }), p('C:/a.exe', { argumentos: [1] }), p('C:/a.exe', { apelidos: 'x' }), p('C:/a.exe', { nome: '' }),
+  for (const ruim of [p('x.exe'), p('C:/a.bat'), p('C:/a.exe /c calc'), p('\\\\servidor\\a.exe'), p('C:/a\0.exe'), p('C:/a.exe', { argumentos: '--x' }), p('C:/a.exe', { janela: 'b.exe' }), p('C:/a.exe', { janela: 'C:/b.bat' }), p('C:/a.exe', { janela: '' }), p('C:/a.exe', { argumentos: [1] }), p('C:/a.exe', { apelidos: 'x' }), p('C:/a.exe', { nome: '' }),
     { programas: { 'x & y': { nome: 'X', caminho: 'C:/a.exe' } } }, { programas: { x: null } },
     { pastas: { x: { nome: 'X', caminho: '..\\x' } } }, { pastas: { x: { nome: 'X', caminho: '\\\\servidor\\x' } } },
     ...['http://a.com', 'file:///C:/a.exe', 'javascript:alert(1)', 'https://a:b@a.com', 'a.com', 5].map((endereco) => ({ sites: { x: { nome: 'X', endereco } } }))]) {

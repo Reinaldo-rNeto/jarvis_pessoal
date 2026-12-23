@@ -1,9 +1,10 @@
 /*
   Executores do Ultron: a parte que mexe de verdade no PC. Abre programas, pastas e sites, controla volume e
-  mídia e tira print.
+  mídia, tira print, fecha programas, bloqueia a tela e suspende o PC.
 
   O que faz: recebe um pedido já conferido pelo acoes.js e executa. O que abrir sai do cadastro do config.json.
   Só roda no modo real e com o pânico desligado; quem garante isso é o acoes.js, antes de chamar aqui.
+  Fechar, bloquear e suspender só chegam aqui depois do ok, também garantido por ele.
   Como testar:  npm test
 
   Perguntas rápidas:
@@ -13,6 +14,8 @@
   - E programa que pede administrador? Não abre, e o Ultron avisa que não conseguiu.
   - "Pronto" garante que o programa está funcionando? Garante que o Windows o iniciou. Depois disso é com ele.
   - Como o volume e a mídia funcionam? Pelo sistema.ps1, que só aceita as ações da lista dele e um número de 0 a 100.
+  - Fechar um programa pode perder trabalho? Ele recebe o mesmo pedido do X da janela e pode perguntar se quer salvar.
+    Nunca é encerrado à força. Se continuar aberto, o Ultron avisa.
   - Onde ficam os prints? Na pasta Ultron, dentro da sua pasta Imagens. Nunca substitui um print antigo.
 */
 'use strict';
@@ -22,7 +25,8 @@ const { spawn, execFile } = require('node:child_process');
 
 // Caminho completo, para nunca pegar outro "powershell" que esteja no PATH
 const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-const SEM_PLAYER = 3; // código de saída do sistema.ps1 quando não há player aberto
+// Códigos de saída do sistema.ps1 que têm uma frase própria
+const AVISOS = { 3: 'Não achei nenhum player aberto.', 4: 'Esse programa não está aberto.' };
 
 // Falha com um motivo que a tela pode mostrar. As outras aparecem só como "Não consegui fazer isso."
 const falhaClara = (aviso) => Object.assign(new Error(aviso), { aviso });
@@ -31,9 +35,10 @@ const falhaClara = (aviso) => Object.assign(new Error(aviso), { aviso });
 function rodarSistema(...argumentos) {
   return new Promise((certo, errado) => {
     const tudo = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'sistema.ps1'), ...argumentos.map(String)];
-    execFile(POWERSHELL, tudo, { windowsHide: true, timeout: 15000 }, (erro, saida, detalhe) => {
+    // Suspender só responde quando o PC volta, talvez horas depois: ali o limite de tempo daria falha falsa
+    execFile(POWERSHELL, tudo, { windowsHide: true, timeout: argumentos[0] === 'suspender' ? 0 : 15000 }, (erro, saida, detalhe) => {
       if (!erro) return certo(saida.trim());
-      errado(erro.code === SEM_PLAYER ? falhaClara('Não achei nenhum player aberto.') : new Error(detalhe.trim() || erro.message));
+      errado(Object.hasOwn(AVISOS, erro.code) ? falhaClara(AVISOS[erro.code]) : new Error(detalhe.trim() || erro.message));
     });
   });
 }
@@ -49,7 +54,7 @@ function nomeDoPrint(d = new Date()) {
   shell:       o do Electron, com openPath e openExternal
   capturar:    função que devolve o print em PNG
   pastaPrints: onde gravar os prints
-  sistema:     quem controla volume e mídia
+  sistema:     quem chama o sistema.ps1
   Cada executor pode devolver a frase que o Ultron mostra. Sem frase, sai "Pronto."
 */
 function criarExecutores({ shell, capturar, pastaPrints, sistema = rodarSistema }) {
@@ -91,6 +96,17 @@ function criarExecutores({ shell, capturar, pastaPrints, sistema = rodarSistema 
       await fs.writeFile(path.join(pastaPrints, nomeDoPrint()), imagem, { flag: 'wx' }); // wx: falha em vez de substituir
       return 'Print salvo em Imagens, pasta Ultron.';
     },
+
+    async fechar_programa({ programa }, { programas }) {
+      const { nome, caminho, janela } = programas[programa];
+      const como = await sistema('fechar_programa', '-Caminho', caminho, ...(janela ? ['-Janela', janela] : []));
+      if (como === 'fechou') return `Fechei: ${nome}.`;
+      if (como === 'fundo') return 'Fechei a janela. Segue em segundo plano.'; // Steam e Discord ficam perto do relógio
+      if (como === 'aberto') throw falhaClara('Ainda aberto. Veja se ele pede para salvar.');
+      throw new Error('resposta inesperada do sistema.ps1');
+    },
+    async bloquear_tela() { await sistema('bloquear_tela'); },
+    async suspender() { await sistema('suspender'); },
   };
 }
 

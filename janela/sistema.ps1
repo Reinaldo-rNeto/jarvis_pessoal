@@ -1,13 +1,15 @@
 ﻿<#
-  Volume e mídia do Windows, para o Ultron.
+  Volume, mídia, fechar programa, bloquear e suspender no Windows, para o Ultron.
 
   O que faz: executa UMA ação da lista fechada abaixo e termina. Quem chama é o executores.js.
   Como usar à mão, na pasta janela:
     powershell -NoProfile -ExecutionPolicy Bypass -File sistema.ps1 volume_definir 40
     powershell -NoProfile -ExecutionPolicy Bypass -File sistema.ps1 midia_pausar
+    powershell -NoProfile -ExecutionPolicy Bypass -File sistema.ps1 fechar_programa -Caminho "C:\pasta\programa.exe"
 
-  O que devolve: nas ações de volume, escreve o nível final (0 a 100).
-  Código de saída: 0 deu certo, 3 não há nenhum player aberto, 1 qualquer outra falha.
+  O que devolve: nas ações de volume, escreve o nível final (0 a 100). Em fechar_programa, escreve "fechou",
+  "fundo" (sem janela, mas ainda rodando) ou "aberto" (a janela continua lá, talvez pedindo para salvar).
+  Código de saída: 0 deu certo, 3 não há nenhum player aberto, 4 o programa não está aberto, 1 qualquer outra falha.
 
   Perguntas rápidas:
   - Por que não apertar as teclas de mídia do teclado? A tecla de play e pausa é a mesma e só alterna: pedir "pausa"
@@ -15,13 +17,20 @@
   - Quais players funcionam? Os que aparecem no controle de mídia do Windows: Spotify, Chrome, Edge e outros.
   - Com dois players abertos, qual obedece? O que o Windows considera o atual, em geral o último usado.
   - Como o som volta depois de silenciar? Aumentando o volume ou escolhendo um nível acima de zero.
+  - Fechar é à força? Não. Cada janela do programa recebe o mesmo pedido do X, e ele pode perguntar se quer salvar.
+  - Como ele acha o programa? Pelo .exe do cadastro. Vale também um .exe de mesmo nome em uma subpasta, porque o
+    Discord roda de lá. Se as janelas forem de outro .exe (Steam), o cadastro diz qual no campo "janela".
+  - Suspender funciona em todo PC? Nos que têm a suspensão clássica, usa a função do Windows. Nos de suspensão moderna
+    (S0) essa função falha: aqui a tela é bloqueada e apagada, e o Windows entra na suspensão moderna a partir disso.
   - O ExecutionPolicy Bypass muda o Windows? Não. Vale só para esta execução.
 #>
 param(
   [Parameter(Mandatory)]
-  [ValidateSet('volume_aumentar', 'volume_baixar', 'volume_definir', 'volume_silenciar', 'midia_tocar', 'midia_pausar', 'midia_proxima', 'midia_anterior')]
+  [ValidateSet('volume_aumentar', 'volume_baixar', 'volume_definir', 'volume_silenciar', 'midia_tocar', 'midia_pausar', 'midia_proxima', 'midia_anterior', 'fechar_programa', 'bloquear_tela', 'suspender')]
   [string]$Acao,
-  [ValidateRange(0, 100)][int]$Nivel = 0
+  [ValidateRange(0, 100)][int]$Nivel = 0,
+  [string]$Caminho = '', # fechar_programa: o .exe cadastrado
+  [string]$Janela = '' # fechar_programa: o .exe dono das janelas, quando é outro
 )
 $ErrorActionPreference = 'Stop'
 $PASSO = 10 # quanto "aumenta" e "abaixa" mudam, em pontos
@@ -92,8 +101,107 @@ function Usar-Midia {
   if (-not (Esperar $pedido ([bool]))) { throw 'o player não aceitou o pedido' }
 }
 
+function Usar-Janelas {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using System.Text;
+public static class Janelas {
+  delegate bool Visita(IntPtr janela, IntPtr nada);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Visita visita, IntPtr nada);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr janela);
+  [DllImport("user32.dll")] static extern int GetWindowTextLength(IntPtr janela);
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr janela, uint qual);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr janela, out uint processo);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool PostMessage(IntPtr janela, uint mensagem, IntPtr a, IntPtr b);
+  [DllImport("user32.dll", SetLastError = true)] static extern bool LockWorkStation();
+  [DllImport("user32.dll")] static extern IntPtr DefWindowProc(IntPtr janela, uint mensagem, IntPtr a, IntPtr b);
+  [DllImport("powrprof.dll")] [return: MarshalAs(UnmanagedType.U1)] static extern bool IsPwrSuspendAllowed();
+  [DllImport("kernel32.dll")] static extern IntPtr OpenProcess(uint acesso, bool herda, uint processo);
+  [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr aberto);
+  [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool QueryFullProcessImageName(IntPtr processo, uint tipo, StringBuilder nome, ref int tamanho);
+
+  // Caminho do .exe de um processo, ou vazio. Pede só o acesso mínimo, por isso responde até para programa de administrador.
+  public static string Exe(uint processo) {
+    IntPtr p = OpenProcess(0x1000, false, processo);
+    if (p == IntPtr.Zero) return "";
+    var nome = new StringBuilder(1024); int tamanho = nome.Capacity;
+    bool certo = QueryFullProcessImageName(p, 0, nome, ref tamanho);
+    CloseHandle(p);
+    return certo ? nome.ToString() : "";
+  }
+  // Janelas principais que dá para ver: com título e sem outra janela como dona
+  public static List<KeyValuePair<IntPtr, string>> Abertas() {
+    var lista = new List<KeyValuePair<IntPtr, string>>();
+    EnumWindows((j, nada) => {
+      if (IsWindowVisible(j) && GetWindowTextLength(j) > 0 && GetWindow(j, 4) == IntPtr.Zero) {
+        uint processo; GetWindowThreadProcessId(j, out processo);
+        lista.Add(new KeyValuePair<IntPtr, string>(j, Exe(processo)));
+      }
+      return true;
+    }, IntPtr.Zero);
+    return lista;
+  }
+  public static bool Fechar(IntPtr janela) { return PostMessage(janela, 0x0112, (IntPtr)0xF060, IntPtr.Zero); } // SC_CLOSE, o clique no X. Com WM_CLOSE direto, alguns programas nem perguntam se quer salvar
+  public static bool Bloquear() { return LockWorkStation(); }
+  public static bool SuspensaoClassica() { return IsPwrSuspendAllowed(); }
+  public static void ApagarTela(IntPtr janela) { DefWindowProc(janela, 0x0112, (IntPtr)0xF170, (IntPtr)2); } // SC_MONITORPOWER, desligar
+}
+'@
+}
+
+# O .exe é o do cadastro, ou um de mesmo nome dentro da pasta dele?
+function Do-Programa([string]$exe) {
+  if (-not $exe) { return $false }
+  if ($exe -eq $Caminho -or ($Janela -and $exe -eq $Janela)) { return $true }
+  $pasta = [IO.Path]::GetDirectoryName($Caminho).TrimEnd('\') + '\'
+  [IO.Path]::GetFileName($exe) -eq [IO.Path]::GetFileName($Caminho) -and $exe.StartsWith($pasta, [StringComparison]::OrdinalIgnoreCase)
+}
+
+function Fechar-Programa {
+  if (-not $Caminho) { throw 'faltou dizer qual programa' }
+  $janelas = { @([Janelas]::Abertas() | Where-Object { Do-Programa $_.Value }) }
+  $rodando = { @(Get-Process | Where-Object { Do-Programa ([Janelas]::Exe($_.Id)) }).Count -gt 0 }
+  $abertas = & $janelas
+  if ($abertas.Count -eq 0) { exit 4 }
+  foreach ($j in $abertas) { if (-not [Janelas]::Fechar($j.Key)) { throw 'o Windows não deixou fechar essa janela' } }
+  $fim = [DateTime]::UtcNow.AddSeconds(6)
+  while ((& $janelas).Count -gt 0) {
+    if ([DateTime]::UtcNow -ge $fim) { return 'aberto' }
+    Start-Sleep -Milliseconds 200
+  }
+  $fim = [DateTime]::UtcNow.AddSeconds(3) # a janela some antes de o programa terminar
+  while (& $rodando) {
+    if ([DateTime]::UtcNow -ge $fim) { return 'fundo' }
+    Start-Sleep -Milliseconds 300
+  }
+  'fechou'
+}
+
+function Bloquear-Tela { if (-not [Janelas]::Bloquear()) { throw 'o Windows não bloqueou a tela' } }
+
+function Suspender-PC {
+  Add-Type -AssemblyName System.Windows.Forms
+  if ([Janelas]::SuspensaoClassica()) {
+    if (-not [System.Windows.Forms.Application]::SetSuspendState('Suspend', $false, $false)) { throw 'o Windows não suspendeu' }
+    return
+  }
+  Bloquear-Tela
+  Start-Sleep -Milliseconds 1500 # a tela de bloqueio aparece primeiro; apagar antes dela faria a tela acender de novo
+  $dona = New-Object System.Windows.Forms.NativeWindow # janela invisível só para levar o pedido, sem avisar os outros programas
+  $dona.CreateHandle((New-Object System.Windows.Forms.CreateParams))
+  [Janelas]::ApagarTela($dona.Handle)
+  $dona.DestroyHandle()
+}
+
 try {
-  if ($Acao -like 'volume_*') { Usar-Volume } else { Usar-Midia }
+  if ($Acao -like 'volume_*') { Usar-Volume }
+  elseif ($Acao -like 'midia_*') { Usar-Midia }
+  else {
+    Usar-Janelas
+    switch ($Acao) { 'fechar_programa' { Fechar-Programa } 'bloquear_tela' { Bloquear-Tela } 'suspender' { Suspender-PC } }
+  }
 } catch {
   [Console]::Error.WriteLine($_.Exception.Message)
   exit 1
