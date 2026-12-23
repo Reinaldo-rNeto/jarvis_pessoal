@@ -81,3 +81,37 @@ test('só saem links de nota do Obsidian e do GitHub', () => {
     'obsidian://open/outra?vault=x', 'obsidian://advanced-uri?vault=x', 'http://github.com/x', 'https://github.com.golpe.com/x', 'https://github.com@golpe.com/', 'https://a:b@github.com/',
     'https://github.com:8443/', 'https://gist.github.com/x', 'file:///C:/Windows/System32/calc.exe', 'ms-settings:', 'javascript:alert(1)', 'nada', '']) assert.equal(linkLiberado(ruim), null, ruim);
 });
+test('config: o modo real só liga com true, e erro volta ao simulado', (t) => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-'));
+  t.after(() => fs.rmSync(pasta, { recursive: true }));
+  const arq = path.join(pasta, 'config.json'), ler = (v) => { fs.writeFileSync(arq, typeof v === 'string' ? v : JSON.stringify(v)); return lerConfig(arq); };
+  assert.equal(lerConfig(arq).modoReal, false);
+  assert.equal(ler({ modoReal: true }).modoReal, true);
+  for (const v of ['true', 1, {}, null]) assert.equal(ler({ modoReal: v }).modoReal, false);
+  assert.equal(ler('{"modoReal":true,').modoReal, false);
+  assert.equal(ler({}).atalhoPanico, 'Control+Alt+Backspace');
+});
+test('config: só entra cadastro certo, e o errado vira aviso', (t) => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-'));
+  t.after(() => fs.rmSync(pasta, { recursive: true }));
+  const arq = path.join(pasta, 'config.json'), ler = (v) => { fs.writeFileSync(arq, JSON.stringify(v)); return lerConfig(arq); };
+  const certo = ler({
+    programas: { spotify: { nome: 'Spotify', apelidos: ['música'], caminho: 'C:/Apps/Spotify.exe', argumentos: ['--a b'] } },
+    pastas: { downloads: { nome: 'Downloads', caminho: 'D:\\Downloads' } },
+    sites: { github: { nome: 'GitHub', endereco: 'https://github.com' } },
+  });
+  assert.equal(certo.aviso, '');
+  assert.deepEqual(certo.programas.spotify, { nome: 'Spotify', apelidos: ['música'], caminho: path.normalize('C:/Apps/Spotify.exe'), argumentos: ['--a b'] });
+  assert.deepEqual(certo.pastas.downloads.apelidos, []);
+  assert.equal(certo.sites.github.endereco, 'https://github.com/');
+  const p = (caminho, extra = {}) => ({ programas: { x: { nome: 'X', caminho, ...extra } } });
+  for (const ruim of [p('x.exe'), p('C:/a.bat'), p('C:/a.exe /c calc'), p('\\\\servidor\\a.exe'), p('C:/a\0.exe'), p('C:/a.exe', { argumentos: '--x' }), p('C:/a.exe', { argumentos: [1] }), p('C:/a.exe', { apelidos: 'x' }), p('C:/a.exe', { nome: '' }),
+    { programas: { 'x & y': { nome: 'X', caminho: 'C:/a.exe' } } }, { programas: { x: null } },
+    { pastas: { x: { nome: 'X', caminho: '..\\x' } } }, { pastas: { x: { nome: 'X', caminho: '\\\\servidor\\x' } } },
+    ...['http://a.com', 'file:///C:/a.exe', 'javascript:alert(1)', 'https://a:b@a.com', 'a.com', 5].map((endereco) => ({ sites: { x: { nome: 'X', endereco } } }))]) {
+    const c = ler(ruim);
+    assert.deepEqual([c.programas, c.pastas, c.sites], [{}, {}, {}], JSON.stringify(ruim));
+    assert.match(c.aviso, /cadastro/, JSON.stringify(ruim));
+  }
+  for (const v of [[], 'x', 5]) assert.deepEqual(ler({ programas: v }).programas, {});
+});

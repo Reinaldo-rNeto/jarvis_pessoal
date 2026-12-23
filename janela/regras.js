@@ -7,12 +7,15 @@
   Perguntas rápidas:
   - Por que separado do main.js? O main.js depende do Electron; isto aqui roda no Node puro.
   - E se o config.json estiver quebrado? Vale o padrão, e o motivo volta em "aviso".
+  - E se só um cadastro estiver errado? Ele fica de fora, os outros valem, e o aviso diz qual foi.
+  - Como ligo o modo real? "modoReal": true, sem aspas no true. Qualquer outra coisa mantém o simulado.
 */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
 
-const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '' }; // segundoCerebro vazio: pasta ao lado do projeto
+// segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria.
+const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, programas: {}, pastas: {}, sites: {} };
 const BARRA = { largura: 720, altura: 96 }; // espaço reservado no topo; o que sobra fica transparente
 const PAINEL = 430; // altura da barra enquanto ela mostra os aplicativos
 
@@ -24,6 +27,38 @@ function medidas(estado, tela) {
   return { x: Math.round(a.x + (a.width - width) / 2), y: a.y, width, height: Math.min(estado === 'painel' ? PAINEL : BARRA.altura, a.height) };
 }
 
+// Só caminho completo em disco deste PC. Rede (\\servidor), caminho relativo e caractere proibido ficam de fora.
+const CAMINHO = /^[a-z]:[\\/][^<>:"|?*\x00-\x1f]*$/i;
+const ehTexto = (v) => typeof v === 'string' && v.trim() !== '' && v.length <= 300;
+// Confere a parte própria de cada tipo de cadastro. Devolve null se estiver errada.
+const CADASTROS = {
+  programas({ caminho, argumentos = [] }) {
+    if (!ehTexto(caminho) || !CAMINHO.test(caminho) || !/\.exe$/i.test(caminho)) return null;
+    if (!Array.isArray(argumentos) || !argumentos.every((a) => typeof a === 'string' && !a.includes('\0'))) return null;
+    return { caminho: path.normalize(caminho), argumentos };
+  },
+  pastas: ({ caminho }) => (ehTexto(caminho) && CAMINHO.test(caminho) ? { caminho: path.normalize(caminho) } : null),
+  sites({ endereco }) {
+    let u;
+    try { u = new URL(endereco); } catch { return null; }
+    return u.protocol === 'https:' && !u.username && !u.password ? { endereco: u.href } : null;
+  },
+};
+
+// Lê um grupo do config ("programas", por exemplo). O que estiver errado entra em "erros" e fica de fora.
+function lerCadastro(bruto, grupo, erros) {
+  const certos = {};
+  if (bruto === undefined) return certos;
+  if (bruto === null || typeof bruto !== 'object' || Array.isArray(bruto)) { erros.push(grupo); return certos; }
+  for (const [id, item] of Object.entries(bruto)) {
+    const { nome, apelidos = [] } = item || {};
+    const base = /^[a-z0-9][a-z0-9_-]{0,39}$/.test(id) && ehTexto(nome) && Array.isArray(apelidos) && apelidos.every(ehTexto);
+    const resto = base ? CADASTROS[grupo](item) : null;
+    if (resto) certos[id] = { nome: nome.trim(), apelidos, ...resto }; else erros.push(`${grupo}.${id}`);
+  }
+  return certos;
+}
+
 // Lê o config local. Campo que falta ou veio errado usa o padrão.
 function lerConfig(arquivo) {
   let bruto;
@@ -33,7 +68,13 @@ function lerConfig(arquivo) {
     return { ...PADRAO, aviso: e.code === 'ENOENT' ? '' : 'config.json tem um erro de escrita. Usei o padrão.' };
   }
   const texto = (campo) => (bruto && typeof bruto[campo] === 'string' && bruto[campo].trim()) || PADRAO[campo];
-  return { atalho: texto('atalho'), segundoCerebro: texto('segundoCerebro'), aviso: '' };
+  const erros = [], cadastro = (grupo) => lerCadastro(bruto?.[grupo], grupo, erros);
+  const lido = {
+    atalho: texto('atalho'), segundoCerebro: texto('segundoCerebro'), atalhoPanico: texto('atalhoPanico'),
+    modoReal: bruto?.modoReal === true,
+    programas: cadastro('programas'), pastas: cadastro('pastas'), sites: cadastro('sites'),
+  };
+  return { ...lido, aviso: erros.length ? `Ignorei um cadastro errado no config.json: ${erros.join(', ')}.` : '' };
 }
 
 // Transforma ultron://app/arquivo no caminho real. Devolve null se tentar sair da pasta permitida.

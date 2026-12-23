@@ -1,4 +1,28 @@
 {
   "atalho": "Control+Alt+U",
-  "segundoCerebro": ""
+  "segundoCerebro": "",
+  "modoReal": false,
+  "atalhoPanico": "Control+Alt+Backspace",
+  "programas": {
+    "spotify": {
+      "nome": "Spotify",
+      "apelidos": ["música"],
+      "caminho": "C:/caminho/do/programa/Spotify.exe",
+      "argumentos": []
+    }
+  },
+  "pastas": {
+    "projetos": {
+      "nome": "Projetos",
+      "apelidos": ["meus projetos"],
+      "caminho": "C:/caminho/da/pasta"
+    }
+  },
+  "sites": {
+    "github": {
+      "nome": "GitHub",
+      "apelidos": [],
+      "endereco": "https://github.com"
+    }
+  }
 }
