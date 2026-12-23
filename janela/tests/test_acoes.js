@@ -88,6 +88,16 @@ test('no modo real, sem executor nada acontece, e falha não vira sucesso', asyn
   assert.doesNotMatch(r.texto, /segredo/); // o motivo técnico não vai para a tela
   assert.deepEqual(registros, ['indisponivel', 'falhou']);
 });
+test('a tela mostra a frase do executor e o motivo só quando ele foi escrito para ela', async () => {
+  const base = { cadastro: CADASTRO, trava: { travada: () => false }, modoReal: () => true, registrar: () => {} };
+  const acoes = criarAcoes({ ...base, executores: {
+    volume_aumentar: async () => 'Volume em 50%.', midia_tocar: async () => {},
+    midia_pausar: async () => { throw Object.assign(new Error('x'), { aviso: 'Não achei nenhum player aberto.' }); },
+  } });
+  assert.deepEqual(await acoes.pedir('volume_aumentar', {}), { resultado: 'feita', texto: 'Volume em 50%.' });
+  assert.deepEqual(await acoes.pedir('midia_tocar', {}), { resultado: 'feita', texto: 'Pronto.' });
+  assert.deepEqual(await acoes.pedir('midia_pausar', {}), { resultado: 'falhou', texto: 'Não achei nenhum player aberto.' });
+});
 test('a tela recebe nomes e apelidos, nunca caminho nem endereço', () => {
   const lista = montar().acoes.catalogo();
   assert.deepEqual(lista[0], { tipo: 'programa', id: 'spotify', nome: 'Spotify', apelidos: [] });

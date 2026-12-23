@@ -32,6 +32,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron');
 const { criarAcoes, criarTrava } = require('./acoes');
+const { capturarTela } = require('./captura');
 const { criarExecutores } = require('./executores');
 const { criarRegistro } = require('./registro');
 const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, linkLiberado, tipoDaImagem } = require('./regras');
@@ -246,7 +247,8 @@ else {
     const dados = app.getPath('userData'); // fora do projeto e do git
     trava = criarTrava(path.join(dados, 'acoes-travadas'));
     registrar = criarRegistro(path.join(dados, 'acoes.jsonl'));
-    acoes = criarAcoes({ cadastro: config, trava, modoReal, registrar, executores: criarExecutores({ shell }) });
+    const executores = criarExecutores({ shell, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
+    acoes = criarAcoes({ cadastro: config, trava, modoReal, registrar, executores });
     pastas = {
       cerebro: config.segundoCerebro || path.join(__dirname, '..', '..', 'Projeto_SecondBrain3D'),
       escritorio: path.join(__dirname, '..', 'escritorio'),

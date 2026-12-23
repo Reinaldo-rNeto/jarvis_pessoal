@@ -17,8 +17,8 @@
   - Como entra uma ação nova? Uma linha em ACOES, com risco, parâmetros e a frase. O que não está ali não roda.
   - Dá para passar um comando pelo texto do pedido? Não. O parâmetro é só a chave de algo já cadastrado no
     config.json, ou um número. O caminho e os argumentos saem do cadastro, nunca do pedido.
-  - O que ele já executa? No modo real, abre programas, pastas e sites do cadastro (executores.js). O resto da lista
-    responde "indisponivel" até ter executor.
+  - O que ele já executa? No modo real, abre programas, pastas e sites do cadastro, controla volume e mídia e tira
+    print (executores.js). Fechar programa, bloquear e suspender respondem "indisponivel" até a confirmação ficar pronta.
   - O modo bruto muda alguma coisa aqui? Não. Este arquivo nem sabe que ele existe.
 */
 'use strict';
@@ -58,7 +58,7 @@ function parametrosCertos(acao, p, cadastro) {
 /*
   cadastro:   { programas, pastas, sites }, como o lerConfig devolve
   trava:      o que o criarTrava devolve
-  executores: { nome_da_acao: async (parametros, cadastro) => {} }
+  executores: { nome_da_acao: async (parametros, cadastro) => frase para a tela, ou nada }
   modoReal:   função que responde true só quando o modo real está valendo
   registrar:  função (acao, resultado)
 */
@@ -71,11 +71,11 @@ function criarAcoes({ cadastro, trava, executores = {}, modoReal, registrar }) {
     if (!modoReal()) return ['simulada', `Simulado: eu ${acao.faria(p, cadastro)}.`];
     if (acao.risco !== 'livre' || !Object.hasOwn(executores, nome)) return ['indisponivel', 'Ainda não faço isso de verdade.'];
     try {
-      await executores[nome](p, cadastro);
-      return ['feita', 'Pronto.'];
+      const frase = await executores[nome](p, cadastro);
+      return ['feita', frase || 'Pronto.'];
     } catch (e) {
       console.warn(`Falha em ${nome}:`, e.message); // o detalhe técnico fica no terminal
-      return ['falhou', 'Não consegui fazer isso.'];
+      return ['falhou', e.aviso || 'Não consegui fazer isso.']; // aviso: motivo escrito para a tela
     }
   }
   return {

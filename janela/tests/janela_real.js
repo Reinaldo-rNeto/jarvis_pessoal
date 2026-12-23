@@ -19,6 +19,7 @@ const abertos = []; // o teste anota os links no lugar de abrir o programa de ve
 shell.openExternal = async (url) => { abertos.push(url); };
 const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-teste-'));
 app.setPath('userData', dados);
+app.setPath('pictures', dados); // o print do teste vai para a pasta temporária
 // Cadastro de mentira, no lugar do config.json: o teste não depende do que está neste PC. O modo real fica ligado de
 // propósito em uma parte, para provar que o pânico segura. Precisa vir antes do main.js.
 const regras = require('../regras'), { medidas } = regras;
@@ -115,6 +116,14 @@ app.whenReady().then(async () => {
     confere('com o pânico nada executa, nem no modo real', /travadas/.test(await pedido('abre o spotify')) && await js('!ocupado'), await fala());
     destravar(); // o Spotify de mentira não existe: a falha prova que o pedido chegou a quem abre de verdade
     confere('no modo real tenta abrir, e avisa que não conseguiu', /^Não consegui/.test(await pedido('abre o spotify')) && await js('!ocupado'), await fala());
+    // Print de verdade: a tela do Ultron fica toda rosa e nenhum ponto rosa pode sair na imagem
+    await js("(()=>{const d=document.createElement('div');d.id='rosa';d.style.cssText='position:fixed;inset:0;z-index:99999;background:#ff00ff';document.body.append(d)})()"); await espera(400);
+    await js("void pedir('tira um print')");
+    confere('print salvo, com aviso', await ate(async () => /^Print salvo/.test(await fala()), 5000), await fala());
+    await js("document.querySelector('#rosa').remove()");
+    const print = require('electron').nativeImage.createFromPath(path.join(dados, 'Ultron', fs.readdirSync(path.join(dados, 'Ultron'))[0])), pontos = print.toBitmap();
+    let rosas = 0; for (let i = 0; i < pontos.length; i += 4000) if (pontos[i] > 240 && pontos[i + 1] < 15 && pontos[i + 2] > 240) rosas++;
+    confere('o Ultron não sai no print', print.getSize().width > 0 && rosas === 0, `${JSON.stringify(print.getSize())}, ${rosas} pontos rosa`);
     config.modoReal = false;
     confere('destravou pela bandeja', !ver().trava.travada() && /^Simulado/.test(await pedido('tira um print')));
     const registro = fs.readFileSync(path.join(dados, 'acoes.jsonl'), 'utf8');
@@ -190,8 +199,10 @@ app.whenReady().then(async () => {
       await js(`void pedir(${JSON.stringify(t)})`); await espera(150);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"), await js("document.querySelector('#txt2').textContent"));
     }
-    await js("falar('Ações travadas. Destrave na bandeja.')");
-    confere('cabe na barra: aviso de trava', await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
+    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.']) {
+      await js(`falar(${JSON.stringify(t)})`);
+      confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
+    }
     await foto(win, 'barra-resposta');
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
