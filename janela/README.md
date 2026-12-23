@@ -63,7 +63,7 @@ Segundo cérebro, escritório e dashboard ficam carregados e abrem dentro da pr�
 
 <table>
 <tr>
-<td width="50%"><img width="100%" src="docs/tela-cheia.jpg" alt="Tela cheia com o núcleo azul no centro e painéis de vidro nas laterais"><br><sub>Tela cheia. PC, clima, agenda e notícias ainda são exemplos.</sub></td>
+<td width="50%"><img width="100%" src="docs/tela-cheia.jpg" alt="Tela cheia com o núcleo azul no centro e painéis de vidro nas laterais"><br><sub>Tela cheia. Clima, agenda e notícias ainda são exemplos.</sub></td>
 <td width="50%"><img width="100%" src="docs/confirmacao.jpg" alt="Núcleo laranja com a pergunta Suspender o PC e os botões Cancelar e Confirmar"><br><sub>Confirmação, com os segundos contando.</sub></td>
 </tr>
 <tr>
@@ -108,6 +108,7 @@ Copy-Item config.exemplo.json config.json
 | Bloquear ou suspender | "bloqueia a tela", "suspende o pc", e confirmo |
 | Achar uma nota | "procura docker no segundo cérebro" |
 | Ver meus projetos | "dashboard da semana" |
+| Saber como está o PC | "como está meu PC?" |
 | Trocar o visual | "ativa o modo bruto", "modo normal" |
 | Parar tudo | `Ctrl+Alt+Backspace` |
 
@@ -135,6 +136,12 @@ Ainda não. Por enquanto, os pedidos são escritos.
 <summary><b>Pesa no PC?</b></summary>
 <br>
 Num notebook com 16 GB e RTX 4050, usou cerca de 500 MB de memória na barra e 1,1 GB na tela cheia, com um quarto da placa de vídeo. Escondido, não usa a placa.
+</details>
+
+<details>
+<summary><b>Os números do painel "Este PC" são de verdade?</b></summary>
+<br>
+Sim, medidos a cada 3 segundos com a tela cheia aberta, e só neste PC. Os da placa de vídeo dependem do driver da NVIDIA; sem ele, aparece um traço no lugar.
 </details>
 
 <details>
@@ -177,6 +184,7 @@ janela/
 ├── preload.js       a ponte entre a tela e o processo principal
 ├── acoes.js         lista de ações, confirmação e trava
 ├── executores.js    o que mexe de verdade no PC
+├── saude.js         mede processador, memória, placa de vídeo e disco
 ├── observadores.js  mantém os dados das áreas atualizados
 ├── acompanhar.py    encerra os coletores junto com o Ultron
 ├── regras.js        tamanhos, configuração e arquivos permitidos
