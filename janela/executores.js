@@ -1,9 +1,9 @@
 /*
   Executores do Ultron: a parte que mexe de verdade no PC. Abre programas, pastas e sites, controla volume e
-  mídia, tira print, fecha programas, bloqueia a tela e suspende o PC.
+  mídia, tira print, anota lembrete, fecha programas, bloqueia a tela e suspende o PC.
 
   O que faz: recebe um pedido já conferido pelo acoes.js e executa. O que abrir sai do cadastro do config.json.
-  Só roda no modo real e com o pânico desligado; quem garante isso é o acoes.js, antes de chamar aqui.
+  Só roda no modo real (menos anotar lembrete, que vale sempre) e com o pânico desligado; quem garante isso é o acoes.js, antes de chamar aqui.
   Fechar, bloquear e suspender só chegam aqui depois do ok, também garantido por ele.
   Como testar:  npm test
 
@@ -54,10 +54,11 @@ function nomeDoPrint(d = new Date()) {
   shell:       o do Electron, com openPath e openExternal
   capturar:    função que devolve o print em PNG
   pastaPrints: onde gravar os prints
+  lembretes:   o que o criarLembretes devolve
   sistema:     quem chama o sistema.ps1
   Cada executor pode devolver a frase que o Ultron mostra. Sem frase, sai "Pronto."
 */
-function criarExecutores({ shell, capturar, pastaPrints, sistema = rodarSistema }) {
+function criarExecutores({ shell, capturar, pastaPrints, lembretes, sistema = rodarSistema }) {
   const volume = async (...pedido) => `Volume em ${await sistema(...pedido)}%.`;
   const midia = (nome) => async () => { await sistema(nome); };
   return {
@@ -96,6 +97,8 @@ function criarExecutores({ shell, capturar, pastaPrints, sistema = rodarSistema 
       await fs.writeFile(path.join(pastaPrints, nomeDoPrint()), imagem, { flag: 'wx' }); // wx: falha em vez de substituir
       return 'Print salvo em Imagens, pasta Ultron.';
     },
+
+    async anotar_lembrete(p) { return lembretes.guardar(p); }, // devolve a frase com o dia e a hora
 
     async fechar_programa({ programa }, { programas }) {
       const { nome, caminho, janela } = programas[programa];

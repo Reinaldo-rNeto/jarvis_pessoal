@@ -23,7 +23,8 @@ app.setPath('pictures', dados); // o print do teste vai para a pasta temporária
 // Cadastro de mentira, no lugar do config.json: o teste não depende do que está neste PC, e os coletores ficam desligados. O modo real fica ligado de
 // propósito em uma parte, para provar que o pânico segura. Precisa vir antes do main.js.
 const regras = require('../regras'), { medidas } = regras;
-regras.lerConfig = () => ({ ...regras.PADRAO, aviso: '', observadores: false, programas: { spotify: { nome: 'Spotify', apelidos: [], caminho: 'C:\\nao-existe\\Spotify.exe', argumentos: [] } } });
+const vault = path.join(dados, 'vault'), notaDosLembretes = path.join(vault, 'pessoal', 'Lembretes.md'); fs.mkdirSync(path.dirname(notaDosLembretes), { recursive: true }); // vault de mentira
+regras.lerConfig = () => ({ ...regras.PADRAO, aviso: '', observadores: false, vault, programas: { spotify: { nome: 'Spotify', apelidos: [], caminho: 'C:\\nao-existe\\Spotify.exe', argumentos: [] } } });
 // Um clique seu no "Sim" durante o teste não pode bloquear nem suspender o PC: aqui essas duas ações só fingem.
 const pecas = require('../executores'), { criarExecutores } = pecas;
 pecas.criarExecutores = (o) => ({ ...criarExecutores(o), bloquear_tela: async () => 'Bloqueio de mentira.', suspender: async () => 'Suspensão de mentira.' });
@@ -46,7 +47,7 @@ pecasAgenda.criarAgenda = () => criarAgenda({ endereco: 'https://calendar.google
   if (caiu) throw new Error('sem internet');
   return 'BEGIN:VCALENDAR\r\n' + compromisso('<img src=x onerror="window.furou=1">Folga') + compromisso('Um compromisso de título bem comprido para conferir se ele para no fim da linha') + compromisso('Três') + compromisso('Quatro') + compromisso('Gravar vídeo', 'T235900') + 'END:VCALENDAR';
 } });
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, abrirNoticia, ver } = require('../main');
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -149,6 +150,15 @@ app.whenReady().then(async () => {
     confere('evento com hora não some atrás dos de dia todo', /23:59Gravar vídeo$/.test(await texto('#agenda')));
     confere('título comprido não sai do painel', await js("(()=>{const p=document.querySelector('#agenda').getBoundingClientRect();return [...document.querySelectorAll('#agenda span')].every((s)=>s.getBoundingClientRect().right<=p.right+1&&s.getBoundingClientRect().height<30)})()"));
     confere('uma área não lê a agenda', !!area && await lerAgenda({ sender: win.webContents, senderFrame: area }) === null);
+    // Lembretes: gravam na nota mesmo no modo simulado, e entram no painel. Às 23:59 para o teste valer a qualquer hora.
+    const nota = () => (fs.existsSync(notaDosLembretes) ? fs.readFileSync(notaDosLembretes, 'utf8') : '');
+    confere('lembrete sem horário: ele pergunta', /^Quando\?/.test(await pedido('me lembra de abrir o <b>Spotify</b>')) && nota() === '', await fala());
+    confere('a resposta completa o lembrete', /^Anotado: hoje, 23:59\. Abrir/.test(await pedido('hoje às 23:59')) && /- \[ \] \d{4}-\d\d-\d\d 23:59 Abrir o <b>Spotify<\/b>\n$/.test(nota()), await fala());
+    confere('o lembrete entra no painel, só como texto', await ate(() => js("[...document.querySelectorAll('#agenda .lembrete span')].map((s)=>s.textContent).join()==='Abrir o <b>Spotify</b>'&&document.querySelectorAll('#agenda .item').length===3"), 2000) && await texto('#agenda-hora') === 'mais 3', await texto('#agenda'));
+    confere('responde quais são os lembretes', await ate(async () => { await pedido('quais meus lembretes?'); return /^Hoje, 23:59\. Abrir/.test(await fala()); }, 2000), await fala());
+    panico(); const antesDaTrava = nota();
+    confere('com as ações travadas não anota', /travadas/.test(await pedido('me lembra de sair amanhã')) && nota() === antesDaTrava, await fala()); destravar();
+    confere('uma área não lê os lembretes', !!area && await lerLembretes({ sender: win.webContents, senderFrame: area }) === null);
     confere('a coluna da direita cabe na tela', await js("document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom<=document.querySelector('.pe').getBoundingClientRect().top"), await js("Math.round(document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom)+' de '+Math.round(document.querySelector('.pe').getBoundingClientRect().top)"));
     await foto(win, 'cheia-noticias');
     confere('uma área não lê clima nem notícias', !!area && await lerFora({ sender: win.webContents, senderFrame: area }) === null);
@@ -271,19 +281,22 @@ app.whenReady().then(async () => {
       mudar('barra'); await espera(200);
     }
 
+    // As respostas de lembrete mais compridas, montadas pelo próprio código
+    const { comAssunto, fraseDosLembretes } = require('../tela/lembrar'), longo = 'Comprar mais material de escritório', dia = 864e5, l = (q) => ({ texto: longo, quando: Date.now() + q });
+    const frasesDeLembrete = [comAssunto('Anotado: segunda, 04/01/2027, 15:00.', longo), comAssunto('Já estava anotado: amanhã, 15:00.', longo), ...[false, true].flatMap((conflito) => [[l(400 * dia)], [l(-dia), l(dia)], [...Array(12).fill(l(-dia)), l(400 * dia)], [l(-9 * dia)]].map((itens) => fraseDosLembretes({ configurada: true, itens, conflito }, 'todos')))];
     // A barra corta com reticências o que não cabe: as respostas curtas precisam aparecer inteiras
     for (const t of ['aumenta o volume', 'bloqueia a tela', 'suspende o pc', 'fecha o spotify', 'volume em 40', 'próxima música', 'desliga o pc']) {
       await js(`void pedir(${JSON.stringify(t)})`); await espera(150);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"), await js("document.querySelector('#txt2').textContent"));
     }
-    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.', 'Fechei a janela. Segue em segundo plano.', 'Ainda aberto. Veja se ele pede para salvar.', 'O tempo acabou. Não fiz nada.', 'Fechar Visual Studio Code?', 'Tudo bem. Processador 100%, memória 89%.', 'Atenção: placa a 100 °C, memória 100% e mais 2.', 'Não consegui medir o PC agora.', '38 °C, pancadas fortes de chuva. Máx. 39 °C.', 'Sem internet. Às 14:05 fazia 28 °C.', 'Acho que não: 5% nas próximas 12 horas.', 'Sem internet, não sei dizer se vai chover.', 'Não consegui buscar as notícias agora.', 'Falta ligar a agenda no config.json.', 'Sem internet. Nada mais na agenda hoje.', 'Sem internet. 12 hoje. Dia todo: Reunião com…', '15:00: Reunião de alinhamento com a equi…']) {
+    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.', 'Fechei a janela. Segue em segundo plano.', 'Ainda aberto. Veja se ele pede para salvar.', 'O tempo acabou. Não fiz nada.', 'Fechar Visual Studio Code?', 'Tudo bem. Processador 100%, memória 89%.', 'Atenção: placa a 100 °C, memória 100% e mais 2.', 'Não consegui medir o PC agora.', '38 °C, pancadas fortes de chuva. Máx. 39 °C.', 'Sem internet. Às 14:05 fazia 28 °C.', 'Acho que não: 5% nas próximas 12 horas.', 'Sem internet, não sei dizer se vai chover.', 'Não consegui buscar as notícias agora.', 'Falta ligar a agenda no config.json.', 'Sem internet. Nada mais na agenda hoje.', 'Sem internet. 12 hoje. Dia todo: Reunião com…', '15:00: Reunião de alinhamento com a equi…', ...frasesDeLembrete, 'Anotado: amanhã, 15:00. A nota tem conflito.', 'Quando? Por exemplo: amanhã às 15h.', 'Lembrar de quê? Peça de novo, com o assunto.', 'Não consegui ler a nota dos lembretes.', 'Esse horário já passou. Quando, então?']) {
       await js(`falar(${JSON.stringify(t)})`);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
     }
     await foto(win, 'barra-resposta');
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,abrirNoticia,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,abrirNoticia,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.

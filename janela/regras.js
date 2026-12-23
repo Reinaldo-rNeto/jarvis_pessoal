@@ -14,8 +14,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-// segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria. observadores: ver observadores.js. clima: ver noticias_clima.js. agenda: ver agenda.js.
-const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, clima: { cidade: 'Recife', latitude: -8.05, longitude: -34.88 }, agenda: '', programas: {}, pastas: {}, sites: {} };
+// segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria. observadores: ver observadores.js. clima: ver noticias_clima.js. agenda: ver agenda.js. vault: ver lembretes.js.
+const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, clima: { cidade: 'Recife', latitude: -8.05, longitude: -34.88 }, agenda: '', vault: '', programas: {}, pastas: {}, sites: {} };
 const BARRA = { largura: 720, altura: 96 }; // espaço reservado no topo; o que sobra fica transparente
 const PAINEL = 430; // altura da barra enquanto ela mostra os aplicativos
 
@@ -80,6 +80,14 @@ function lerAgenda(bruto, erros) {
   return '';
 }
 
+// Pasta do vault, para os lembretes. Errada: fica sem lembretes e entra em "erros".
+function lerVault(bruto, erros) {
+  if (bruto === undefined || bruto === '') return '';
+  if (ehTexto(bruto) && CAMINHO.test(bruto)) return path.normalize(bruto);
+  erros.push('vault');
+  return '';
+}
+
 // Lê o config local. Campo que falta ou veio errado usa o padrão.
 function lerConfig(arquivo) {
   let bruto;
@@ -92,7 +100,7 @@ function lerConfig(arquivo) {
   const erros = [], cadastro = (grupo) => lerCadastro(bruto?.[grupo], grupo, erros);
   const lido = {
     atalho: texto('atalho'), segundoCerebro: texto('segundoCerebro'), atalhoPanico: texto('atalhoPanico'),
-    modoReal: bruto?.modoReal === true, observadores: bruto?.observadores !== false, clima: lerClima(bruto?.clima, erros), agenda: lerAgenda(bruto?.agenda, erros),
+    modoReal: bruto?.modoReal === true, observadores: bruto?.observadores !== false, clima: lerClima(bruto?.clima, erros), agenda: lerAgenda(bruto?.agenda, erros), vault: lerVault(bruto?.vault, erros),
     programas: cadastro('programas'), pastas: cadastro('pastas'), sites: cadastro('sites'),
   };
   return { ...lido, aviso: erros.length ? `Ignorei um cadastro errado no config.json: ${erros.join(', ')}.` : '' };

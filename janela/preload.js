@@ -2,11 +2,11 @@
   Ponte entre a tela e o Electron. É a única porta que a página tem para fora.
 
   O que faz: oferece window.ultron com o mínimo: trocar o estado da janela, pedir o teclado, pedir uma
-  ação no PC, responder a uma confirmação, ler as medidas do PC, o clima, as notícias e a agenda, abrir uma manchete, saber quando o estado mudou e o que houve com um link clicado.
+  ação no PC, responder a uma confirmação, ler as medidas do PC, o clima, as notícias, a agenda e os lembretes, abrir uma manchete, saber quando o estado mudou e o que houve com um link clicado.
 
   Perguntas rápidas:
   - A tela consegue abrir programa ou ler arquivo por aqui? Não. Ela só pede, pelo nome da ação. O main.js
-    confere e decide. Só existem os dez itens abaixo.
+    confere e decide. Só existem os onze itens abaixo.
   - As áreas (segundo cérebro, escritório, dashboard) têm esta ponte? Não. Ela só existe na página principal.
   - Por que não entregar o ipcRenderer inteiro? Porque a página poderia mandar qualquer mensagem.
 */
@@ -21,6 +21,7 @@ contextBridge.exposeInMainWorld('ultron', {
   saude: () => ipcRenderer.invoke('saude'), // só números, em porcentagem e graus; a lista está em saude.js
   noticiasClima: () => ipcRenderer.invoke('noticias-clima'), // textos e números prontos; a lista está em noticias_clima.js
   agenda: () => ipcRenderer.invoke('agenda'), // título e horário dos eventos de hoje; o formato está em agenda.js
+  lembretes: () => ipcRenderer.invoke('lembretes'), // assunto e horário dos abertos; para anotar, é pela acao
   abrirNoticia: (link) => ipcRenderer.send('noticia', String(link)), // só vale link de manchete que veio daqui
   // fn(nome, dados): dados traz o papel de parede, os nomes cadastrados e onde a janela está dentro do monitor
   aoMudar: (fn) => { ipcRenderer.on('mudou', (_e, nome, dados) => fn(nome, dados)); },

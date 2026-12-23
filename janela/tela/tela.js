@@ -15,6 +15,7 @@
     "como está meu pc?"         mede na hora e avisa se algo está no limite
     "como está o tempo?", "vai chover?", "quais as notícias?"
     "o que tenho hoje?"         o próximo compromisso; o painel "Hoje" mostra os outros
+    "me lembra de ligar pro banco amanhã às 15h", "me lembra em 20 minutos de tirar o bolo", "quais meus lembretes?"
     "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
 
@@ -27,6 +28,7 @@
   - Os números do painel são de verdade? Sim, medidos a cada 3 segundos, só com a tela cheia à vista. "—" é sem leitura.
   - E o clima e as notícias? Também, renovados a cada 30 minutos pelo noticias_clima.js. Dado antigo aparece com a hora dele.
   - E a agenda? Vem do Google Agenda, só leitura, pelo agenda.js. O painel tira o que já acabou.
+  - E os lembretes? Ficam na nota pessoal/Lembretes.md do vault. No painel têm uma caixinha e só saem quando você marca na nota.
   - Clicar numa manchete faz o quê? Abre a matéria no navegador, e o Ultron vira barra.
   - O que fica guardado? O modo e a instabilidade, no armazenamento da própria janela.
 */
@@ -34,7 +36,7 @@
 const $ = (s) => document.querySelector(s), corpo = document.body, raiz = document.documentElement;
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const guardado = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
-const lembrar = (k, v) => { try { localStorage.setItem(k, v); } catch { /* segue sem guardar */ } };
+const gravar = (k, v) => { try { localStorage.setItem(k, v); } catch { /* segue sem guardar */ } };
 
 const NOMES = { dormindo: 'Dormindo', ouvindo: 'Ouvindo', pensando: 'Pensando', falando: 'Falando', confirmar: 'Precisa do seu ok', mudo: 'Microfone desligado' };
 const FRASES = {
@@ -69,7 +71,7 @@ function vestir() { raiz.classList.toggle('bruto', ult.bruto); $('#bruto').textC
 function trocarModo(bruto) {
   if (bruto === ult.bruto) return falar(bruto ? 'Já estou no modo bruto.' : 'Já estou no modo normal.');
   ult.bruto = bruto;
-  lembrar('ultron-modo', bruto ? 'bruto' : 'normal');
+  gravar('ultron-modo', bruto ? 'bruto' : 'normal');
   vestir(); chocar(bruto);
   if (area) manda(area, 'modo', bruto ? 'bruto' : 'normal');
   falar(bruto ? 'Modo bruto ativado.' : 'Modo normal. Voltei.');
@@ -80,7 +82,7 @@ function instabilidade(v) {
   v = Math.round(Math.max(0, Math.min(100, v)));
   ult.dose = v * .03;
   $('#inst').value = v; $('#instv').textContent = v + '%';
-  lembrar('ultron-instabilidade', v);
+  gravar('ultron-instabilidade', v);
   return v;
 }
 
@@ -127,6 +129,25 @@ async function contarAgenda() {
   if (ult.estado === 'pensando') falar(fraseDaAgenda(a));
 }
 
+// ---- Lembretes: aqui só se entende o pedido. Quem grava é o processo principal ----
+const lerLembretes = () => window.ultron.lembretes().catch(() => null);
+let semQuando = null; // o lembrete que espera o "quando": { texto, ate }. Vale 1 minuto e só para o próximo pedido.
+async function cuidarDoLembrete(l) {
+  if (l.lista) {
+    ir('pensando');
+    const r = await lerLembretes();
+    if (ult.estado === 'pensando') falar(lembrar.fraseDosLembretes(r, l.lista));
+    return;
+  }
+  if (l.falta === 'texto') return falar('Lembrar de quê? Peça de novo, com o assunto.');
+  if (!l.quando) {
+    semQuando = { texto: l.texto, ate: Date.now() + 60000 };
+    return falar(l.passou ? 'Esse horário já passou. Quando, então?' : 'Quando? Por exemplo: amanhã às 15h.');
+  }
+  await pedirAcao({ acao: 'anotar_lembrete', parametros: { texto: l.texto, quando: l.quando } });
+  mostrarAgenda();
+}
+
 // ---- Confirmação: a pergunta fica na tela por 15 segundos. O prazo que vale é o do processo principal ----
 const contagem = (texto) => document.querySelectorAll('.bt.nao').forEach((b) => { b.textContent = texto; });
 // Tira a pergunta da tela e devolve o código dela, ou null se não havia nenhuma
@@ -158,6 +179,11 @@ function pedir(texto) {
   if (ocupado) return;
   const t = texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim(); // sem acento e em minúsculas
   if (!t) return;
+  // Antes de tudo: o assunto do lembrete pode citar qualquer outro pedido ("me lembra de abrir o spotify às 15h")
+  const incompleto = semQuando; semQuando = null;
+  const quando = incompleto && Date.now() < incompleto.ate ? lembrar.entenderQuando(t) : null;
+  const lembrete = quando ? { ...quando, texto: incompleto.texto } : lembrar.entenderLembrete(texto, t);
+  if (lembrete) return cuidarDoLembrete(lembrete);
   if (/\bmodo (normal|padrao)\b|\b(sai|sair|desativ\w*|deslig\w*|tira\w*)\b.*\bbrut/.test(t)) return trocarModo(false);
   if (/\bmodo brut/.test(t)) return trocarModo(true);
   const num = t.match(/instabilidade\D*(\d{1,3})/), mais = /mais instavel|mais agitado|menos calmo/.test(t), menos = /mais calmo|menos instavel|mais estavel|se acalma/.test(t);
@@ -271,16 +297,19 @@ function escreverFora(d) {
 }
 async function mostrarFora() { if (janela === 'cheia' && !area) escreverFora(await lerFora()); }
 
-// ---- Painel "Hoje": os três próximos. O resto só é contado, para a coluna caber na tela ----
+// ---- Painel "Hoje": compromissos e lembretes, três por vez. O resto só é contado, para a coluna caber na tela ----
 const NO_PAINEL = 3;
-function escreverAgenda(a) {
-  const agora = Date.now(), restam = a && a.eventos ? aindaVale(a.eventos, agora) : [], sobra = restam.length - NO_PAINEL;
-  $('#agenda-hora').textContent = a && a.velho ? quandoFoi(a.quando) : sobra > 0 ? `mais ${sobra}` : '';
-  // Com hora marcada tem preferência: vários avisos de dia todo não podem esconder uma reunião
-  const cabem = new Set([...restam.filter((e) => !e.diaTodo), ...restam.filter((e) => e.diaTodo)].slice(0, NO_PAINEL));
+function escreverAgenda(a, l) {
+  const agora = Date.now(), eventos = a && a.eventos ? aindaVale(a.eventos, agora) : [];
+  const doDia = l && l.itens ? lembrar.abertosHoje(l.itens, agora).map((i) => ({ titulo: i.texto, inicio: i.quando, lembrete: true })) : [];
+  const restam = [...eventos, ...doDia].sort((x, y) => !!y.diaTodo - !!x.diaTodo || x.inicio - y.inicio), sobra = restam.length - NO_PAINEL;
+  $('#agenda-hora').textContent = l && l.conflito ? 'nota com conflito' : a && a.velho ? quandoFoi(a.quando) : sobra > 0 ? `mais ${sobra}` : '';
+  // Com hora marcada tem preferência: avisos de dia todo e lembretes atrasados não podem esconder uma reunião
+  const peso = (e) => (e.diaTodo ? 2 : e.lembrete && e.inicio <= agora ? 1 : 0);
+  const cabem = new Set([...restam].sort((x, y) => peso(x) - peso(y)).slice(0, NO_PAINEL));
   const linhas = restam.filter((e) => cabem.has(e)).map((e) => {
     const linha = document.createElement('div'), hora = document.createElement('time'), titulo = document.createElement('span');
-    linha.className = 'item'; linha.title = e.titulo;
+    linha.className = e.lembrete ? 'item lembrete' : 'item'; linha.title = e.lembrete ? `Lembrete: ${e.titulo}` : e.titulo;
     hora.textContent = e.diaTodo ? 'dia todo' : new Date(e.inicio).toDateString() === new Date(agora).toDateString() ? quandoFoi(e.inicio) : 'segue'; // segue: começou ontem
     titulo.textContent = e.titulo; // nunca vira HTML
     linha.append(hora, titulo);
@@ -289,7 +318,7 @@ function escreverAgenda(a) {
   if (linhas.length) $('#agenda').replaceChildren(...linhas);
   else $('#agenda').textContent = !a || (a.configurada && !a.eventos) ? 'Sem dados ainda' : !a.configurada ? 'Falta ligar no config.json' : a.eventos.length ? 'Nada mais por hoje' : 'Nada marcado';
 }
-async function mostrarAgenda() { if (janela === 'cheia' && !area) escreverAgenda(await lerAgenda()); }
+async function mostrarAgenda() { if (janela === 'cheia' && !area) escreverAgenda(...await Promise.all([lerAgenda(), lerLembretes()])); }
 
 function relogio() {
   if (janela !== 'cheia') return;

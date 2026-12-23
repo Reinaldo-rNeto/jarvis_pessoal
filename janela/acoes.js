@@ -24,6 +24,8 @@
     print (executores.js). Fechar programa, bloquear e suspender só depois do meu ok.
   - Como funciona a confirmação? Vale 15 segundos e uma vez só, para o que foi perguntado. Outro pedido, esconder o
     Ultron ou o pânico cancelam. O prazo é conferido aqui, não na tela. No modo simulado ele nem pergunta.
+  - Alguma ação vale no modo simulado? Só anotar lembrete, que acrescenta uma linha na nota do vault e não mexe no PC. O pânico
+    segura essa também.
   - O modo bruto muda alguma coisa aqui? Não. Este arquivo nem sabe que ele existe.
 */
 'use strict';
@@ -36,8 +38,12 @@ const PRAZO = 15000; // ms para responder a uma confirmação
 const chaveDe = (grupo) => (v, cadastro) => typeof v === 'string' && Object.hasOwn(cadastro[grupo], v);
 const programa = chaveDe('programas'), pasta = chaveDe('pastas'), site = chaveDe('sites');
 const nivel = (v) => Number.isInteger(v) && v >= 0 && v <= 100;
+// Uma linha só, sem caractere de controle: o assunto não consegue criar outra linha na nota
+const assunto = (v) => typeof v === 'string' && v.trim() === v && v !== '' && v.length <= 120 && !/[\p{C}\u2028\u2029]/u.test(v);
+const instante = (v) => Number.isInteger(v) && v > 0 && v < Date.now() + 10 * 366 * 864e5; // até 10 anos; se já passou, o lembretes.js recusa
 
 // risco 'livre': pode executar direto. risco 'confirmar': só depois do meu ok, com a pergunta escrita em "pergunta".
+// noSimulado: executa também no modo simulado.
 const ACOES = {
   abrir_programa: { risco: 'livre', parametros: { programa }, faria: (p, c) => `abriria ${c.programas[p.programa].nome}` },
   abrir_pasta: { risco: 'livre', parametros: { pasta }, faria: (p, c) => `abriria a pasta ${c.pastas[p.pasta].nome}` },
@@ -51,6 +57,7 @@ const ACOES = {
   midia_proxima: { risco: 'livre', parametros: {}, faria: () => 'passaria para a próxima' },
   midia_anterior: { risco: 'livre', parametros: {}, faria: () => 'voltaria para a anterior' },
   tirar_print: { risco: 'livre', parametros: {}, faria: () => 'tiraria um print' },
+  anotar_lembrete: { risco: 'livre', noSimulado: true, parametros: { texto: assunto, quando: instante } },
   fechar_programa: { risco: 'confirmar', parametros: { programa }, faria: (p, c) => `pediria ok para fechar ${c.programas[p.programa].nome}`, pergunta: (p, c) => `Fechar ${c.programas[p.programa].nome}?` },
   bloquear_tela: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para bloquear a tela', pergunta: () => 'Bloquear a tela?' },
   suspender: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para suspender o PC', pergunta: () => 'Suspender o PC?' },
@@ -77,7 +84,7 @@ function criarAcoes({ cadastro, trava, executores = {}, modoReal, registrar, ago
   // O que impede agora, ou null se está liberado. Conferido no pedido e de novo na hora do ok.
   function impedimento(nome, p) {
     if (trava.travada()) return ['travada', 'Ações travadas. Destrave na bandeja.'];
-    if (!modoReal()) return ['simulada', `Simulado: eu ${ACOES[nome].faria(p, cadastro)}.`];
+    if (!modoReal() && !ACOES[nome].noSimulado) return ['simulada', `Simulado: eu ${ACOES[nome].faria(p, cadastro)}.`];
     return Object.hasOwn(executores, nome) ? null : ['indisponivel', 'Ainda não faço isso de verdade.'];
   }
   async function executar(nome, p) {

@@ -32,6 +32,7 @@
   - E o clima e as notícias? Este processo busca, no noticias_clima.js, e entrega só texto. A tela continua sem internet.
     Clicar numa manchete abre a matéria no navegador, só se ela for do próprio site e tiver aparecido na tela.
   - E a agenda? Do mesmo jeito, no agenda.js, e só leitura. O endereço secreto do config.json nunca vai para a tela.
+  - E os lembretes? Ficam numa nota do vault, pelo lembretes.js. Anotar é uma ação da lista, então o pânico também segura.
   - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
     Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
@@ -44,6 +45,7 @@ const { criarAcoes, criarTrava } = require('./acoes');
 const { criarAgenda } = require('./agenda');
 const { capturarTela } = require('./captura');
 const { criarExecutores } = require('./executores');
+const { criarLembretes } = require('./lembretes');
 const { criarNoticiasClima } = require('./noticias_clima');
 const { criarObservadores } = require('./observadores');
 const { criarRegistro } = require('./registro');
@@ -61,7 +63,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors ultron://app; base-uri 'none'; form-action 'none'";
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
-let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
+let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, lembretes = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
 protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true } }]);
@@ -270,6 +272,8 @@ ipcMain.handle('noticias-clima', lerFora);
 async function lerFora(e) { return confiavel(e) ? fora.ler(estado !== 'escondido') : null; } // escondido, não usa a internet
 ipcMain.handle('agenda', lerAgenda);
 async function lerAgenda(e) { return confiavel(e) ? agenda.ler(estado !== 'escondido') : null; }
+ipcMain.handle('lembretes', lerLembretes);
+async function lerLembretes(e) { return confiavel(e) ? lembretes.ler() : null; }
 ipcMain.on('noticia', abrirNoticia);
 function abrirNoticia(e, link) { if (confiavel(e)) abrirFora(fora.materia(link)); }
 ipcMain.on('teclado', (e) => { if (confiavel(e) && naBarra()) { focavel(true); win.focus(); } });
@@ -284,7 +288,8 @@ else {
     const dados = app.getPath('userData'); // fora do projeto e do git
     trava = criarTrava(path.join(dados, 'acoes-travadas'));
     registrar = criarRegistro(path.join(dados, 'acoes.jsonl'));
-    const executores = criarExecutores({ shell, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
+    lembretes = criarLembretes({ vault: config.vault });
+    const executores = criarExecutores({ shell, lembretes, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
     acoes = criarAcoes({ cadastro: config, trava, modoReal, registrar, executores });
     fora = criarNoticiasClima(config.clima);
     agenda = criarAgenda({ endereco: config.agenda });
@@ -318,4 +323,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, abrirNoticia, ver: () => ({ win, estado, config, trava }) };

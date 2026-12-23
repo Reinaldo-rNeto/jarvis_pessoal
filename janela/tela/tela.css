@@ -63,6 +63,7 @@ input { user-select: text; }
 .item:first-of-type { border: 0; padding-top: 0; }
 .item time { color: var(--txt2); width: 44px; flex: none; }
 #agenda .item { align-items: baseline; }
+#agenda .lembrete span::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 8px; border: 1.5px solid var(--txt2); border-radius: 3px; } /* a caixinha separa lembrete de compromisso */
 #agenda time { width: 54px; font-size: 13px; }
 #agenda span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* o título inteiro aparece ao parar o mouse */
 .clima { display: flex; align-items: center; gap: 14px; }

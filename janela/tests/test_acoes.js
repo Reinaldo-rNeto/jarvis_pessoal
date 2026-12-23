@@ -16,7 +16,7 @@ const CADASTRO = {
 const CERTOS = {
   abrir_programa: { programa: 'spotify' }, abrir_pasta: { pasta: 'downloads' }, abrir_site: { site: 'github' },
   volume_aumentar: {}, volume_baixar: {}, volume_definir: { nivel: 40 }, volume_silenciar: {},
-  midia_tocar: {}, midia_pausar: {}, midia_proxima: {}, midia_anterior: {}, tirar_print: {},
+  midia_tocar: {}, midia_pausar: {}, midia_proxima: {}, midia_anterior: {}, tirar_print: {}, anotar_lembrete: { texto: 'Ligar pro banco', quando: 1798135200000 },
   fechar_programa: { programa: 'spotify' }, bloquear_tela: {}, suspender: {},
 };
 // Monta tudo com executores que só anotam. Se algo "rodar", aparece em feitos.
@@ -56,14 +56,22 @@ test('parâmetro inválido e tentativa de injetar comando são barrados', async 
 test('no modo simulado nada executa, e ele diz o que faria', async () => {
   const { acoes, feitos, registros } = montar();
   for (const [nome, p] of Object.entries(CERTOS)) {
+    if (nome === 'anotar_lembrete') continue; // a única exceção, no teste logo abaixo
     const r = await acoes.pedir(nome, p);
     assert.equal(r.resultado, 'simulada', nome);
     assert.match(r.texto, /^Simulado: eu .+\.$/, nome);
   }
   assert.deepEqual(feitos, []);
-  assert.equal(registros.length, Object.keys(CERTOS).length);
+  assert.equal(registros.length, Object.keys(CERTOS).length - 1);
   assert.match((await acoes.pedir('abrir_programa', { programa: 'spotify' })).texto, /abriria Spotify/);
   assert.match((await acoes.pedir('suspender', {})).texto, /pediria ok/);
+});
+test('anotar lembrete é a única que vale no modo simulado, e o assunto não cria outra linha na nota', async () => {
+  assert.deepEqual(Object.keys(ACOES).filter((n) => ACOES[n].noSimulado), ['anotar_lembrete']);
+  const { acoes, feitos } = montar(), certo = CERTOS.anotar_lembrete;
+  assert.equal((await acoes.pedir('anotar_lembrete', certo)).resultado, 'feita');
+  for (const ruim of [{ texto: 'a\n- [ ] b' }, { texto: 'a\u2028b' }, { texto: '' }, { texto: ' a' }, { texto: 'x'.repeat(121) }, { texto: 5 }, { quando: '1' }, { quando: 1.5 }, { quando: NaN }, { quando: 1e15 }, { arquivo: 'x' }]) assert.equal((await acoes.pedir('anotar_lembrete', { ...certo, ...ruim })).resultado, 'barrada', JSON.stringify(ruim));
+  assert.deepEqual(feitos, [['anotar_lembrete', certo]]);
 });
 test('com o pânico ligado nada executa, nem no modo real', async () => {
   for (const real of [false, true]) {

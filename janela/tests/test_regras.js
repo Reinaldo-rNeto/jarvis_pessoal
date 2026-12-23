@@ -143,3 +143,12 @@ test('config: endereço da agenda só do Google, e o errado não aparece no avis
     assert.match(ler(ruim).aviso, /agenda/); assert.doesNotMatch(ler(ruim).aviso, /segredo/);
   }
 });
+
+test('config: o vault precisa ser uma pasta completa deste PC', (t) => {
+  const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-'));
+  t.after(() => fs.rmSync(pasta, { recursive: true }));
+  const arq = path.join(pasta, 'config.json'), ler = (vault) => { fs.writeFileSync(arq, JSON.stringify({ vault })); return lerConfig(arq); };
+  assert.deepEqual([ler('C:/Notas/Vault').vault, ler('C:/Notas/Vault').aviso], ['C:\\Notas\\Vault', '']);
+  assert.deepEqual([ler('').vault, ler(undefined).aviso], ['', '']);
+  for (const ruim of ['Notas', '..\\Notas', '\\\\servidor\\notas', 5, null, {}]) { assert.equal(ler(ruim).vault, '', String(ruim)); assert.match(ler(ruim).aviso, /vault/); }
+});
