@@ -1,18 +1,26 @@
 /*
-  Entende pedidos sobre as áreas: segundo cérebro, escritório e dashboard.
+  Entende pedidos sobre as áreas (segundo cérebro, escritório e dashboard) e sobre as ações no PC.
 
   O que faz: recebe a frase sem acento e em minúsculas, mais a área aberta agora, e diz o que fazer.
   Não mexe na tela; por isso dá para testar sem abrir a janela (npm test).
 
-  O que devolve:
+  O que entenderArea devolve:
     { area, procurar, vista, expediente, diz, continua }   abrir ou comandar essa área
     { fechar: true }                                       fechar a que está aberta
     { fechada: true }                                      pediram para fechar algo que já está fechado
     null                                                   não era com as áreas
 
+  O que entenderAcao devolve (lista: o que está cadastrado no config.json, só nomes e apelidos):
+    { acao, parametros }    o pedido, pronto para o processo principal conferir
+    { duvida: [nomes] }     mais de um cadastro atende por esse nome
+    { semCadastro: nome }   pediram para abrir algo que não está cadastrado
+    { recusa: true }        desligar ou reiniciar, que ele não faz
+    null                    não era uma ação
+
   Perguntas rápidas:
   - "dashboard do second brain" abre qual? O dashboard, falando do Second Brain. Por isso ele é testado primeiro.
   - Quem entende o assunto do dashboard? A própria página dele, que recebe a frase inteira.
+  - Entender errado é perigoso? Não. Aqui só sai um nome de ação; quem confere e decide é o acoes.js.
 */
 'use strict';
 const PEDE = {
@@ -55,4 +63,43 @@ function entenderArea(t, aberta) {
   return cerebro ? { area: 'cerebro' } : null;
 }
 
-if (typeof module !== 'undefined') module.exports = { entenderArea }; // só para o teste no Node
+// Frases inteiras, do começo ao fim, para não pegar pedido que só cita a palavra ("procura print no segundo cérebro")
+const FRASES_DE_ACAO = [
+  ['volume_aumentar', /^(aument|sob)\w* (o )?(volume|som)$/],
+  ['volume_baixar', /^(abaix|baix|diminu|reduz)\w* (o )?(volume|som)$/],
+  ['volume_silenciar', /^((silenci\w*|mut(a|e|ar))( o (som|volume|pc))?|(tir|deslig|cort)\w* o (som|volume))$/],
+  ['midia_tocar', /^(play|(toc|continu|despaus)\w* (a |o )?(musica|som|video))$/],
+  ['midia_pausar', /^(paus\w*( (a |o )?(musica|som|video))?|para (a |o )?(musica|som|video))$/],
+  ['midia_proxima', /^((proxim[ao]|pul(a|e|ar)( (a|essa|esta))?)( (musica|faixa))?|passa\w* (a|de|essa) (musica|faixa))$/],
+  ['midia_anterior', /^((musica|faixa) anterior|volt\w* (a |uma )?(musica|faixa)( anterior)?)$/],
+  ['tirar_print', /^((tir|faz|bat)\w* )?(um |uma |o )?(print|captura|screenshot)( (da|de) tela)?$/],
+  ['bloquear_tela', /^bloque\w* (a |o )?(tela|pc|computador|notebook)$/],
+  ['suspender', /^suspend\w*( o (pc|computador|notebook))?$/],
+];
+const semAcento = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+const ARTIGO = { programa: 'o programa', pasta: 'a pasta', site: 'o site' };
+
+function entenderAcao(t, lista) {
+  if (/\b(deslig\w*|reinici\w*)\b.*\b(pc|computador|maquina|notebook)\b/.test(t)) return { recusa: true };
+  t = t.replace(/^ultron[ ,]*/, '').replace(/[\s,.!?]*(?:\b(?:por favor|pra mim|para mim|agora)\b[\s,.!?]*)*$/, '');
+  if (!t) return null;
+  const v = t.match(/^(?:(?:coloc|bot|poe|deix|defin|aument|sob|abaix|baix|diminu)\w* )?(?:o )?(?:volume|som)\D{0,12}?(\d{1,4}) ?%?$/);
+  if (v) return { acao: 'volume_definir', parametros: { nivel: +v[1] } };
+  const simples = FRASES_DE_ACAO.find(([, frase]) => frase.test(t));
+  if (simples) return { acao: simples[0], parametros: {} };
+
+  // Abrir e fechar: o que vem depois do verbo precisa ser exatamente um nome ou apelido cadastrado
+  const m = t.match(/^(?:(abr[aei]\w*|inici[ae]\w*)|(?:fech|encerr)\w*)\s+(.+)$/), fechar = !!m && !m[1];
+  let alvo = (m ? m[2] : t).replace(/^(?:o|a|os|as|um|uma)\s+/, ''), tipo = fechar ? 'programa' : null;
+  const comTipo = alvo.match(/^(programa|aplicativo|app|pasta|site)\s+(?:(?:do|da|de|dos|das)\s+)?(.+)$/);
+  if (comTipo) { tipo = fechar ? tipo : { aplicativo: 'programa', app: 'programa' }[comTipo[1]] || comTipo[1]; alvo = comTipo[2]; }
+  const achados = lista.filter((i) => (!tipo || i.tipo === tipo) && [i.id, i.nome, ...i.apelidos].some((n) => semAcento(n) === alvo));
+  if (achados.length > 1) {
+    const nomes = achados.map((i) => i.nome), repetido = new Set(nomes).size < nomes.length;
+    return { duvida: repetido ? achados.map((i) => `${ARTIGO[i.tipo]} ${i.nome}`) : nomes };
+  }
+  if (achados.length) return { acao: (fechar ? 'fechar_' : 'abrir_') + achados[0].tipo, parametros: { [achados[0].tipo]: achados[0].id } };
+  return m && !fechar ? { semCadastro: alvo } : null; // "fecha" sem cadastro pode ser com uma área
+}
+
+if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao }; // só para o teste no Node

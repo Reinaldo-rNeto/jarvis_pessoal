@@ -1,8 +1,8 @@
-// Testes de como o Ultron entende pedidos sobre as áreas. Como rodar, na pasta janela: npm test
+// Testes de como o Ultron entende pedidos sobre as áreas e as ações no PC. Como rodar, na pasta janela: npm test
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { entenderArea } = require('../tela/entender');
+const { entenderArea, entenderAcao } = require('../tela/entender');
 
 test('abre cada área pelo nome', () => {
   for (const t of ['mostra o second brain', 'segundo cerebro', 'abre meu cerebro', 'galaxia']) assert.deepEqual(entenderArea(t, null), { area: 'cerebro' }, t);
@@ -33,4 +33,46 @@ test('fecha a área certa', () => {
 });
 test('não rouba os outros pedidos', () => {
   for (const t of ['abre o spotify', 'desliga o pc', 'some', 'tela cheia', '']) for (const a of [null, 'cerebro', 'escritorio', 'dashboard']) assert.equal(entenderArea(t, a), null, `${t} / ${a}`);
+});
+
+const LISTA = [
+  { tipo: 'programa', id: 'spotify', nome: 'Spotify', apelidos: ['música'] },
+  { tipo: 'programa', id: 'chrome', nome: 'Google Chrome', apelidos: ['navegador'] },
+  { tipo: 'programa', id: 'edge', nome: 'Edge', apelidos: ['navegador'] },
+  { tipo: 'pasta', id: 'downloads', nome: 'Downloads', apelidos: [] },
+  { tipo: 'programa', id: 'github', nome: 'GitHub', apelidos: [] },
+  { tipo: 'site', id: 'github', nome: 'GitHub', apelidos: [] },
+];
+test('abre o que está cadastrado, pelo nome ou apelido', () => {
+  const ve = (t) => entenderAcao(t, LISTA);
+  for (const t of ['abre o spotify', 'ultron, abre o spotify', 'abra spotify por favor', 'abrir a musica', 'spotify']) assert.deepEqual(ve(t), { acao: 'abrir_programa', parametros: { programa: 'spotify' } }, t);
+  assert.deepEqual(ve('abre a pasta downloads'), { acao: 'abrir_pasta', parametros: { pasta: 'downloads' } });
+  assert.deepEqual(ve('abre o site do github'), { acao: 'abrir_site', parametros: { site: 'github' } });
+  assert.deepEqual(ve('fecha o spotify'), { acao: 'fechar_programa', parametros: { programa: 'spotify' } });
+});
+test('pedido com mais de um sentido vira pergunta', () => {
+  assert.deepEqual(entenderAcao('abre o navegador', LISTA), { duvida: ['Google Chrome', 'Edge'] });
+  assert.deepEqual(entenderAcao('abre o github', LISTA), { duvida: ['o programa GitHub', 'o site GitHub'] });
+});
+test('o que não está cadastrado é dito pelo nome', () => {
+  assert.deepEqual(entenderAcao('abre o photoshop', LISTA), { semCadastro: 'photoshop' });
+  assert.deepEqual(entenderAcao('abre o spotify & calc.exe', LISTA), { semCadastro: 'spotify & calc.exe' });
+});
+test('entende volume, mídia, print, bloquear e suspender', () => {
+  const casos = {
+    volume_aumentar: ['aumenta o volume', 'sobe o som'], volume_baixar: ['abaixa o volume', 'baixa o som', 'diminui o volume'],
+    volume_silenciar: ['silencia o som', 'tira o som', 'desliga o som', 'muta'],
+    midia_tocar: ['toca a musica', 'continua a musica', 'play'], midia_pausar: ['pausa', 'pausa a musica', 'para a musica'],
+    midia_proxima: ['proxima musica', 'pula essa musica'], midia_anterior: ['musica anterior', 'volta a musica'],
+    tirar_print: ['tira um print', 'print', 'tira print da tela'], bloquear_tela: ['bloqueia a tela', 'bloqueia o pc'], suspender: ['suspende o pc', 'suspender'],
+  };
+  for (const [acao, frases] of Object.entries(casos)) for (const t of frases) assert.deepEqual(entenderAcao(t, []), { acao, parametros: {} }, t);
+  assert.deepEqual(entenderAcao('volume em 40', []), { acao: 'volume_definir', parametros: { nivel: 40 } });
+  assert.deepEqual(entenderAcao('aumenta o volume para 150', []), { acao: 'volume_definir', parametros: { nivel: 150 } }); // quem barra é o processo principal
+});
+test('desligar e reiniciar são recusados', () => {
+  for (const t of ['desliga o pc', 'reinicia o computador', 'ultron, desligar a maquina']) assert.deepEqual(entenderAcao(t, LISTA), { recusa: true }, t);
+});
+test('as ações não roubam os outros pedidos', () => {
+  for (const t of ['', 'fecha', 'volta', 'fecha o dashboard', 'mostra o escritorio', 'dashboard da semana', 'procura print no segundo cerebro', 'procura docker', 'tela cheia', 'some', 'manda eles trabalharem', 'volta pra barra', 'tira do mudo', 'que horas sao']) assert.equal(entenderAcao(t, LISTA), null, t);
 });
