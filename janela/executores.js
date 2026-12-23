@@ -1,7 +1,8 @@
 /*
-  Executores do Ultron: a parte que abre de verdade programas, pastas e sites.
+  Executores do Ultron: a parte que mexe de verdade no PC. Abre programas, pastas e sites, controla volume e
+  mídia e tira print.
 
-  O que faz: recebe um pedido já conferido pelo acoes.js e abre o que está no cadastro do config.json.
+  O que faz: recebe um pedido já conferido pelo acoes.js e executa. O que abrir sai do cadastro do config.json.
   Só roda no modo real e com o pânico desligado; quem garante isso é o acoes.js, antes de chamar aqui.
   Como testar:  npm test
 
@@ -11,14 +12,49 @@
   - Fechar o Ultron fecha o que ele abriu? Não. O programa fica independente.
   - E programa que pede administrador? Não abre, e o Ultron avisa que não conseguiu.
   - "Pronto" garante que o programa está funcionando? Garante que o Windows o iniciou. Depois disso é com ele.
+  - Como o volume e a mídia funcionam? Pelo sistema.ps1, que só aceita as ações da lista dele e um número de 0 a 100.
+  - Onde ficam os prints? Na pasta Ultron, dentro da sua pasta Imagens. Nunca substitui um print antigo.
 */
 'use strict';
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { spawn } = require('node:child_process');
+const { spawn, execFile } = require('node:child_process');
 
-// shell: o do Electron, com openPath e openExternal. Vem de fora para o teste poder usar um de mentira.
-function criarExecutores({ shell }) {
+// Caminho completo, para nunca pegar outro "powershell" que esteja no PATH
+const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+const SEM_PLAYER = 3; // código de saída do sistema.ps1 quando não há player aberto
+
+// Falha com um motivo que a tela pode mostrar. As outras aparecem só como "Não consegui fazer isso."
+const falhaClara = (aviso) => Object.assign(new Error(aviso), { aviso });
+
+// Chama o sistema.ps1 e devolve o que ele escreveu. Os argumentos vão separados, sem shell.
+function rodarSistema(...argumentos) {
+  return new Promise((certo, errado) => {
+    const tudo = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'sistema.ps1'), ...argumentos.map(String)];
+    execFile(POWERSHELL, tudo, { windowsHide: true, timeout: 15000 }, (erro, saida, detalhe) => {
+      if (!erro) return certo(saida.trim());
+      errado(erro.code === SEM_PLAYER ? falhaClara('Não achei nenhum player aberto.') : new Error(detalhe.trim() || erro.message));
+    });
+  });
+}
+
+// "Print 2026-12-23 18-40-05-123.png", na hora do PC
+function nomeDoPrint(d = new Date()) {
+  const n = (v, casas = 2) => String(v).padStart(casas, '0');
+  return `Print ${d.getFullYear()}-${n(d.getMonth() + 1)}-${n(d.getDate())} ${n(d.getHours())}-${n(d.getMinutes())}-${n(d.getSeconds())}-${n(d.getMilliseconds(), 3)}.png`;
+}
+
+/*
+  Tudo o que toca no Windows vem de fora, para o teste poder usar um de mentira:
+  shell:       o do Electron, com openPath e openExternal
+  capturar:    função que devolve o print em PNG
+  pastaPrints: onde gravar os prints
+  sistema:     quem controla volume e mídia
+  Cada executor pode devolver a frase que o Ultron mostra. Sem frase, sai "Pronto."
+*/
+function criarExecutores({ shell, capturar, pastaPrints, sistema = rodarSistema }) {
+  const volume = async (...pedido) => `Volume em ${await sistema(...pedido)}%.`;
+  const midia = (nome) => async () => { await sistema(nome); };
   return {
     abrir_programa: ({ programa }, { programas }) => new Promise((certo, errado) => {
       const { caminho, argumentos } = programas[programa];
@@ -38,7 +74,24 @@ function criarExecutores({ shell }) {
 
     // O endereço já foi conferido ao ler o config: só https, sem usuário nem senha
     abrir_site: ({ site }, { sites }) => shell.openExternal(sites[site].endereco),
+
+    volume_aumentar: () => volume('volume_aumentar'),
+    volume_baixar: () => volume('volume_baixar'),
+    volume_definir: ({ nivel }) => volume('volume_definir', nivel),
+    async volume_silenciar() { await sistema('volume_silenciar'); return 'Som desligado.'; },
+
+    midia_tocar: midia('midia_tocar'),
+    midia_pausar: midia('midia_pausar'),
+    midia_proxima: midia('midia_proxima'),
+    midia_anterior: midia('midia_anterior'),
+
+    async tirar_print() {
+      const imagem = await capturar();
+      await fs.mkdir(pastaPrints, { recursive: true });
+      await fs.writeFile(path.join(pastaPrints, nomeDoPrint()), imagem, { flag: 'wx' }); // wx: falha em vez de substituir
+      return 'Print salvo em Imagens, pasta Ultron.';
+    },
   };
 }
 
-module.exports = { criarExecutores };
+module.exports = { criarExecutores, rodarSistema };

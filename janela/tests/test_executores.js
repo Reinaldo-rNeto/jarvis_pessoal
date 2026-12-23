@@ -1,12 +1,14 @@
-// Testes de como o Ultron abre programas, pastas e sites. Como rodar, na pasta janela: npm test
+// Testes de como o Ultron abre programas, pastas e sites, controla volume e mídia e guarda prints. Como rodar, na pasta janela: npm test
 // O programa aberto aqui é o próprio Node, que só grava um arquivo temporário e fecha. Pasta e site usam um shell de mentira.
+// Volume, mídia e print também são de mentira: o teste não muda o som do PC nem fotografa a tela.
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { criarExecutores } = require('../executores');
+const { ACOES } = require('../acoes');
+const { criarExecutores, rodarSistema } = require('../executores');
 
 function pastaTemporaria(t) {
   const pasta = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-'));
@@ -25,8 +27,36 @@ async function esperarArquivo(arq) {
   throw new Error('o programa não gravou o arquivo');
 }
 
-test('só existem executores para abrir programa, pasta e site', () => {
-  assert.deepEqual(Object.keys(criarExecutores({ shell: shellDeMentira() })).sort(), ['abrir_pasta', 'abrir_programa', 'abrir_site']);
+test('toda ação livre tem executor, e nenhuma das que pedem confirmação', () => {
+  const livres = Object.keys(ACOES).filter((n) => ACOES[n].risco === 'livre');
+  assert.deepEqual(Object.keys(criarExecutores({ shell: shellDeMentira() })).sort(), livres.sort());
+});
+test('volume e mídia chamam a ação certa e dizem como ficou', async () => {
+  const pedidos = [], ex = criarExecutores({ shell: shellDeMentira(), sistema: async (...p) => { pedidos.push(p); return '40'; } });
+  assert.equal(await ex.volume_definir({ nivel: 40 }), 'Volume em 40%.');
+  assert.equal(await ex.volume_aumentar({}), 'Volume em 40%.');
+  assert.equal(await ex.volume_baixar({}), 'Volume em 40%.');
+  assert.equal(await ex.volume_silenciar({}), 'Som desligado.');
+  for (const n of ['midia_tocar', 'midia_pausar', 'midia_proxima', 'midia_anterior']) assert.equal(await ex[n]({}), undefined);
+  assert.deepEqual(pedidos, [['volume_definir', 40], ['volume_aumentar'], ['volume_baixar'], ['volume_silenciar'],
+    ['midia_tocar'], ['midia_pausar'], ['midia_proxima'], ['midia_anterior']]);
+});
+test('o sistema.ps1 recusa ação fora da lista e nível fora de 0 a 100', async () => {
+  // Recusado na conferência, antes de tocar no som
+  for (const p of [['desligar'], ['volume_definir; calc'], ['volume_definir', 101], ['volume_definir', '40; calc']]) await assert.rejects(rodarSistema(...p), p.join(' '));
+});
+test('guarda cada print em um arquivo novo, e falha na captura não cria arquivo', async (t) => {
+  const pastaPrints = path.join(pastaTemporaria(t), 'Imagens', 'Ultron'), base = { shell: shellDeMentira(), pastaPrints };
+  await assert.rejects(criarExecutores({ ...base, capturar: async () => { throw new Error('sem imagem'); } }).tirar_print({}));
+  assert.equal(fs.existsSync(pastaPrints), false);
+  const { tirar_print } = criarExecutores({ ...base, capturar: async () => Buffer.from('imagem') });
+  assert.match(await tirar_print({}), /Imagens/);
+  await new Promise((r) => setTimeout(r, 5));
+  await tirar_print({});
+  const nomes = fs.readdirSync(pastaPrints);
+  assert.equal(nomes.length, 2);
+  for (const n of nomes) assert.match(n, /^Print \d{4}-\d\d-\d\d \d\d-\d\d-\d\d-\d{3}\.png$/);
+  assert.equal(fs.readFileSync(path.join(pastaPrints, nomes[0]), 'utf8'), 'imagem');
 });
 test('abre o programa com os argumentos do cadastro, sem passar por shell', async (t) => {
   const pasta = pastaTemporaria(t), roteiro = path.join(pasta, 'anotar.js'), saida = path.join(pasta, 'saida.json');
