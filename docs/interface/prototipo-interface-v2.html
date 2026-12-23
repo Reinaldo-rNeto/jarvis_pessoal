@@ -8,8 +8,13 @@
                  mesmo fechando e abrindo. Muda a aparencia e o jeito de falar, nunca as confirmacoes de seguranca.
   Abre de verdade?   Ainda nao. Aqui e so a animacao; na versao real quem abre e o servico em Python.
   Os dados sao reais? Nao. Clima, agenda e uso do PC sao exemplos.
+  Segundo cerebro?   Diga "mostra o second brain" (ou segundo cerebro), clique no cartao da direita, no botao da
+                 barra, ou aperte C. Abre na hora porque a galaxia ja fica carregada e parada por tras.
+                 "procura kimball" voa ate a nota; "fecha", "volta" ou Esc fecham.
+                 Ela vem da pasta Projeto_SecondBrain3D, ao lado desta: nenhuma nota fica neste arquivo.
   O microfone grava?  Nao. "Meu microfone" so mede o volume, na memoria, pra mexer o nucleo.
   ONDE MEXER
+    GALAXIA  caminho da pagina do Second Brain 3D
     APPS   lista de aplicativos e as palavras que chamam cada um
     ES     cor, velocidade e forca de cada estado
     FORMA  as duas formas do nucleo: padrao e busca
@@ -54,6 +59,13 @@ button,input{font:inherit;color:inherit}button{background:none;border:0;cursor:p
 .mini .app{z-index:5;width:46px;height:46px;margin:-23px}.mini .app span{display:none}.mini .app.certo .volta circle{transition-duration:.22s}.mini .app svg:not(.volta){width:21px;height:21px}.mini .cheia,.mini .fala,.mini>.fundo{display:none}
 .ponto{position:fixed;top:0;left:50%;width:120px;height:4px;transform:translateX(-50%);border-radius:0 0 6px 6px;background:var(--cor)}
 .mic{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);flex:none}.mic svg,.doca svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+/* segundo cerebro: a galaxia ocupa a tela, o nucleo encolhe pro canto e continua ouvindo */
+#cerebro{position:fixed;inset:0;width:100%;height:100%;border:0;background:#030306;opacity:0;pointer-events:none;z-index:4;transform:scale(.94);transition:opacity .18s,transform .5s cubic-bezier(.2,.8,.2,1)}
+.cerebro #cerebro{opacity:1;pointer-events:auto;transform:none}.cerebro .cheia,.cerebro .barra,.cerebro .ponto,.cerebro #janela{visibility:hidden}
+body.cerebro #c{z-index:5;inset:auto auto 74px 20px;left:20px;top:auto;bottom:74px;width:92px;height:92px;opacity:1}
+body.cerebro .fala{display:block;z-index:5;left:120px;bottom:98px;transform:none;text-align:left;width:min(400px,calc(100vw - 150px));min-width:0;transition:opacity .6s}.cerebro .fala p{font-size:16px;min-height:0;margin:0}.cerebro.quieto .fala{opacity:0}
+.cerebro .pe [data-k],.cerebro #um,.cerebro #mic,.cerebro #tela{display:none}
+button.painel{display:grid;grid-template-columns:44px 1fr;gap:0 14px;align-items:center;text-align:left;width:100%;transition:border-color .2s}button.painel:hover{border-color:var(--cor)}button.painel svg{grid-row:1/3;width:44px;height:44px;fill:none;stroke:var(--cor);stroke-width:1.3;stroke-linecap:round}button.painel b{font-weight:600}button.painel small{color:var(--txt2);font-size:13px}
 /* rodape do prototipo */
 .pe{position:fixed;left:24px;right:24px;bottom:20px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;z-index:6}.pe form{display:flex;gap:6px}.pe input[type=text]{width:260px;padding:10px 14px;border-radius:11px;background:#10142a;border:1px solid var(--linha)}.pe input::placeholder{color:#8f98c0}
 .pe button{padding:10px 13px;border-radius:11px;background:rgba(160,175,255,.12);font-size:14px}.pe button[aria-pressed=true],.pe .forte{background:var(--cor);color:#080a18;font-weight:650}.pe .fim{margin-left:auto}
@@ -69,10 +81,10 @@ button,input{font:inherit;color:inherit}button{background:none;border:0;cursor:p
 <section id="janela" hidden><header></header><p>Aqui abre o aplicativo de verdade</p></section>
 <canvas id="c"></canvas><div id="raio"></div>
 <section class="cheia"><div class="col"><div><div class="hora" id="hora"></div><p id="data"></p></div><div class="painel vidro"><h2>Este PC (exemplo)</h2><div id="pc"></div></div><div class="painel vidro"><h2><label for="inst">Instabilidade</label><b id="instv"></b></h2><input type="range" id="inst" min="0" max="100"><div class="pontas"><span>Calmo</span><span>Fora de controle</span></div></div></div>
-<div class="col dir"><div class="painel vidro"><h2>Recife (exemplo)</h2><div class="clima"><strong>27°</strong><p>Céu limpo<br>Máx. 31°, mín. 24°</p></div></div><div class="painel vidro"><h2>Hoje (exemplo)</h2><div class="item"><time>09:00</time>Reunião com o time</div><div class="item"><time>14:30</time>Testar a carga no homolog</div><div class="item"><time>20:00</time>Gravar narração do canal</div></div><div class="painel vidro"><h2>Notícias (exemplo)</h2><div class="item">Manchete de tecnologia número um</div><div class="item">Manchete sobre jogos número dois</div></div></div></section>
+<div class="col dir"><button class="painel vidro" onclick="abrirCerebro()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/><path d="M20.500 11h.01M4 19h.01M18 18.500h.01M4.500 4.500h.01"/></svg><b>Segundo cérebro</b><small id="cerest">Carregando</small></button><div class="painel vidro"><h2>Recife (exemplo)</h2><div class="clima"><strong>27°</strong><p>Céu limpo<br>Máx. 31°, mín. 24°</p></div></div><div class="painel vidro"><h2>Hoje (exemplo)</h2><div class="item"><time>09:00</time>Reunião com o time</div><div class="item"><time>14:30</time>Testar a carga no homolog</div><div class="item"><time>20:00</time>Gravar narração do canal</div></div><div class="painel vidro"><h2>Notícias (exemplo)</h2><div class="item">Manchete de tecnologia número um</div><div class="item">Manchete sobre jogos número dois</div></div></div></section>
 <div class="fala" aria-live="polite"><small id="est"></small><p id="txt"></p><div class="confirma" id="conf" hidden><button class="bt" onclick="ir('falando','Certo, não desliguei nada.')">Cancelar</button><button class="bt sim" onclick="ir('falando','Combinado. Aqui eu só finjo que desligo.')">Confirmar</button></div></div>
-<div class="ponto" hidden></div><div class="barra vidro"><p id="txt2"></p><button class="mic" aria-label="Desligar o microfone" title="Desligar o microfone" onclick="ir(E=='mudo'?'dormindo':'mudo')"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
-<nav class="pe"><form id="pedido"><input type="text" id="cmd" placeholder="Ultron, abre o Spotify" aria-label="Pedido para o Ultron" autocomplete="off"><button class="forte">Pedir</button></form><button id="um">Abrir um app</button><button id="bruto"></button><button class="fim" id="tela">Ver na barra</button></nav>
+<div class="ponto" hidden></div><div class="barra vidro"><p id="txt2"></p><button class="mic" aria-label="Abrir o segundo cérebro" title="Segundo cérebro (C)" onclick="abrirCerebro()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/><path d="M20.500 11h.01M4 19h.01M18 18.500h.01M4.500 4.500h.01"/></svg></button><button class="mic" aria-label="Desligar o microfone" title="Desligar o microfone" onclick="ir(E=='mudo'?'dormindo':'mudo')"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
+<nav class="pe"><form id="pedido"><input type="text" id="cmd" placeholder="Ultron, abre o Spotify" aria-label="Pedido para o Ultron" autocomplete="off"><button class="forte">Pedir</button></form><button id="um">Abrir um app</button><button id="cer">Segundo cérebro</button><button id="bruto"></button><button class="fim" id="tela">Ver na barra</button></nav>
 <script>
 const $=q=>document.querySelector(q),corpo=document.body,calmo=matchMedia('(prefers-reduced-motion: reduce)').matches,espera=ms=>new Promise(r=>setTimeout(r,ms));
 const APPS=[
@@ -88,7 +100,7 @@ const APPS=[
 const ES={dormindo:['Dormindo',.03,.16,.42,'Diga "Ultron" em qualquer frase.'],ouvindo:['Ouvindo',.12,.5,.95,'"...preciso separar as coisas de amanhã, Ultron"'],pensando:['Pensando',.2,1.8,1.05,'Olhando sua agenda e suas tarefas.'],falando:['Falando',.16,.75,1.15,'Amanhã você tem reunião às nove. Quer que eu te lembre às oito e meia?'],confirmar:['Precisa do seu ok',.07,.35,1.05,'Você pediu para desligar o PC. Posso continuar?',[1,.68,.22],[1,.5,.14]],mudo:['Microfone desligado',.02,.05,.42,'Não estou ouvindo. Clique no microfone para voltar.',[.5,.51,.56],[.42,.43,.48]]};
 // k tamanho, y posicao do centro (0 topo, 1 base), an raio do anel, al forca do anel, arc forca dos arcos
 const FORMA={padrao:{k:.74,y:.39,an:.84,al:1,arc:0},busca:{k:.98,y:.9,an:1.5,al:0,arc:1},mini:{k:.86,y:.5,an:.84,al:1.2,arc:0},miniBusca:{k:.8,y:1,an:1.5,al:0,arc:1}},ARCO=[.86,1.17,1.5];
-let E='dormindo',mini=false,busca=false,vol=0,micr=null,cur=[.03,.16,.42],cA=[.26,.55,1],cB=[.35,.25,1],F={...FORMA.padrao},fase=0,ant=0,some,ocupado=false,ap=0,alvo=-1,foco=0,sm=7;const R=()=>(sm=(sm*16807)%2147483647)/2147483647;
+let E='dormindo',mini=false,busca=false,cer=false,vol=0,micr=null,cur=[.03,.16,.42],cA=[.26,.55,1],cB=[.35,.25,1],F={...FORMA.padrao},fase=0,ant=0,some,ocupado=false,ap=0,alvo=-1,foco=0,sm=7;const R=()=>(sm=(sm*16807)%2147483647)/2147483647;
 function dizer(n,t){$('#est').textContent=n;$('#txt').textContent=t;$('#txt2').textContent=t}
 function ir(k,t){E=k;dizer(ES[k][0],t||(bruto&&BRUTAS[k])||ES[k][4]);$('#conf').hidden=k!='confirmar';document.documentElement.style.setProperty('--cor',k=='confirmar'?'#ffb03a':k=='mudo'?'#a5a7b3':bruto?'#ff5a4b':'#8c92ff');document.querySelectorAll('[data-k]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.k==k));barra()}
 // --- Modo bruto: so muda quando voce pede, e fica guardado ----------------------------------
@@ -96,12 +108,12 @@ const CORES={normal:[[.36,.6,1],[.4,.22,1]],bruto:[[1,.3,.16],[.92,.015,.05]]},B
 let bruto=false,onda=1;try{bruto=localStorage.getItem('ultron-modo')=='bruto'}catch{}
 function vestir(){document.documentElement.classList.toggle('bruto',bruto);$('#bruto').textContent=bruto?'Modo normal':'Modo bruto'}
 function trocarModo(b){if(b==bruto){ir('falando',b?'Já estou no modo bruto.':'Já estou no modo normal.');return}bruto=b;try{localStorage.setItem('ultron-modo',b?'bruto':'normal')}catch{}vestir();onda=0;pulso=b?2.2:1;choque=b?.75:.25;ir('falando',b?'Modo bruto ativado.':'Modo normal. Voltei.')}
-function barra(){clearTimeout(some);const on=mini&&(E!='dormindo'||busca);$('.barra').classList.toggle('on',on);corpo.classList.toggle('some',mini&&!on);$('.ponto').hidden=!mini||on}
-function modo(m){mini=m;corpo.classList.toggle('mini',m);$('.mesa').hidden=!m;$('#tela').textContent=m?'Ver em tela cheia':'Ver na barra';if(!m)$('#janela').hidden=true;F={...forma()};medir();barra()}
-const forma=()=>FORMA[mini?(busca?'miniBusca':'mini'):(busca?'busca':'padrao')];
+function barra(){clearTimeout(some);const on=mini&&(E!='dormindo'||busca);$('.barra').classList.toggle('on',on);corpo.classList.toggle('some',!cer&&mini&&!on);$('.ponto').hidden=!mini||on}
+function modo(m){if(cer)fecharCerebro(true);mini=m;corpo.classList.toggle('mini',m);$('.mesa').hidden=!m;$('#tela').textContent=m?'Ver em tela cheia':'Ver na barra';if(!m)$('#janela').hidden=true;F={...forma()};medir();barra()}
+const forma=()=>FORMA[cer?'mini':mini?(busca?'miniBusca':'mini'):(busca?'busca':'padrao')];
 // --- A sequencia de abrir um aplicativo ---------------------------------------------------
 const icones=APPS.map(([n,,s],i)=>{const d=document.createElement('div');d.className='app';d.innerHTML=`<svg viewBox="0 0 24 24">${s}</svg><svg class="volta" viewBox="0 0 36 36"><circle cx="18" cy="18" r="15.915" fill="none"/></svg><span>${n}</span>`;corpo.append(d);return{d,o:i%3,b:[2.55,1.98,2.3,1.57,1.16,1.72,.6,.58][i],x:0,y:0}});
-async function abrir(i){if(ocupado)return;ocupado=true;const n=APPS[i][0],q=mini?.33:calmo?.5:1; // na barra: cerca de 1 segundo
+async function abrir(i){if(ocupado)return;if(cer)fecharCerebro(true);ocupado=true;const n=APPS[i][0],q=mini?.33:calmo?.5:1; // na barra: cerca de 1 segundo
  $('#janela').hidden=true;alvo=-1;foco=0;ir('pensando','Procurando: '+n);busca=true;corpo.classList.add('busca');if(mini)F={...forma(),arc:0};medir();barra();
  await espera(1250*q);                                                     // 1. arcos e icones aparecem
  const cam=[(i+3)%8,(i+6)%8,(i+1)%8,(i+5)%8,i];                             // 2. a luz passa por alguns e para no certo
@@ -117,14 +129,39 @@ $('#pedido').onsubmit=e=>{e.preventDefault();if(ocupado)return;const t=$('#cmd')
  // "mais instavel", "fica mais calmo", "instabilidade em 80"
  const num=t.match(/instabilidade\D*(\d{1,3})/),mais=/mais instavel|mais agitado|menos calmo/.test(t),menos=/mais calmo|menos instavel|mais estavel|se acalma/.test(t);
  if(num||mais||menos){$('#cmd').value='';const v=instabilidade(num?+num[1]:+$('#inst').value+(mais?20:-20));return ir('falando',v==100?'Instabilidade no máximo.':v==0?'Totalmente calmo.':`Instabilidade em ${v}%.`)}
+ if(pedidoCerebro(t)){$('#cmd').value='';return}
  const ps=t.split(/[^a-z0-9]+/),i=APPS.findIndex(a=>a[1].some(w=>ps.includes(w)));if(i<0)ir('falando','Não achei esse aplicativo. Nesta maquete eu conheço: '+APPS.map(a=>a[0].toLowerCase()).join(', ')+'.');else abrir(i)};
+// --- Segundo cerebro: a galaxia fica carregada e parada num iframe; abrir e so mandar ela desenhar ----------
+// Botao, tecla e pedido (digitado aqui, falado na versao real) usam as mesmas funcoes: abrirCerebro e fecharCerebro.
+const GALAXIA=new URLSearchParams(location.search).get('galaxia')||'../../../Projeto_SecondBrain3D/index.html',gal=document.createElement('iframe');
+let galPronta=false,galFalhou=false,querAbrir='',quieta,parar;gal.id='cerebro';gal.title='Segundo cérebro';gal.tabIndex=-1;gal.setAttribute('aria-hidden','true');
+const manda=(tipo,texto)=>gal.contentWindow&&gal.contentWindow.postMessage({sb3d:tipo,texto},'*'),semGal='Não encontrei o Second Brain 3D. A pasta Projeto_SecondBrain3D precisa estar ao lado da minha.';
+setTimeout(()=>{gal.src=GALAXIA+(GALAXIA.includes('?')?'&':'?')+'embutido=1';corpo.append(gal);setTimeout(()=>{if(!galPronta){galFalhou=true;$('#cerest').textContent='Não encontrado';if(querAbrir){querAbrir='';ir('falando',semGal)}}},15000)},500); // depois do nucleo, pra nao atrasar a abertura dele
+addEventListener('message',e=>{if(e.source!==gal.contentWindow||!e.data)return;const m=e.data.sb3d; // so escuta o proprio iframe
+ if(m=='pronto'){galPronta=true;galFalhou=false;$('#cerest').textContent='Pronto, abre na hora';if(querAbrir){const q=querAbrir;querAbrir='';abrirCerebro(q==' '?'':q)}}
+ if(m=='visivel')corpo.dataset.visivel=performance.now();
+ if(m=='fechar'&&cer)fecharCerebro();if(m=='achou'&&cer)falaCer(e.data.sim?'Achei. Está no centro da tela.':'Não achei nenhuma nota com isso.')});
+function falaCer(t){ir('falando',t);corpo.classList.remove('quieto');clearTimeout(quieta);quieta=setTimeout(()=>{if(cer){corpo.classList.add('quieto');if(E=='falando')ir('dormindo')}},4500)} // fala e sai da frente
+function abrirCerebro(procura){if(ocupado)return;if(!galPronta){if(galFalhou)return ir('falando',semGal);querAbrir=procura||' ';return ir('pensando','Ainda estou carregando. Abro em um instante.')}
+ clearTimeout(parar);clearTimeout(some);const ja=cer;manda('mostrar');
+ if(!ja){cer=true;corpo.classList.add('cerebro');$('#cer').textContent='Fechar galáxia';gal.removeAttribute('aria-hidden');onda=0;F={...forma()};medir();barra()}
+ if(procura){manda('procurar',procura);falaCer('Procurando '+procura+'.')}else falaCer(ja?'Já está na tela.':bruto?'Seu segundo cérebro. O primeiro é por sua conta.':'Seu segundo cérebro está na tela.')}
+function fecharCerebro(calado){querAbrir='';if(!cer)return;cer=false;clearTimeout(quieta);corpo.classList.remove('cerebro','quieto');$('#cer').textContent='Segundo cérebro';gal.setAttribute('aria-hidden','true');if(document.activeElement==gal)gal.blur();F={...forma()};medir();
+ parar=setTimeout(()=>manda('pausar'),260);if(!calado)ir(mini?'dormindo':'falando',mini?'':'Fechei. É só chamar de novo.');barra()} // espera sumir antes de parar de desenhar
+// Entende o pedido ja sem acento e em minusculas. Devolve true quando era com a galaxia
+function pedidoCerebro(t){const NOME=/\b(second|secon|sekond|segundo|meu)[ -]?(brain|brein|brei|cerebro)\b|\bgalaxia\b/,fala=NOME.test(t);if(!fala&&!cer)return false;
+ if(/\b(fech\w*|volt\w*|sai|sair|escond\w*|tir[ae]\w*)\b/.test(t)){if(cer)fecharCerebro();else ir('falando','Ele já está fechado.');return true}
+ const p=t.match(/\b(?:procur\w*|busc\w*|ach[ae]\w*|encontr\w*|(?:mostr\w*|abr\w*) a nota)\s+(.+)/);
+ if(p){const q=p[1].replace(NOME,' ').replace(/^(?:(?:a|uma|as|notas?|por|sobre|de|do|da)\s+)+/,'').replace(/[\s,.]*(?:\b(?:no|na|nas|do|ao|pra|mim|por favor|ultron)\b[\s,.]*)+$/,'').trim();if(q){abrirCerebro(q);return true}}
+ if(fala){abrirCerebro();return true}return false}
+$('#cer').onclick=()=>cer?fecharCerebro():abrirCerebro();
 $('#bruto').onclick=()=>{if(!ocupado)trocarModo(!bruto)};let vez=1;$('#um').onclick=()=>abrir(vez++%8);$('#tela').onclick=()=>{if(ocupado)return;modo(!mini);if(mini&&E=='dormindo')ir('ouvindo')};
 const fim=$('#tela');for(const k in ES){const b=document.createElement('button');b.textContent={confirmar:'Seu ok',mudo:'Mudo'}[k]||ES[k][0];b.dataset.k=k;b.onclick=()=>ocupado||ir(k);fim.before(b)}
-const bm=document.createElement('button');bm.textContent='Meu microfone';bm.setAttribute('aria-pressed',false);bm.onclick=async()=>{if(micr){micr.s.getTracks().forEach(t=>t.stop());micr.x.close();micr=null}else try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),x=new AudioContext(),a=x.createAnalyser();a.fftSize=512;x.createMediaStreamSource(s).connect(a);micr={s,x,a,b:new Float32Array(512)};if(E=='dormindo'||E=='mudo')ir('ouvindo')}catch{bm.textContent='Microfone bloqueado'}bm.setAttribute('aria-pressed',!!micr)};fim.before(bm);
+const bm=document.createElement('button');bm.textContent='Meu microfone';bm.id='mic';bm.setAttribute('aria-pressed',false);bm.onclick=async()=>{if(micr){micr.s.getTracks().forEach(t=>t.stop());micr.x.close();micr=null}else try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),x=new AudioContext(),a=x.createAnalyser();a.fftSize=512;x.createMediaStreamSource(s).connect(a);micr={s,x,a,b:new Float32Array(512)};if(E=='dormindo'||E=='mudo')ir('ouvindo')}catch{bm.textContent='Microfone bloqueado'}bm.setAttribute('aria-pressed',!!micr)};fim.before(bm);
 // Instabilidade: vai de 0 a 100, muda pelo painel ou por voz, e fica guardada
 function instabilidade(v){v=Math.round(Math.max(0,Math.min(100,v)));dose=v*.03;$('#inst').value=v;$('#instv').textContent=v+'%';try{localStorage.setItem('ultron-instabilidade',v)}catch{}return v}
 $('#inst').oninput=e=>instabilidade(+e.target.value);
-addEventListener('keydown',e=>{if(e.target.tagName!='INPUT'&&e.key.toLowerCase()=='f')$('#tela').click()});
+addEventListener('keydown',e=>{if(e.key=='Escape'&&cer)return fecharCerebro();if(e.target.tagName=='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();if(k=='f')$('#tela').click();if(k=='c')$('#cer').click()});
 const PC=[['Processador',18],['Memória',61],['Placa de vídeo',24],['Memória de vídeo',38],['Disco',47]];$('#pc').innerHTML=PC.map(p=>`<div class="med">${p[0]}<b></b><i></i></div>`).join('')+'<div class="med" style="margin:0">Temperatura<b>58 °C</b></div>';
 function tic(){const d=new Date(),t=d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});$('#hora').textContent=d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});$('#data').textContent=t[0].toUpperCase()+t.slice(1);document.querySelectorAll('#pc .med').forEach((m,i)=>{if(!PC[i])return;const v=Math.round(PC[i][1]+(i<3?Math.random()*7-3:0));m.querySelector('b').textContent=v+'%';m.querySelector('i').style.setProperty('--v',v+'%')})}tic();setInterval(tic,2000);
 // --- Nucleo: malha, rede neural, brilho, anel de voz e arcos --------------------------------
@@ -166,7 +203,7 @@ function quadro(ms){requestAnimationFrame(quadro);const dt=Math.min(.05,(ms-ant)
  const s=ES[E],f=1-Math.pow(.02,dt),rap=mini?2.8:1,fl=1-Math.pow(.006,dt*rap),al=forma();cur=mist(cur,s.slice(1,4),f);cA=mist(cA,s[5]||CORES[bruto?'bruto':'normal'][0],f);cB=mist(cB,s[6]||CORES[bruto?'bruto':'normal'][1],f);for(const k in F)F[k]+=(al[k]-F[k])*fl;
  let av=0;if(micr&&E!='mudo'){micr.a.getFloatTimeDomainData(micr.b);let m=0;for(const z of micr.b)m+=z*z;av=Math.min(1,Math.sqrt(m/512)*7)}else if(E=='falando')av=Math.max(0,.42+.4*Math.sin(ms/95)*Math.sin(ms/310)+.22*Math.sin(ms/47));else if(E=='ouvindo')av=.12+.12*Math.max(0,Math.sin(ms/240)*Math.sin(ms/900));
  vol+=(av-vol)*Math.min(1,dt*13);fase+=dt*cur[1]*(calmo?.25:1.6);viver(dt);const W=cv.width,H=cv.height;if(!W)return;
- const cw=cr.width,ch=cr.height;S=mini?Math.min(cw,ch)/2:Math.min(ch/2,busca?1e9:Math.max(190,(cw-(cw>820?640:0))/1.7));cx=cw/2;cy=ch*F.y;const px=2*S/cw,py=2*S/ch,ox=ins*.007*Math.sin(ms/410)*Math.sin(ms/1130)+Math.max(0,ins-.7)*.0035*Math.sin(ms/23)*Math.sin(ms/310),oy=1-2*F.y+ins*.009*Math.sin(ms/530+1)*Math.sin(ms/970);
+ const cw=cr.width,ch=cr.height;S=mini||cer?Math.min(cw,ch)/2:Math.min(ch/2,busca?1e9:Math.max(190,(cw-(cw>820?640:0))/1.7));cx=cw/2;cy=ch*F.y;const px=2*S/cw,py=2*S/ch,ox=ins*.007*Math.sin(ms/410)*Math.sin(ms/1130)+Math.max(0,ins-.7)*.0035*Math.sin(ms/23)*Math.sin(ms/310),oy=1-2*F.y+ins*.009*Math.sin(ms/530+1)*Math.sin(ms/970);
  const usa=b=>{g.bindBuffer(g.ARRAY_BUFFER,b.b);g.vertexAttribPointer(0,4,g.FLOAT,false,0,0)},geral=U=>{g.useProgram(U.P);g.uniform1f(U.t,fase);g.uniform1f(U.a,cur[0]);g.uniform1f(U.v,vol+pulso*.1*ins);g.uniform1f(U.esc,F.k*(1+pulso*.13*Math.min(ins,1.7)+.012*ins*Math.sin(ms/730)));g.uniform1f(U.tt,ms/1000%5000);g.uniform1f(U.ins,ins);g.uniform1f(U.fal,calmo?0:falha*Math.min(1,ins*1.2));g.uniform2f(U.asp,px/2*1,py/2*1);g.uniform2f(U.off,ox,oy);g.uniform3f(U.A,...cA);g.uniform3f(U.B,...cB)};
  g.viewport(0,0,W,H);g.clear(g.COLOR_BUFFER_BIT);geral(T);g.uniform2f(T.asp,px,py);const luz=cur[2]*(1+Math.min(ins,1.8)*pulso*.4+Math.min(ins,1.6)*.12*Math.sin(ms/61)*Math.sin(ms/233));g.uniform1f(T.l,luz);g.uniform1f(T.br,.3);g.uniform1f(T.onda,calmo?1:onda);g.uniform1f(T.an,F.an);g.uniform1f(T.al,F.al);g.uniform2f(T.tam,W,H);usa(B.tela);g.drawArrays(g.TRIANGLES,0,3);
  geral(V);g.uniform2f(V.asp,px,py);const pt=2*S/cw*W;
