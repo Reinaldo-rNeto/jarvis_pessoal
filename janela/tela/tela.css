@@ -1,0 +1,12 @@
+/* Visual provisório da parte 1. Só as cores já são as do Ultron; o vidro e o núcleo entram na parte 2. */
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: transparent; overflow: hidden; font: 15px "Segoe UI", sans-serif; color: #e6e9ff; }
+body { display: flex; justify-content: center; align-items: flex-start; padding: 12px; }
+main { display: flex; gap: 10px; align-items: center; width: 100%; max-width: 680px; height: 64px; padding: 0 14px; border-radius: 32px; background: #141832; border: 1px solid #4a55a8; }
+body.cheia { align-items: center; background: #0a0c1c; }
+#pulso { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #7c8cff; }
+form { flex: 1; min-width: 0; }
+input, button { font: inherit; color: inherit; height: 44px; border-radius: 22px; border: 1px solid #4a55a8; background: #1e2450; padding: 0 16px; }
+input { width: 100%; }
+button { flex: none; cursor: pointer; }
+input:focus-visible, button:focus-visible { outline: 2px solid #aab4ff; outline-offset: 2px; }
