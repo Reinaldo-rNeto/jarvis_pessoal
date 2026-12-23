@@ -1,0 +1,10 @@
+# Pacotes do teste de detecção do nome "Ultron" (versões testadas em 23/12/2026)
+faster-whisper==1.2.1
+ctranslate2==4.9.4
+onnxruntime==1.32.0
+sounddevice==0.5.6
+numpy==2.5.5
+psutil==7.2.2
+# bibliotecas CUDA usadas pela placa NVIDIA
+nvidia-cublas-cu12==12.9.2.10
+nvidia-cudnn-cu12==9.29.0.40
