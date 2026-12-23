@@ -174,7 +174,13 @@ const lembrar = (() => {
     const contas = conflito ? [conflito] : itens.length === 1 ? [] : [...(proximo && atrasados ? [`${total}, ${atrasados} atrasado${atrasados > 1 ? 's' : ''}. `] : []), `${total}. `];
     return comAssunto((contas.find((c) => c.length + dia.length + 6 <= CABE) ?? '') + dia, este.texto);
   }
-  return { entenderLembrete, entenderQuando, quandoSera, comAssunto, abertosHoje, fraseDosLembretes };
+  // O aviso que desce sozinho. aviso: { tipo, titulo, quando }, como o avisos.js entrega.
+  function fraseDoAviso({ tipo, titulo, quando }, agora = Date.now()) {
+    const dito = quandoSera(quando, agora), hora = dito.replace(/^hoje, /, '');
+    if (tipo === 'evento') return comAssunto(`Agenda, ${hora}:`, titulo);
+    return comAssunto(hora === dito ? `Atrasado: ${dito}.` : `Lembrete, ${hora}:`, titulo);
+  }
+  return { entenderLembrete, entenderQuando, quandoSera, comAssunto, abertosHoje, fraseDosLembretes, fraseDoAviso };
 })();
 
 if (typeof module !== 'undefined') module.exports = lembrar; // para o lembretes.js e para o teste no Node

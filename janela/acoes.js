@@ -24,8 +24,8 @@
     print (executores.js). Fechar programa, bloquear e suspender só depois do meu ok.
   - Como funciona a confirmação? Vale 15 segundos e uma vez só, para o que foi perguntado. Outro pedido, esconder o
     Ultron ou o pânico cancelam. O prazo é conferido aqui, não na tela. No modo simulado ele nem pergunta.
-  - Alguma ação vale no modo simulado? Só anotar lembrete, que acrescenta uma linha na nota do vault e não mexe no PC. O pânico
-    segura essa também.
+  - Alguma ação vale no modo simulado? Só as de lembrete (anotar, concluir e adiar), que mexem na nota do vault e não no PC. O
+    pânico segura essas também.
   - O modo bruto muda alguma coisa aqui? Não. Este arquivo nem sabe que ele existe.
 */
 'use strict';
@@ -41,6 +41,7 @@ const nivel = (v) => Number.isInteger(v) && v >= 0 && v <= 100;
 // Uma linha só, sem caractere de controle: o assunto não consegue criar outra linha na nota
 const assunto = (v) => typeof v === 'string' && v.trim() === v && v !== '' && v.length <= 120 && !/[\p{C}\u2028\u2029]/u.test(v);
 const instante = (v) => Number.isInteger(v) && v > 0 && v < Date.now() + 10 * 366 * 864e5; // até 10 anos; se já passou, o lembretes.js recusa
+const aviso = (v) => Number.isInteger(v) && v > 0; // número de um aviso que está na tela; o lembrete sai do avisos.js, não do pedido
 
 // risco 'livre': pode executar direto. risco 'confirmar': só depois do meu ok, com a pergunta escrita em "pergunta".
 // noSimulado: executa também no modo simulado.
@@ -58,6 +59,8 @@ const ACOES = {
   midia_anterior: { risco: 'livre', parametros: {}, faria: () => 'voltaria para a anterior' },
   tirar_print: { risco: 'livre', parametros: {}, faria: () => 'tiraria um print' },
   anotar_lembrete: { risco: 'livre', noSimulado: true, parametros: { texto: assunto, quando: instante } },
+  concluir_lembrete: { risco: 'livre', noSimulado: true, parametros: { aviso } },
+  adiar_lembrete: { risco: 'livre', noSimulado: true, parametros: { aviso } },
   fechar_programa: { risco: 'confirmar', parametros: { programa }, faria: (p, c) => `pediria ok para fechar ${c.programas[p.programa].nome}`, pergunta: (p, c) => `Fechar ${c.programas[p.programa].nome}?` },
   bloquear_tela: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para bloquear a tela', pergunta: () => 'Bloquear a tela?' },
   suspender: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para suspender o PC', pergunta: () => 'Suspender o PC?' },
