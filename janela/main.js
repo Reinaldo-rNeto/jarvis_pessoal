@@ -16,8 +16,10 @@
     teclado quando você clica no campo de texto, e devolve ao clicar fora.
   - Escondido gasta placa de vídeo? Não. A janela oculta deixa de receber quadros para desenhar.
   - A tela pode mexer no PC? Não. Ela roda isolada, sem internet, e só pede as ações do preload.js.
+    A única exceção são os dois links da resposta abaixo.
   - E o segundo cérebro, o escritório e o dashboard? Cada um roda isolado, no próprio endereço, e só recebe
-    os arquivos da lista em regras.js. Links dentro deles ficam bloqueados.
+    os arquivos da lista em regras.js. Dos links
+    dentro deles, só abrem nota no Obsidian e página do GitHub, e só com o Ultron em tela cheia.
   - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
     Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
@@ -25,16 +27,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
-const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, net, protocol, screen, session } = require('electron');
-const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, tipoDaImagem } = require('./regras');
+const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron');
+const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, linkLiberado, tipoDaImagem } = require('./regras');
 
 const TELA = path.join(__dirname, 'tela');
 const INICIO = 'ultron://app/index.html';
 // Cópia que o próprio Windows guarda do papel de parede em uso
 const PAPEL = path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper');
 const SAIDA = 260; // ms para a barra subir antes de a janela sumir
-// A página só carrega o que é dela. Nada de internet.
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src ultron://cerebro ultron://escritorio ultron://dashboard; base-uri 'none'; form-action 'none'";
+// A página só carrega o que é dela. Nada de internet. O obsidian: só deixa o clique chegar ao abrirLink.
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src ultron://cerebro ultron://escritorio ultron://dashboard obsidian:; base-uri 'none'; form-action 'none'";
 // As áreas: só os próprios arquivos, sem conexão nenhuma, e só dentro da tela do Ultron
 const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors ultron://app; base-uri 'none'; form-action 'none'";
 
@@ -86,13 +88,27 @@ function criarJanela() {
     },
   });
   win.setAlwaysOnTop(true, 'screen-saver'); // fica acima até da barra de tarefas
-  const barrar = () => win.webContents.send('link'); // o Ultron avisa que não abre links
-  win.webContents.setWindowOpenHandler(() => { barrar(); return { action: 'deny' }; }); // a tela não abre outras janelas
+  win.webContents.setWindowOpenHandler(({ url }) => { abrirLink(url); return { action: 'deny' }; }); // a tela não abre outras janelas
   win.webContents.on('will-navigate', (e) => e.preventDefault()); // nem sai da própria página
-  win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !paginaDeArea(e.url)) { e.preventDefault(); barrar(); } });
+  win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !paginaDeArea(e.url)) { e.preventDefault(); abrirLink(e.url); } });
   win.on('blur', () => { if (naBarra()) focavel(false); }); // clicou fora: devolve o teclado
   win.on('close', (e) => { if (!app.saindo) { e.preventDefault(); mudar('escondido'); } }); // Alt+F4 só esconde
   win.loadURL(INICIO);
+}
+
+// Link clicado dentro de uma área. Abre só o que linkLiberado aceita, no máximo um por segundo, e vira barra
+// para não cobrir o programa. A tela recebe o nome e se deu certo, para o Ultron avisar.
+let ultimoLink = 0;
+async function abrirLink(url) {
+  const link = linkLiberado(url), agora = Date.now();
+  if (!link || estado !== 'cheia') { win.webContents.send('link', '', false); return; }
+  if (agora - ultimoLink < 1000) return;
+  ultimoLink = agora;
+  try {
+    await shell.openExternal(link.url);
+    mudar('barra');
+    win.webContents.send('link', link.nome, true);
+  } catch { win.webContents.send('link', link.nome, false); } // programa não instalado, por exemplo
 }
 
 function focavel(sim) {

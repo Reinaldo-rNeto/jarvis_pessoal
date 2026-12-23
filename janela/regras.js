@@ -70,8 +70,20 @@ function arquivoDaArea(url, pastas) {
   return path.join(pastas[u.hostname], nome);
 }
 
-// As áreas só podem abrir a própria página inicial. Qualquer outro endereço é link, e link não abre daqui.
+// As áreas só podem abrir a própria página inicial. Qualquer outro endereço é link, e passa por linkLiberado.
 const paginaDeArea = (url) => /^ultron:\/\/(cerebro|escritorio|dashboard)\/index\.html\?embutido=1$/.test(url);
+
+// Os dois únicos links que saem da janela: abrir uma nota no Obsidian e uma página do GitHub.
+// Devolve { nome, url } ou null. No Obsidian vale só "open": outras ações dele criam ou mudam notas.
+function linkLiberado(url) {
+  let u;
+  try { u = new URL(url); } catch { return null; }
+  if (u.username || u.password || u.port) return null;
+  if (u.protocol === 'https:' && u.hostname === 'github.com') return { nome: 'GitHub', url: u.href };
+  const nota = u.protocol === 'obsidian:' && u.hostname === 'open' && !u.pathname && u.searchParams.has('vault')
+    && [...u.searchParams.keys()].every((k) => k === 'vault' || k === 'file');
+  return nota ? { nome: 'Obsidian', url: u.href } : null;
+}
 
 // Descobre o tipo da imagem pelos primeiros bytes. O papel de parede do Windows fica num arquivo sem extensão.
 function tipoDaImagem(b) {
@@ -82,4 +94,4 @@ function tipoDaImagem(b) {
   return null;
 }
 
-module.exports = { PADRAO, BARRA, PAINEL, medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, tipoDaImagem };
+module.exports = { PADRAO, BARRA, PAINEL, medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, linkLiberado, tipoDaImagem };

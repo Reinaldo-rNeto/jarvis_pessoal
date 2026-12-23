@@ -142,9 +142,9 @@ addEventListener('message', (e) => {
 });
 
 document.querySelectorAll('[data-area]').forEach((b) => { b.onclick = () => alternarArea(b.dataset.area); });
-// Link dentro de uma área: o navegador barra (frame-src) ou o main.js barra. Nos dois casos, ele avisa.
-const linkBarrado = () => { if (area) falar('Ainda não abro links daqui.'); };
-window.ultron.aoBarrarLink(linkBarrado);
+// Link dentro de uma área: o main.js abre só Obsidian e GitHub. O resto é barrado, por ele ou pelo navegador (frame-src).
+const linkBarrado = () => { if (area) falar('Esse link eu não abro.'); };
+window.ultron.aoLink((nome, abriu) => { if (!nome) linkBarrado(); else falar(abriu ? `Abri no ${nome}.` : `Não consegui abrir no ${nome}.`); });
 document.addEventListener('securitypolicyviolation', (e) => { if (e.effectiveDirective === 'frame-src') linkBarrado(); });
 
 // Uma de cada vez, depois do núcleo, para a barra não engasgar ao ligar
