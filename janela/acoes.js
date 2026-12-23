@@ -17,7 +17,8 @@
   - Como entra uma ação nova? Uma linha em ACOES, com risco, parâmetros e a frase. O que não está ali não roda.
   - Dá para passar um comando pelo texto do pedido? Não. O parâmetro é só a chave de algo já cadastrado no
     config.json, ou um número. O caminho e os argumentos saem do cadastro, nunca do pedido.
-  - O que ele já executa? Nada. Nesta etapa não há executores, então nem o modo real faz algo.
+  - O que ele já executa? No modo real, abre programas, pastas e sites do cadastro (executores.js). O resto da lista
+    responde "indisponivel" até ter executor.
   - O modo bruto muda alguma coisa aqui? Não. Este arquivo nem sabe que ele existe.
 */
 'use strict';

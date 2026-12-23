@@ -113,7 +113,9 @@ app.whenReady().then(async () => {
     confere('atalho de pânico registrado', globalShortcut.isRegistered(config.atalhoPanico), config.atalhoPanico);
     config.modoReal = true; panico();
     confere('com o pânico nada executa, nem no modo real', /travadas/.test(await pedido('abre o spotify')) && await js('!ocupado'), await fala());
-    destravar(); config.modoReal = false;
+    destravar(); // o Spotify de mentira não existe: a falha prova que o pedido chegou a quem abre de verdade
+    confere('no modo real tenta abrir, e avisa que não conseguiu', /^Não consegui/.test(await pedido('abre o spotify')) && await js('!ocupado'), await fala());
+    config.modoReal = false;
     confere('destravou pela bandeja', !ver().trava.travada() && /^Simulado/.test(await pedido('tira um print')));
     const registro = fs.readFileSync(path.join(dados, 'acoes.jsonl'), 'utf8');
     confere('registro sem o texto do pedido', /"travada"/.test(registro) && !/spotify|photoshop|desligar/i.test(registro));
