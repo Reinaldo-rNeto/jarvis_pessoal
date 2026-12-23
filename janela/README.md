@@ -114,6 +114,7 @@ Copy-Item config.exemplo.json config.json
 | Saber meus compromissos | "o que tenho hoje?" |
 | Anotar um lembrete | "me lembra de ligar pro banco amanhã às 15h", "me lembra em 20 minutos de tirar o bolo" |
 | Ver meus lembretes | "quais meus lembretes?" |
+| Responder a um aviso | A barra desce sozinha: "Feito" ou "Adiar 10 min" no lembrete, "Ok" no compromisso |
 | Trocar o visual | "ativa o modo bruto", "modo normal" |
 | Parar tudo | `Ctrl+Alt+Backspace` |
 
@@ -126,7 +127,7 @@ Na tela cheia, `C`, `E` e `D` abrem segundo cérebro, escritório e dashboard. `
 - **Telas sem internet.** As páginas não acessam rede, microfone nem câmera e não baixam arquivos. Para fora, só abrem nota no Obsidian, página do GitHub e a matéria de uma manchete.
 - **Uma exceção, fora das telas.** Para o clima, as notícias e a agenda, o processo principal consulta três sites e, se você ligar a agenda, o Google. O Open-Meteo recebe as coordenadas da cidade, e ele, o Tecnoblog e o IGN Brasil veem o seu IP. Seus pedidos, notas e medidas do PC não saem.
 - **Agenda só para leitura.** O endereço secreto do Google fica no `config.json` e não chega à tela, que recebe só título e horário dos eventos de hoje.
-- **Lembretes numa nota só.** Ele acrescenta linhas em `pessoal/Lembretes.md`, dentro do seu vault, e nunca reescreve o que já está lá. É a única ação que vale também no modo simulado.
+- **Lembretes numa nota só.** Ele mexe só em `pessoal/Lembretes.md`, dentro do seu vault: acrescenta linhas, marca a caixa no "Feito" e troca o horário no "Adiar". O resto da nota fica como está. São as únicas ações que valem também no modo simulado.
 - **Trava de pânico.** `Ctrl+Alt+Backspace` para todas as ações, e só o menu do ícone destrava. Sem esse atalho livre, o modo real não liga.
 - **Registro mínimo.** Guarda data, ação e resultado por 30 dias, só neste PC e sem o texto do pedido.
 
@@ -173,19 +174,19 @@ No computador, abra as configurações do <a href="https://calendar.google.com">
 <details>
 <summary><b>Mudei um compromisso e ele não apareceu. Por quê?</b></summary>
 <br>
-O Ultron lê a agenda a cada 10 minutos, só quando está à vista, e o Google pode demorar mais para atualizar esse endereço.
+O Ultron lê a agenda a cada 10 minutos, e o Google pode demorar mais para atualizar esse endereço.
 </details>
 
 <details>
 <summary><b>Como ligo os lembretes?</b></summary>
 <br>
-No campo <code>vault</code> do <code>config.json</code>, ponha a pasta do seu vault do Obsidian, que precisa ter uma pasta <code>pessoal</code>, e abra o Ultron de novo. Para concluir um lembrete, marque a caixa dele na nota <code>Lembretes</code>.
+No campo <code>vault</code> do <code>config.json</code>, ponha a pasta do seu vault do Obsidian, que precisa ter uma pasta <code>pessoal</code>, e abra o Ultron de novo. Para concluir um lembrete, clique em "Feito" quando ele avisar ou marque a caixa dele na nota <code>Lembretes</code>.
 </details>
 
 <details>
 <summary><b>Ele me avisa na hora do lembrete?</b></summary>
 <br>
-Ainda não. Por enquanto ele só anota e mostra os de hoje no painel. Não conte com ele para algo que não pode esquecer.
+Sim, com o Ultron aberto, mesmo escondido. A barra desce sem pegar o teclado e fica até você responder; compromisso da agenda avisa 10 minutos antes. O aviso não tem som. Se o PC estava desligado, o lembrete aparece quando o Ultron abrir. Esconder a barra cala o aviso, mas o lembrete continua aberto.
 </details>
 
 <details>
@@ -238,6 +239,7 @@ janela/
 ├── noticias_clima.js  busca o clima e as manchetes
 ├── agenda.js        lê os compromissos de hoje no Google Agenda
 ├── lembretes.js     lê e grava a nota de lembretes do vault
+├── avisos.js        decide a hora de avisar de lembretes e compromissos
 ├── observadores.js  mantém os dados das áreas atualizados
 ├── acompanhar.py    encerra os coletores junto com o Ultron
 ├── regras.js        tamanhos, configuração e arquivos permitidos
