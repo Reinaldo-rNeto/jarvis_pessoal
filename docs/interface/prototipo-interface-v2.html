@@ -12,9 +12,11 @@
                  barra, ou aperte C. Abre na hora porque a galaxia ja fica carregada e parada por tras.
                  "procura kimball" voa ate a nota; "fecha", "volta" ou Esc fecham.
                  Ela vem da pasta Projeto_SecondBrain3D, ao lado desta: nenhuma nota fica neste arquivo.
+  Escritorio?        Diga "mostra o escritorio" (ou meus agentes, o predio), clique no cartao, no botao da barra, ou aperte E.
+                 "manda eles trabalharem" e "da folga pra equipe" tambem funcionam. E so visual: o trabalho e simulado.
   O microfone grava?  Nao. "Meu microfone" so mede o volume, na memoria, pra mexer o nucleo.
   ONDE MEXER
-    GALAXIA  caminho da pagina do Second Brain 3D
+    AREAS  caminho e falas do Second Brain 3D e do escritorio
     APPS   lista de aplicativos e as palavras que chamam cada um
     ES     cor, velocidade e forca de cada estado
     FORMA  as duas formas do nucleo: padrao e busca
@@ -61,10 +63,10 @@ button,input{font:inherit;color:inherit}button{background:none;border:0;cursor:p
 .ponto{position:fixed;top:0;left:50%;width:120px;height:4px;transform:translateX(-50%);border-radius:0 0 6px 6px;background:var(--cor)}
 .mic{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;background:rgba(255,255,255,.1);flex:none}.mic svg,.doca svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
 /* segundo cerebro: a galaxia ocupa a tela, o nucleo encolhe pro canto e continua ouvindo */
-#cerebro{position:fixed;inset:0;width:100%;height:100%;border:0;background:#030306;opacity:0;pointer-events:none;z-index:4;transform:scale(.94);transition:opacity .18s,transform .5s cubic-bezier(.2,.8,.2,1)}
-.cerebro #cerebro{opacity:1;pointer-events:auto;transform:none}.cerebro .cheia,.cerebro .barra,.cerebro .ponto,.cerebro #janela{visibility:hidden}
+.area{position:fixed;inset:0;width:100%;height:100%;border:0;background:#030306;opacity:0;pointer-events:none;z-index:4;transform:scale(.94);transition:opacity .18s,transform .5s cubic-bezier(.2,.8,.2,1)}
+.area.aberta{opacity:1;pointer-events:auto;transform:none}.cerebro .cheia,.cerebro .barra,.cerebro .ponto,.cerebro #janela{visibility:hidden}
 body.cerebro #c{z-index:5;inset:auto auto 74px 20px;left:20px;top:auto;bottom:74px;width:92px;height:92px;opacity:1}
-body.cerebro .fala{display:block;z-index:5;left:120px;bottom:98px;transform:none;text-align:left;width:min(400px,calc(100vw - 150px));min-width:0;transition:opacity .6s}.cerebro .fala p{font-size:16px;min-height:0;margin:0}.cerebro.quieto .fala{opacity:0}
+body.cerebro .fala{display:block;z-index:5;left:120px;bottom:98px;transform:none;text-align:left;width:min(400px,calc(100vw - 150px));min-width:0;transition:opacity .6s}.cerebro .fala p{font-size:16px;min-height:0;margin:0}.cerebro.quieto .fala{opacity:0}body.cerebro .fala{padding:9px 16px;width:max-content;max-width:min(420px,calc(100vw - 150px));border-radius:18px;background:rgba(var(--noite),.5);backdrop-filter:blur(8px)}
 .cerebro .pe [data-k],.cerebro #um,.cerebro #mic,.cerebro #tela{display:none}
 button.painel{display:grid;grid-template-columns:44px 1fr;gap:0 14px;align-items:center;text-align:left;width:100%;transition:border-color .2s}button.painel:hover{border-color:var(--cor)}button.painel svg{grid-row:1/3;width:44px;height:44px;fill:none;stroke:var(--cor);stroke-width:1.3;stroke-linecap:round}button.painel b{font-weight:600}button.painel small{color:var(--txt2);font-size:13px}
 /* rodape do prototipo */
@@ -113,10 +115,10 @@ html .pe button[aria-pressed=true],html .pe .forte{background:linear-gradient(17
 <section id="janela" hidden><header></header><p>Aqui abre o aplicativo de verdade</p></section>
 <canvas id="c"></canvas><div id="raio"></div>
 <section class="cheia"><div class="col"><div><div class="hora" id="hora"></div><p id="data"></p></div><div class="painel vidro"><h2>Este PC (exemplo)</h2><div id="pc"></div></div><div class="painel vidro"><h2><label for="inst">Instabilidade</label><b id="instv"></b></h2><input type="range" id="inst" min="0" max="100"><div class="pontas"><span>Calmo</span><span>Fora de controle</span></div></div></div>
-<div class="col dir"><button class="painel vidro" onclick="abrirCerebro()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/><path d="M20.500 11h.01M4 19h.01M18 18.500h.01M4.500 4.500h.01"/></svg><b>Segundo cérebro</b><small id="cerest">Carregando</small></button><div class="painel vidro"><h2>Recife (exemplo)</h2><div class="clima"><strong>27°</strong><p>Céu limpo<br>Máx. 31°, mín. 24°</p></div></div><div class="painel vidro"><h2>Hoje (exemplo)</h2><div class="item"><time>09:00</time>Reunião com o time</div><div class="item"><time>14:30</time>Testar a carga no homolog</div><div class="item"><time>20:00</time>Gravar narração do canal</div></div><div class="painel vidro"><h2>Notícias (exemplo)</h2><div class="item">Manchete de tecnologia número um</div><div class="item">Manchete sobre jogos número dois</div></div></div></section>
+<div class="col dir"><button class="painel vidro" onclick="abrirCerebro()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/><path d="M20.500 11h.01M4 19h.01M18 18.500h.01M4.500 4.500h.01"/></svg><b>Segundo cérebro</b><small id="cerest">Carregando</small></button><button class="painel vidro" onclick="abrirEscritorio({vista:'sala'})"><svg viewBox="0 0 24 24"><path d="M3 9.500 12 5l9 4.500L12 14ZM3 9.500V15l9 4.500V14M21 9.500V15l-9 4.500"/><path d="M7.500 9.700h.01M12 8h.01M16.500 9.700h.01M12 11.500h.01"/></svg><b>Escritório</b><small id="escest">Carregando</small></button><div class="painel vidro"><h2>Recife (exemplo)</h2><div class="clima"><strong>27°</strong><p>Céu limpo<br>Máx. 31°, mín. 24°</p></div></div><div class="painel vidro"><h2>Hoje (exemplo)</h2><div class="item"><time>09:00</time>Reunião com o time</div><div class="item"><time>14:30</time>Testar a carga no homolog</div><div class="item"><time>20:00</time>Gravar narração do canal</div></div><div class="painel vidro"><h2>Notícias (exemplo)</h2><div class="item">Manchete de tecnologia número um</div><div class="item">Manchete sobre jogos número dois</div></div></div></section>
 <div class="fala" aria-live="polite"><small id="est"></small><p id="txt"></p><div class="confirma" id="conf" hidden><button class="bt" onclick="ir('falando','Certo, não desliguei nada.')">Cancelar</button><button class="bt sim" onclick="ir('falando','Combinado. Aqui eu só finjo que desligo.')">Confirmar</button></div></div>
-<div class="ponto" hidden></div><div class="barra vidro"><p id="txt2"></p><button class="mic" aria-label="Abrir o segundo cérebro" title="Segundo cérebro (C)" onclick="abrirCerebro()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/><path d="M20.500 11h.01M4 19h.01M18 18.500h.01M4.500 4.500h.01"/></svg></button><button class="mic" aria-label="Desligar o microfone" title="Desligar o microfone" onclick="ir(E=='mudo'?'dormindo':'mudo')"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
-<nav class="pe"><form id="pedido"><input type="text" id="cmd" placeholder="Ultron, abre o Spotify" aria-label="Pedido para o Ultron" autocomplete="off"><button class="forte">Pedir</button></form><button id="um">Abrir um app</button><button id="cer">Segundo cérebro</button><button id="bruto"></button><button class="fim" id="tela">Ver na barra</button></nav>
+<div class="ponto" hidden></div><div class="barra vidro"><p id="txt2"></p><button class="mic" aria-label="Abrir o segundo cérebro" title="Segundo cérebro (C)" onclick="abrirCerebro()"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/><path d="M20.500 11h.01M4 19h.01M18 18.500h.01M4.500 4.500h.01"/></svg></button><button class="mic" aria-label="Abrir o escritório" title="Escritório (E)" onclick="abrirEscritorio({vista:'sala'})"><svg viewBox="0 0 24 24"><path d="M3 9.500 12 5l9 4.500L12 14ZM3 9.500V15l9 4.500V14M21 9.500V15l-9 4.500"/></svg></button><button class="mic" aria-label="Desligar o microfone" title="Desligar o microfone" onclick="ir(E=='mudo'?'dormindo':'mudo')"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button></div>
+<nav class="pe"><form id="pedido"><input type="text" id="cmd" placeholder="Ultron, abre o Spotify" aria-label="Pedido para o Ultron" autocomplete="off"><button class="forte">Pedir</button></form><button id="um">Abrir um app</button><button id="cer">Segundo cérebro</button><button id="esc">Escritório</button><button id="bruto"></button><button class="fim" id="tela">Ver na barra</button></nav>
 <script>
 const $=q=>document.querySelector(q),corpo=document.body,calmo=matchMedia('(prefers-reduced-motion: reduce)').matches,espera=ms=>new Promise(r=>setTimeout(r,ms));
 const APPS=[
@@ -139,7 +141,7 @@ function ir(k,t){E=k;dizer(ES[k][0],t||(bruto&&BRUTAS[k])||ES[k][4]);$('#conf').
 const CORES={normal:[[.36,.6,1],[.4,.22,1]],bruto:[[1,.3,.16],[.92,.015,.05]]},BRUTAS={dormindo:'Estou aqui. Fale "Ultron" quando precisar.',ouvindo:'Fala.',pensando:'Um segundo.',falando:'Reunião às nove. Oito e meia eu te cobro.',confirmar:'Isso desliga o PC. Confirma?'};
 let bruto=false,onda=1;try{bruto=localStorage.getItem('ultron-modo')=='bruto'}catch{}
 function vestir(){document.documentElement.classList.toggle('bruto',bruto);$('#bruto').textContent=bruto?'Modo normal':'Modo bruto'}
-function trocarModo(b){if(b==bruto){ir('falando',b?'Já estou no modo bruto.':'Já estou no modo normal.');return}bruto=b;try{localStorage.setItem('ultron-modo',b?'bruto':'normal')}catch{}vestir();onda=0;pulso=b?2.2:1;choque=b?.75:.25;ir('falando',b?'Modo bruto ativado.':'Modo normal. Voltei.')}
+function trocarModo(b){if(b==bruto){ir('falando',b?'Já estou no modo bruto.':'Já estou no modo normal.');return}bruto=b;try{localStorage.setItem('ultron-modo',b?'bruto':'normal')}catch{}vestir();if(area)manda(area,'modo',b?'bruto':'normal');onda=0;pulso=b?2.2:1;choque=b?.75:.25;ir('falando',b?'Modo bruto ativado.':'Modo normal. Voltei.')}
 function barra(){clearTimeout(some);const on=mini&&(E!='dormindo'||busca);$('.barra').classList.toggle('on',on);corpo.classList.toggle('some',!cer&&mini&&!on);$('.ponto').hidden=!mini||on}
 function modo(m){if(cer)fecharCerebro(true);mini=m;corpo.classList.toggle('mini',m);$('.mesa').hidden=!m;$('#tela').textContent=m?'Ver em tela cheia':'Ver na barra';if(!m)$('#janela').hidden=true;F={...forma()};medir();barra()}
 const forma=()=>FORMA[cer?'mini':mini?(busca?'miniBusca':'mini'):(busca?'busca':'padrao')];
@@ -161,39 +163,54 @@ $('#pedido').onsubmit=e=>{e.preventDefault();if(ocupado)return;const t=$('#cmd')
  // "mais instavel", "fica mais calmo", "instabilidade em 80"
  const num=t.match(/instabilidade\D*(\d{1,3})/),mais=/mais instavel|mais agitado|menos calmo/.test(t),menos=/mais calmo|menos instavel|mais estavel|se acalma/.test(t);
  if(num||mais||menos){$('#cmd').value='';const v=instabilidade(num?+num[1]:+$('#inst').value+(mais?20:-20));return ir('falando',v==100?'Instabilidade no máximo.':v==0?'Totalmente calmo.':`Instabilidade em ${v}%.`)}
- if(pedidoCerebro(t)){$('#cmd').value='';return}
+ if(pedidoArea(t)){$('#cmd').value='';return}
  const ps=t.split(/[^a-z0-9]+/),i=APPS.findIndex(a=>a[1].some(w=>ps.includes(w)));if(i<0)ir('falando','Não achei esse aplicativo. Nesta maquete eu conheço: '+APPS.map(a=>a[0].toLowerCase()).join(', ')+'.');else abrir(i)};
-// --- Segundo cerebro: a galaxia fica carregada e parada num iframe; abrir e so mandar ela desenhar ----------
-// Botao, tecla e pedido (digitado aqui, falado na versao real) usam as mesmas funcoes: abrirCerebro e fecharCerebro.
-const GALAXIA=new URLSearchParams(location.search).get('galaxia')||'../../../Projeto_SecondBrain3D/index.html',gal=document.createElement('iframe');
-let galPronta=false,galFalhou=false,querAbrir='',quieta,parar;gal.id='cerebro';gal.title='Segundo cérebro';gal.tabIndex=-1;gal.setAttribute('aria-hidden','true');
-const manda=(tipo,texto)=>gal.contentWindow&&gal.contentWindow.postMessage({sb3d:tipo,texto},'*'),semGal='Não encontrei o Second Brain 3D. A pasta Projeto_SecondBrain3D precisa estar ao lado da minha.';
-setTimeout(()=>{gal.src=GALAXIA+(GALAXIA.includes('?')?'&':'?')+'embutido=1';corpo.append(gal);setTimeout(()=>{if(!galPronta){galFalhou=true;$('#cerest').textContent='Não encontrado';if(querAbrir){querAbrir='';ir('falando',semGal)}}},15000)},500); // depois do nucleo, pra nao atrasar a abertura dele
-addEventListener('message',e=>{if(e.source!==gal.contentWindow||!e.data)return;const m=e.data.sb3d; // so escuta o proprio iframe
- if(m=='pronto'){galPronta=true;galFalhou=false;$('#cerest').textContent='Pronto, abre na hora';if(querAbrir){const q=querAbrir;querAbrir='';abrirCerebro(q==' '?'':q)}}
+// --- Areas: segundo cerebro e escritorio. Cada uma e uma pagina carregada e parada num iframe; abrir e so mandar desenhar ---
+// Botao, tecla e pedido (digitado aqui, falado na versao real) usam as mesmas funcoes: abrirArea(nome, extra) e fecharArea().
+const url=new URLSearchParams(location.search),manda=(a,tipo,texto)=>a.f.contentWindow&&a.f.contentWindow.postMessage({sb3d:tipo,texto},'*');
+const AREAS={
+ cerebro:{caminho:url.get('galaxia')||'../../../Projeto_SecondBrain3D/index.html',nome:'segundo cérebro',cartao:'#cerest',bt:'#cer',rotulo:'Segundo cérebro',fechar:'Fechar galáxia',
+  falta:'Não encontrei o Second Brain 3D. A pasta Projeto_SecondBrain3D precisa estar ao lado da minha.',fala:['Seu segundo cérebro está na tela.','Seu segundo cérebro. O primeiro é por sua conta.']},
+ escritorio:{caminho:url.get('escritorio')||'../../escritorio/index.html',nome:'escritório',cartao:'#escest',bt:'#esc',rotulo:'Escritório',fechar:'Fechar escritório',
+  falta:'Não encontrei o escritório. A pasta escritorio precisa estar dentro do meu projeto.',fala:['O escritório está na tela.','O escritório. Alguém aqui precisa trabalhar.']}};
+let area=null,quieta;
+function carregar(k){const a=AREAS[k];a.f=document.createElement('iframe');a.f.className='area';a.f.title=a.rotulo;a.f.tabIndex=-1;a.f.setAttribute('aria-hidden','true');a.f.src=a.caminho+(a.caminho.includes('?')?'&':'?')+'embutido=1';corpo.append(a.f);
+ setTimeout(()=>{if(!a.pronta){a.falhou=true;$(a.cartao).textContent='Não encontrado';if(a.quer){a.quer=null;ir('falando',a.falta)}}},20000)}
+setTimeout(()=>carregar('cerebro'),500);setTimeout(()=>AREAS.escritorio.f||carregar('escritorio'),2500); // uma de cada vez, depois do nucleo
+addEventListener('message',e=>{const a=Object.values(AREAS).find(x=>x.f&&e.source===x.f.contentWindow);if(!a||!e.data)return;const m=e.data.sb3d; // so escuta os proprios iframes
+ if(m=='pronto'){a.pronta=true;a.falhou=false;$(a.cartao).textContent='Pronto, abre na hora';if(a.quer){const q=a.quer;a.quer=null;abrirArea(a,q)}}
  if(m=='visivel')corpo.dataset.visivel=performance.now();
- if(m=='fechar'&&cer)fecharCerebro();if(m=='achou'&&cer)falaCer(e.data.sim?'Achei. Está no centro da tela.':'Não achei nenhuma nota com isso.')});
-function falaCer(t){ir('falando',t);corpo.classList.remove('quieto');clearTimeout(quieta);quieta=setTimeout(()=>{if(cer){corpo.classList.add('quieto');if(E=='falando')ir('dormindo')}},4500)} // fala e sai da frente
-function abrirCerebro(procura){if(ocupado)return;if(!galPronta){if(galFalhou)return ir('falando',semGal);querAbrir=procura||' ';return ir('pensando','Ainda estou carregando. Abro em um instante.')}
- clearTimeout(parar);clearTimeout(some);const ja=cer;manda('mostrar');
- if(!ja){cer=true;corpo.classList.add('cerebro');$('#cer').textContent='Fechar galáxia';gal.removeAttribute('aria-hidden');onda=0;F={...forma()};medir();barra()}
- if(procura){manda('procurar',procura);falaCer('Procurando '+procura+'.')}else falaCer(ja?'Já está na tela.':bruto?'Seu segundo cérebro. O primeiro é por sua conta.':'Seu segundo cérebro está na tela.')}
-function fecharCerebro(calado){querAbrir='';if(!cer)return;cer=false;clearTimeout(quieta);corpo.classList.remove('cerebro','quieto');$('#cer').textContent='Segundo cérebro';gal.setAttribute('aria-hidden','true');if(document.activeElement==gal)gal.blur();F={...forma()};medir();
- parar=setTimeout(()=>manda('pausar'),260);if(!calado)ir(mini?'dormindo':'falando',mini?'':'Fechei. É só chamar de novo.');barra()} // espera sumir antes de parar de desenhar
-// Entende o pedido ja sem acento e em minusculas. Devolve true quando era com a galaxia
-function pedidoCerebro(t){const NOME=/\b(second|secon|sekond|segundo|meu)[ -]?(brain|brein|brei|cerebro)\b|\bgalaxia\b/,fala=NOME.test(t);if(!fala&&!cer)return false;
- if(/\b(fech\w*|volt\w*|sai|sair|escond\w*|tir[ae]\w*)\b/.test(t)){if(cer)fecharCerebro();else ir('falando','Ele já está fechado.');return true}
+ if(m=='fechar'&&area==a)fecharArea();if(m=='achou'&&area==a)falaArea(e.data.sim?'Achei. Está no centro da tela.':'Não achei nenhuma nota com isso.')});
+function falaArea(t){ir('falando',t);corpo.classList.remove('quieto');clearTimeout(quieta);quieta=setTimeout(()=>{if(area){corpo.classList.add('quieto');if(E=='falando')ir('dormindo')}},4500)} // fala e sai da frente
+// extra: {procurar:'texto'} no cerebro; {vista:'predio'|'sala', expediente:'sim'|'nao', diz:'frase'} no escritorio
+function abrirArea(a,extra={}){if(ocupado)return;if(!a.pronta){if(a.falhou)return ir('falando',a.falta);if(!a.f)carregar(Object.keys(AREAS).find(k=>AREAS[k]==a));a.quer=extra;return ir('pensando','Ainda estou carregando. Abro em um instante.')}
+ clearTimeout(a.parar);clearTimeout(some);const ja=area==a;manda(a,'mostrar');manda(a,'modo',bruto?'bruto':'normal');
+ if(!ja){if(area)esconder(area);area=a;cer=true;corpo.classList.add('cerebro');a.f.classList.add('aberta');$(a.bt).textContent=a.fechar;a.f.removeAttribute('aria-hidden');onda=0;F={...forma()};medir();barra()}
+ if(extra.vista)manda(a,'vista',extra.vista);if(extra.expediente)manda(a,'expediente',extra.expediente);
+ if(extra.procurar){manda(a,'procurar',extra.procurar);falaArea('Procurando '+extra.procurar+'.')}else falaArea(extra.diz||(ja?'Já está na tela.':a.fala[+bruto]))}
+function esconder(a){a.quer=null;a.f.classList.remove('aberta');a.f.setAttribute('aria-hidden','true');$(a.bt).textContent=a.rotulo;if(document.activeElement==a.f)a.f.blur();a.parar=setTimeout(()=>manda(a,'pausar'),260)} // espera sumir antes de parar
+function fecharArea(calado){for(const a of Object.values(AREAS))a.quer=null;if(!area)return;esconder(area);area=null;cer=false;clearTimeout(quieta);corpo.classList.remove('cerebro','quieto');F={...forma()};medir();
+ if(!calado)ir(mini?'dormindo':'falando',mini?'':'Fechei. É só chamar de novo.');barra()}
+const abrirCerebro=q=>abrirArea(AREAS.cerebro,q?{procurar:q}:{}),abrirEscritorio=x=>abrirArea(AREAS.escritorio,x),fecharCerebro=fecharArea;
+// Entende o pedido ja sem acento e em minusculas. Devolve true quando era com uma das areas
+function pedidoArea(t){const CER=/\b(second|secon|sekond|segundo|meu)[ -]?(brain|brein|brei|cerebro)\b|\bgalaxia\b/,ESC=/\bescritorio\b|\b(meus?|os|teus?|seus?) (agentes|funcionarios)\b|\b(equipe|predio|claudinho)\b/,c=CER.test(t),o=ESC.test(t);if(!c&&!o&&!cer)return false;
+ if(/\b(fech\w*|volt\w*|sai|sair|escond\w*|tir[ae]\w*)\b/.test(t)&&!/\bfolga\b|\btrabalh/.test(t)){if(cer)fecharArea();else ir('falando','Já está fechado.');return true}
+ if(o||(area==AREAS.escritorio&&!c)){
+  if(/\bfolga\b|\bdescans/.test(t)){abrirEscritorio({expediente:'nao',diz:'Folga dada. Eles agradecem.'});return true}
+  if(/\btrabalh/.test(t)&&/\b(manda\w*|bota\w*|bote|coloca\w*|coloque|poe|ponha|chama\w*|chame|faz|faca|volt\w*)\b/.test(t)){abrirEscritorio({expediente:'sim',diz:'Todo mundo pra mesa.'});return true}
+  if(/\bpredio\b/.test(t)){abrirEscritorio({vista:'predio',diz:'O prédio inteiro.'});return true}
+  if(o){abrirEscritorio({vista:'sala'});return true}return false}
  const p=t.match(/\b(?:procur\w*|busc\w*|ach[ae]\w*|encontr\w*|(?:mostr\w*|abr\w*) a nota)\s+(.+)/);
- if(p){const q=p[1].replace(NOME,' ').replace(/^(?:(?:a|uma|as|notas?|por|sobre|de|do|da)\s+)+/,'').replace(/[\s,.]*(?:\b(?:no|na|nas|do|ao|pra|mim|por favor|ultron)\b[\s,.]*)+$/,'').trim();if(q){abrirCerebro(q);return true}}
- if(fala){abrirCerebro();return true}return false}
-$('#cer').onclick=()=>cer?fecharCerebro():abrirCerebro();
+ if(p){const q=p[1].replace(CER,' ').replace(/^(?:(?:a|uma|as|notas?|por|sobre|de|do|da)\s+)+/,'').replace(/[\s,.]*(?:\b(?:no|na|nas|do|ao|pra|mim|por favor|ultron)\b[\s,.]*)+$/,'').trim();if(q){abrirCerebro(q);return true}}
+ if(c){abrirCerebro();return true}return false}
+for(const a of Object.values(AREAS))$(a.bt).onclick=()=>area==a?fecharArea():abrirArea(a);
 $('#bruto').onclick=()=>{if(!ocupado)trocarModo(!bruto)};let vez=1;$('#um').onclick=()=>abrir(vez++%8);$('#tela').onclick=()=>{if(ocupado)return;modo(!mini);if(mini&&E=='dormindo')ir('ouvindo')};
 const fim=$('#tela');for(const k in ES){const b=document.createElement('button');b.textContent={confirmar:'Seu ok',mudo:'Mudo'}[k]||ES[k][0];b.dataset.k=k;b.onclick=()=>ocupado||ir(k);fim.before(b)}
 const bm=document.createElement('button');bm.textContent='Meu microfone';bm.id='mic';bm.setAttribute('aria-pressed',false);bm.onclick=async()=>{if(micr){micr.s.getTracks().forEach(t=>t.stop());micr.x.close();micr=null}else try{const s=await navigator.mediaDevices.getUserMedia({audio:true}),x=new AudioContext(),a=x.createAnalyser();a.fftSize=512;x.createMediaStreamSource(s).connect(a);micr={s,x,a,b:new Float32Array(512)};if(E=='dormindo'||E=='mudo')ir('ouvindo')}catch{bm.textContent='Microfone bloqueado'}bm.setAttribute('aria-pressed',!!micr)};fim.before(bm);
 // Instabilidade: vai de 0 a 100, muda pelo painel ou por voz, e fica guardada
 function instabilidade(v){v=Math.round(Math.max(0,Math.min(100,v)));dose=v*.03;$('#inst').value=v;$('#instv').textContent=v+'%';try{localStorage.setItem('ultron-instabilidade',v)}catch{}return v}
 $('#inst').oninput=e=>instabilidade(+e.target.value);
-addEventListener('keydown',e=>{if(e.key=='Escape'&&cer)return fecharCerebro();if(e.target.tagName=='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();if(k=='f')$('#tela').click();if(k=='c')$('#cer').click()});
+addEventListener('keydown',e=>{if(e.key=='Escape'&&cer)return fecharCerebro();if(e.target.tagName=='INPUT'||e.ctrlKey||e.metaKey||e.altKey)return;const k=e.key.toLowerCase();if(k=='f')$('#tela').click();if(k=='c')$('#cer').click();if(k=='e')$('#esc').click()});
 const PC=[['Processador',18],['Memória',61],['Placa de vídeo',24],['Memória de vídeo',38],['Disco',47]];$('#pc').innerHTML=PC.map(p=>`<div class="med">${p[0]}<b></b><i></i></div>`).join('')+'<div class="med" style="margin:0">Temperatura<b>58 °C</b></div>';
 function tic(){const d=new Date(),t=d.toLocaleDateString('pt-BR',{weekday:'long',day:'numeric',month:'long'});$('#hora').textContent=d.toLocaleTimeString('pt-BR',{hour:'2-digit',minute:'2-digit'});$('#data').textContent=t[0].toUpperCase()+t.slice(1);document.querySelectorAll('#pc .med').forEach((m,i)=>{if(!PC[i])return;const v=Math.round(PC[i][1]+(i<3?Math.random()*7-3:0));m.querySelector('b').textContent=v+'%';m.querySelector('i').style.setProperty('--v',v+'%')})}tic();setInterval(tic,2000);
 // --- Vidro liquido: uma lente por tamanho de peca ------------------------------------------
