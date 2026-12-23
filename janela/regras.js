@@ -12,15 +12,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 
-const PADRAO = { atalho: 'Control+Alt+U' };
+const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '' }; // segundoCerebro vazio: pasta ao lado do projeto
 const BARRA = { largura: 720, altura: 96 }; // espaço reservado no topo; o que sobra fica transparente
+const PAINEL = 430; // altura da barra enquanto ela mostra os aplicativos
 
 // Onde a janela fica em cada estado. "tela" é um monitor, no formato do Electron.
 function medidas(estado, tela) {
   if (estado === 'cheia') return { ...tela.bounds };
   const a = tela.workArea; // desconta a barra de tarefas, mesmo quando ela está no topo
   const width = Math.min(BARRA.largura, a.width);
-  return { x: Math.round(a.x + (a.width - width) / 2), y: a.y, width, height: Math.min(BARRA.altura, a.height) };
+  return { x: Math.round(a.x + (a.width - width) / 2), y: a.y, width, height: Math.min(estado === 'painel' ? PAINEL : BARRA.altura, a.height) };
 }
 
 // Lê o config local. Campo que falta ou veio errado usa o padrão.
@@ -31,8 +32,8 @@ function lerConfig(arquivo) {
   } catch (e) {
     return { ...PADRAO, aviso: e.code === 'ENOENT' ? '' : 'config.json tem um erro de escrita. Usei o padrão.' };
   }
-  const atalho = bruto && typeof bruto.atalho === 'string' ? bruto.atalho.trim() : '';
-  return { atalho: atalho || PADRAO.atalho, aviso: '' };
+  const texto = (campo) => (bruto && typeof bruto[campo] === 'string' && bruto[campo].trim()) || PADRAO[campo];
+  return { atalho: texto('atalho'), segundoCerebro: texto('segundoCerebro'), aviso: '' };
 }
 
 // Transforma ultron://app/arquivo no caminho real. Devolve null se tentar sair da pasta permitida.
@@ -50,4 +51,35 @@ function arquivoDaTela(url, pasta) {
   return rel && !rel.startsWith('..') && !path.isAbsolute(rel) ? alvo : null;
 }
 
-module.exports = { PADRAO, BARRA, medidas, lerConfig, arquivoDaTela };
+// O que cada área pode entregar: a página, os dados que ela lê e as pastas de código e imagem.
+// O resto da pasta (config.json, .git, scripts em Python) fica de fora, mesmo estando ao lado.
+const DADOS = { cerebro: ['data.js', 'vivo.js'], escritorio: [], dashboard: ['dados.js'] };
+const PASTAS = /^(css|js|vendor|icones|exemplo)(\/[\w-][\w.-]*)+\.(js|css|png|svg|woff2)$/;
+
+// Transforma ultron://cerebro/js/app.js no caminho real. pastas: { cerebro, escritorio, dashboard }.
+function arquivoDaArea(url, pastas) {
+  let u, nome;
+  try {
+    u = new URL(url);
+    nome = decodeURIComponent(u.pathname).slice(1);
+  } catch {
+    return null;
+  }
+  if (u.protocol !== 'ultron:' || !Object.hasOwn(DADOS, u.hostname) || !pastas[u.hostname]) return null;
+  if (nome !== 'index.html' && !DADOS[u.hostname].includes(nome) && !PASTAS.test(nome)) return null;
+  return path.join(pastas[u.hostname], nome);
+}
+
+// As áreas só podem abrir a própria página inicial. Qualquer outro endereço é link, e link não abre daqui.
+const paginaDeArea = (url) => /^ultron:\/\/(cerebro|escritorio|dashboard)\/index\.html\?embutido=1$/.test(url);
+
+// Descobre o tipo da imagem pelos primeiros bytes. O papel de parede do Windows fica num arquivo sem extensão.
+function tipoDaImagem(b) {
+  if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+  if (b.toString('latin1', 0, 4) === '\x89PNG') return 'image/png';
+  if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return 'image/webp';
+  if (b.toString('latin1', 0, 2) === 'BM') return 'image/bmp';
+  return null;
+}
+
+module.exports = { PADRAO, BARRA, PAINEL, medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, tipoDaImagem };

@@ -16,30 +16,57 @@
     teclado quando você clica no campo de texto, e devolve ao clicar fora.
   - Escondido gasta placa de vídeo? Não. A janela oculta deixa de receber quadros para desenhar.
   - A tela pode mexer no PC? Não. Ela roda isolada, sem internet, e só pede as ações do preload.js.
+  - E o segundo cérebro, o escritório e o dashboard? Cada um roda isolado, no próprio endereço, e só recebe
+    os arquivos da lista em regras.js. Links dentro deles ficam bloqueados.
+  - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
+    Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
 'use strict';
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, net, protocol, screen, session } = require('electron');
-const { medidas, lerConfig, arquivoDaTela } = require('./regras');
+const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, tipoDaImagem } = require('./regras');
 
 const TELA = path.join(__dirname, 'tela');
 const INICIO = 'ultron://app/index.html';
+// Cópia que o próprio Windows guarda do papel de parede em uso
+const PAPEL = path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper');
+const SAIDA = 260; // ms para a barra subir antes de a janela sumir
 // A página só carrega o que é dela. Nada de internet.
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src ultron://cerebro ultron://escritorio ultron://dashboard; base-uri 'none'; form-action 'none'";
+// As áreas: só os próprios arquivos, sem conexão nenhuma, e só dentro da tela do Ultron
+const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors ultron://app; base-uri 'none'; form-action 'none'";
 
-let win = null, bandeja = null, estado = 'escondido', config = null;
+let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
 protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true } }]);
 
+// Muda quando o papel de parede muda. Vazio quando não há imagem (a tela usa um fundo próprio).
+function versaoDoPapel() {
+  try { return String(Math.round(fs.statSync(PAPEL).mtimeMs)); } catch { return ''; }
+}
+
+// Entrega o papel de parede para a tela sem gravar cópia em lugar nenhum
+async function servirPapel() {
+  try {
+    const dados = await fs.promises.readFile(PAPEL), tipo = tipoDaImagem(dados);
+    if (tipo) return new Response(dados, { headers: { 'Content-Type': tipo, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' } });
+  } catch { /* sem papel de parede */ }
+  return new Response('Não encontrado', { status: 404 });
+}
+
 async function servir(pedido) {
-  const arquivo = arquivoDaTela(pedido.url, TELA);
+  if (/^ultron:\/\/app\/papel-de-parede(\?|$)/.test(pedido.url)) return servirPapel();
+  const daTela = pedido.url.startsWith('ultron://app/');
+  const arquivo = daTela ? arquivoDaTela(pedido.url, TELA) : arquivoDaArea(pedido.url, pastas);
   if (!arquivo) return new Response('Fora da pasta permitida', { status: 403 });
   try {
     const r = await net.fetch(pathToFileURL(arquivo).href);
     const cabecalhos = new Headers(r.headers);
-    cabecalhos.set('Content-Security-Policy', CSP);
+    cabecalhos.set('Content-Security-Policy', daTela ? CSP : CSP_AREA);
+    cabecalhos.set('Cache-Control', 'no-store'); // os dados do vault e dos projetos não ficam em cache no disco
     cabecalhos.set('X-Content-Type-Options', 'nosniff');
     return new Response(r.body, { status: r.status, headers: cabecalhos });
   } catch {
@@ -59,9 +86,11 @@ function criarJanela() {
     },
   });
   win.setAlwaysOnTop(true, 'screen-saver'); // fica acima até da barra de tarefas
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' })); // a tela não abre outras janelas
+  const barrar = () => win.webContents.send('link'); // o Ultron avisa que não abre links
+  win.webContents.setWindowOpenHandler(() => { barrar(); return { action: 'deny' }; }); // a tela não abre outras janelas
   win.webContents.on('will-navigate', (e) => e.preventDefault()); // nem sai da própria página
-  win.on('blur', () => { if (estado === 'barra') focavel(false); }); // clicou fora: devolve o teclado
+  win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !paginaDeArea(e.url)) { e.preventDefault(); barrar(); } });
+  win.on('blur', () => { if (naBarra()) focavel(false); }); // clicou fora: devolve o teclado
   win.on('close', (e) => { if (!app.saindo) { e.preventDefault(); mudar('escondido'); } }); // Alt+F4 só esconde
   win.loadURL(INICIO);
 }
@@ -86,15 +115,22 @@ function encaixar(novo, tela) {
   }
 }
 
-// Único lugar que troca o estado: 'escondido', 'barra' ou 'cheia'.
+const naBarra = () => estado === 'barra' || estado === 'painel';
+
+// Único lugar que troca o estado: 'escondido', 'barra', 'painel' (barra alta, com os aplicativos) ou 'cheia'.
 function mudar(novo) {
-  if (!win || win.isDestroyed() || !['escondido', 'barra', 'cheia'].includes(novo)) return;
+  if (!win || win.isDestroyed() || !['escondido', 'barra', 'painel', 'cheia'].includes(novo)) return;
+  if (novo === 'painel' && !naBarra()) return; // o painel só existe a partir da barra
   // Vindo de escondido, abre no monitor onde está o mouse. Senão, continua no mesmo.
   const tela = estado === 'escondido' ? screen.getDisplayNearestPoint(screen.getCursorScreenPoint()) : screen.getDisplayMatching(win.getBounds());
   estado = novo;
-  win.webContents.send('mudou', novo);
-  if (novo === 'escondido') { win.hide(); return; }
-  if (novo === 'barra' && win.isFocused()) win.blur();
+  const m = medidas(novo, tela), b = tela.bounds;
+  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
+  if (novo === 'escondido') { // espera a tela sair de cena; se mudar de ideia no meio, não some
+    setTimeout(() => { if (estado === 'escondido' && !win.isDestroyed()) win.hide(); }, SAIDA);
+    return;
+  }
+  if (novo !== 'cheia' && win.isFocused()) win.blur();
   encaixar(novo, tela);
   focavel(novo === 'cheia');
   if (novo === 'cheia') { win.show(); win.focus(); } else win.showInactive(); // a barra aparece sem roubar o foco
@@ -138,7 +174,7 @@ function ligarAtalho() {
 // Só a página do Ultron, no quadro principal, pode pedir alguma coisa.
 const confiavel = (e) => win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.startsWith('ultron://app/');
 ipcMain.on('estado', (e, nome) => { if (confiavel(e)) mudar(nome); });
-ipcMain.on('teclado', (e) => { if (confiavel(e) && estado === 'barra') { focavel(true); win.focus(); } });
+ipcMain.on('teclado', (e) => { if (confiavel(e) && naBarra()) { focavel(true); win.focus(); } });
 
 if (!app.requestSingleInstanceLock()) app.quit(); // já tem um aberto: ele aparece e este sai
 else {
@@ -147,6 +183,11 @@ else {
   app.on('will-quit', () => globalShortcut.unregisterAll());
   app.whenReady().then(() => {
     config = lerConfig(path.join(__dirname, 'config.json'));
+    pastas = {
+      cerebro: config.segundoCerebro || path.join(__dirname, '..', '..', 'Projeto_SecondBrain3D'),
+      escritorio: path.join(__dirname, '..', 'escritorio'),
+      dashboard: path.join(__dirname, '..', 'dashboard'),
+    };
     const s = session.defaultSession;
     s.protocol.handle('ultron', servir);
     s.setPermissionRequestHandler((_w, _p, responder) => responder(false)); // microfone, câmera, local: tudo negado

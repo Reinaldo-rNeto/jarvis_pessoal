@@ -1,7 +1,18 @@
 <!DOCTYPE html>
 <!--
-  Tela provisória da parte 1: serve para testar a janela. O visual aprovado entra na parte 2.
-  Como abrir: npm start, na pasta janela.
+  Tela do Ultron: a mesma página serve para a barra no topo e para a tela cheia.
+  Como abrir: npm start, na pasta janela (fora do Electron ela não funciona).
+
+  Onde está cada coisa:
+    tela.css         visual, vidro líquido e cores do modo bruto
+    vidro.js         a lente que entorta a borda do vidro
+    nucleo.js        o núcleo desenhado na placa de vídeo
+    aplicativos.js   os ícones nos arcos e a animação de abrir
+    entender.js      descobre se o pedido é com uma das áreas
+    areas.js         segundo cérebro, escritório e dashboard
+    tela.js          estados, falas, pedidos e a conversa com a janela
+
+  Os dados são reais? Só o relógio. PC, clima, agenda e notícias são exemplos até as próximas etapas.
 -->
 <html lang="pt-BR">
 <head>
@@ -9,13 +20,67 @@
 <title>Ultron</title>
 <link rel="stylesheet" href="tela.css">
 </head>
-<body>
-<main>
-  <span id="pulso" aria-hidden="true"></span>
-  <form id="pedido"><input id="cmd" type="text" placeholder="Clique para escrever" aria-label="Pedido para o Ultron" autocomplete="off"></form>
-  <button id="trocar" type="button">Tela cheia</button>
-  <button id="esconder" type="button">Esconder</button>
-</main>
+<body class="mini">
+<!-- Fundo: papel de parede inteiro na tela cheia; na barra, só o pedaço que fica atrás dela -->
+<div class="fundo"></div>
+<div class="papel-barra" aria-hidden="true"><i></i></div>
+<section id="janela" hidden><header></header><p>É aqui que o aplicativo vai abrir</p></section>
+<canvas id="c" aria-hidden="true"></canvas>
+<div id="raio"></div>
+
+<!-- Tela cheia -->
+<section class="cheia">
+  <div class="col">
+    <div><div class="hora" id="hora"></div><p id="data"></p></div>
+    <div class="painel vidro"><h2>Este PC (exemplo)</h2><div id="pc"></div></div>
+    <div class="painel vidro">
+      <h2><label for="inst">Instabilidade</label><b id="instv"></b></h2>
+      <input type="range" id="inst" min="0" max="100">
+      <div class="pontas"><span>Calmo</span><span>Fora de controle</span></div>
+    </div>
+  </div>
+  <div class="col dir">
+    <button type="button" class="painel vidro" data-area="cerebro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/><path d="M20.500 11h.01M4 19h.01M18 18.500h.01M4.500 4.500h.01"/></svg><b>Segundo cérebro</b><small>Carregando</small></button>
+    <button type="button" class="painel vidro" data-area="dashboard"><svg viewBox="0 0 24 24"><rect x="3.500" y="4.500" width="17" height="15" rx="3.500"/><path d="M8 15.500v-3M12 15.500v-7M16 15.500v-5"/></svg><b>Dashboard</b><small>Carregando</small></button>
+    <button type="button" class="painel vidro" data-area="escritorio"><svg viewBox="0 0 24 24"><path d="M3 9.500 12 5l9 4.500L12 14ZM3 9.500V15l9 4.500V14M21 9.500V15l-9 4.500"/><path d="M7.500 9.700h.01M12 8h.01M16.500 9.700h.01M12 11.500h.01"/></svg><b>Escritório</b><small>Carregando</small></button>
+    <div class="painel vidro"><h2>Recife (exemplo)</h2><div class="clima"><strong>27°</strong><p>Céu limpo<br>Máx. 31°, mín. 24°</p></div></div>
+    <div class="painel vidro"><h2>Hoje (exemplo)</h2><div class="item"><time>09:00</time>Reunião com o time</div><div class="item"><time>14:30</time>Testar a carga no homolog</div><div class="item"><time>20:00</time>Gravar narração do canal</div></div>
+    <div class="painel vidro"><h2>Notícias (exemplo)</h2><div class="item">Manchete de tecnologia número um</div><div class="item">Manchete sobre jogos número dois</div></div>
+  </div>
+</section>
+<div class="fala" aria-live="polite">
+  <small id="est"></small><p id="txt"></p>
+  <div class="confirma"><button type="button" class="bt nao">Cancelar</button><button type="button" class="bt sim">Confirmar</button></div>
+</div>
+<nav class="pe">
+  <form class="pedido"><input type="text" id="cmd" placeholder="Ultron, abre o Spotify" aria-label="Pedido para o Ultron" autocomplete="off"><button class="forte">Pedir</button></form>
+  <button type="button" data-area="cerebro">Segundo cérebro</button>
+  <button type="button" data-area="escritorio">Escritório</button>
+  <button type="button" data-area="dashboard">Dashboard</button>
+  <button type="button" id="bruto">Modo bruto</button>
+  <button type="button" class="fim" id="tela">Ver na barra</button>
+  <button type="button" class="esconder">Esconder</button>
+</nav>
+
+<!-- Barra do topo -->
+<div class="barra vidro">
+  <div class="dizer">
+    <p id="txt2" aria-live="polite"></p>
+    <form class="pedido"><input type="text" id="cmd-barra" placeholder="Escreva um pedido" aria-label="Pedido para o Ultron" autocomplete="off"></form>
+    <div class="confirma"><button type="button" class="bt nao">Cancelar</button><button type="button" class="bt sim">Confirmar</button></div>
+  </div>
+  <button type="button" class="mic" data-area="cerebro" aria-label="Abrir o segundo cérebro" title="Segundo cérebro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/></svg></button>
+  <button type="button" class="mic" data-area="escritorio" aria-label="Abrir o escritório" title="Escritório"><svg viewBox="0 0 24 24"><path d="M3 9.500 12 5l9 4.500L12 14ZM3 9.500V15l9 4.500V14M21 9.500V15l-9 4.500"/></svg></button>
+  <button type="button" class="mic" data-area="dashboard" aria-label="Abrir o dashboard" title="Dashboard"><svg viewBox="0 0 24 24"><path d="M6 18v-5M12 18V6M18 18v-8"/></svg></button>
+  <button type="button" class="mic" id="trocar" aria-label="Abrir em tela cheia" title="Tela cheia"><svg viewBox="0 0 24 24"><path d="M9 4H4v5M15 4h5v5M9 20H4v-5M15 20h5v-5"/></svg></button>
+  <button type="button" class="mic esconder" aria-label="Esconder o Ultron" title="Esconder (Ctrl+Alt+U)"><svg viewBox="0 0 24 24"><path d="m6 14 6-6 6 6"/></svg></button>
+</div>
+
+<script src="vidro.js"></script>
+<script src="nucleo.js"></script>
+<script src="aplicativos.js"></script>
+<script src="entender.js"></script>
+<script src="areas.js"></script>
 <script src="tela.js"></script>
 </body>
 </html>

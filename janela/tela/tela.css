@@ -1,12 +1,187 @@
-/* Visual provisório da parte 1. Só as cores já são as do Ultron; o vidro e o núcleo entram na parte 2. */
+/*
+  Visual do Ultron: o mesmo do protótipo aprovado (docs/interface/prototipo-interface-v2.html).
+
+  Como o corpo da página muda:
+    body.mini     barra no topo          body.busca    escolhendo um aplicativo
+    body.cheia-tela  tela cheia          body.abrindo  o ícone virou janela
+    body.na-area  segundo cérebro, escritório ou dashboard aberto
+    body.visivel  em cena (sem ela, tudo sai de cena antes de a janela sumir)
+    html.bruto    modo bruto, em vermelho
+
+  Onde mexer:
+    --desf     desfoque no meio do vidro        --noitev   quanto o vidro escurece
+    --cor      cor do estado atual (o tela.js troca)
+    A largura e a força da borda que entorta ficam em vidro.js.
+*/
+:root {
+  --txt: #eef0ff; --txt2: #dde2fa; --cor: #8c92ff; --tinta: 205, 214, 255; --noite: 8, 9, 28;
+  --desf: 1.6px; --noitev: .2; --luz: -50deg; --larg: min(640px, 94vw);
+  /* Fundo usado quando o Windows está sem papel de parede; o tela.js troca pela imagem de verdade */
+  --papel: linear-gradient(#0b1030, #3a3f9c 55%, #a77bd8);
+}
+.bruto { --txt2: #f8ddd8; --tinta: 255, 205, 196; --noite: 20, 4, 6; }
 * { box-sizing: border-box; margin: 0; }
-html, body { height: 100%; background: transparent; overflow: hidden; font: 15px "Segoe UI", sans-serif; color: #e6e9ff; }
-body { display: flex; justify-content: center; align-items: flex-start; padding: 12px; }
-main { display: flex; gap: 10px; align-items: center; width: 100%; max-width: 680px; height: 64px; padding: 0 14px; border-radius: 32px; background: #141832; border: 1px solid #4a55a8; }
-body.cheia { align-items: center; background: #0a0c1c; }
-#pulso { flex: none; width: 24px; height: 24px; border-radius: 50%; background: #7c8cff; }
-form { flex: 1; min-width: 0; }
-input, button { font: inherit; color: inherit; height: 44px; border-radius: 22px; border: 1px solid #4a55a8; background: #1e2450; padding: 0 16px; }
-input { width: 100%; }
-button { flex: none; cursor: pointer; }
-input:focus-visible, button:focus-visible { outline: 2px solid #aab4ff; outline-offset: 2px; }
+[hidden] { display: none !important; }
+html, body { height: 100%; overflow: hidden; background: transparent; color: var(--txt); font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; user-select: none; }
+button, input { font: inherit; color: inherit; }
+button { background: none; border: 0; cursor: pointer; }
+input { user-select: text; }
+:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.mini :is(.fundo, .cheia, .fala, .pe), .cheia-tela :is(.barra, .papel-barra) { display: none; }
+
+/* ---- Fundo da tela cheia: papel de parede escurecido atrás do núcleo ---- */
+.fundo { position: fixed; inset: 0; overflow: hidden; }
+.fundo::before { content: ""; position: absolute; inset: -8px; background: var(--papel) center/cover; filter: blur(1.5px) saturate(1.1); }
+.fundo::after { content: ""; position: absolute; inset: 0; background: radial-gradient(46% 62% at 50% 40%, rgba(var(--noite), .78), transparent 100%), rgba(var(--noite), .36); transition: opacity .4s; }
+/* Modo bruto: a imagem fica num tom só de vermelho, seja qual for o papel de parede */
+.bruto .fundo::before, .bruto .papel-barra i { filter: blur(1.5px) grayscale(1) brightness(.75) sepia(1) hue-rotate(-50deg) saturate(3.2); }
+
+/* ---- Núcleo ---- */
+#c { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; transition: opacity .2s; }
+.mini #c { z-index: 4; inset: auto; left: calc(50% - var(--larg) / 2 + 8px); top: -2px; width: 80px; height: 80px; }
+.mini.busca #c { left: calc(50% - var(--larg) / 2); top: 0; width: var(--larg); height: 390px; }
+
+/* ---- Tela cheia ---- */
+.cheia { position: fixed; inset: 0; padding: 26px 30px 96px; display: grid; grid-template-columns: 290px 1fr 290px; transition: opacity .4s; }
+.busca .cheia { opacity: .16; }
+.col { display: flex; flex-direction: column; gap: 16px; }
+.dir { grid-column: 3; gap: 12px; }
+.painel { --noitev: .4; position: relative; border-radius: 26px; padding: 16px 18px; }
+.painel h2 { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--txt2); margin-bottom: 12px; }
+.painel h2 b { color: var(--txt); }
+#inst { width: 100%; accent-color: var(--cor); cursor: pointer; }
+.pontas { display: flex; justify-content: space-between; color: var(--txt2); font-size: 13px; margin-top: 4px; }
+.hora { font-size: 52px; font-weight: 300; line-height: 1; font-variant-numeric: tabular-nums; }
+.hora + p { color: var(--txt2); margin: 6px 0 6px 2px; }
+.hora, .hora + p { text-shadow: 0 1px 8px rgba(var(--noite), .8); }
+.med { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 11px; font-size: 14px; }
+.med:last-child { margin: 0; }
+.med b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.med i { grid-column: 1/-1; height: 4px; border-radius: 4px; background: rgba(255, 255, 255, .2); overflow: hidden; }
+.med i::after { content: ""; display: block; height: 100%; width: var(--v); background: var(--cor); border-radius: 4px; transition: width .6s; }
+.item { display: flex; gap: 12px; padding: 7px 0; border-top: 1px solid rgba(255, 255, 255, .15); }
+.item:first-of-type { border: 0; padding-top: 0; }
+.item time { color: var(--txt2); width: 44px; flex: none; }
+.clima { display: flex; align-items: center; gap: 14px; }
+.clima strong { font-size: 38px; font-weight: 300; }
+.clima p { color: var(--txt2); font-size: 14px; }
+/* Cartões que abrem uma área */
+button.painel { display: grid; grid-template-columns: 36px 1fr; gap: 0 12px; align-items: center; text-align: left; width: 100%; padding: 11px 16px; transition: transform .45s cubic-bezier(.3, 1.9, .5, 1); }
+button.painel svg { grid-row: 1/3; width: 36px; height: 36px; fill: none; stroke: var(--cor); stroke-width: 1.3; stroke-linecap: round; }
+button.painel b { font-weight: 600; }
+button.painel small { color: var(--txt2); font-size: 13px; }
+
+/* ---- Fala e confirmação ---- */
+.fala { position: fixed; left: 50%; bottom: 104px; transform: translateX(-50%); width: min(620px, calc(100vw - 680px)); min-width: 300px; text-align: center; z-index: 4; text-shadow: 0 0 10px rgb(var(--noite)), 0 0 22px rgb(var(--noite)), 0 0 34px rgb(var(--noite)); }
+.fala small { color: var(--cor); font-size: 14px; font-weight: 600; }
+.fala p { font-size: 20px; margin-top: 3px; text-wrap: balance; min-height: 58px; }
+.busca .fala { bottom: auto; top: 26px; }
+.confirma { display: none; gap: 10px; justify-content: center; margin-top: 8px; }
+.confirmar .confirma { display: flex; }
+.bt { padding: 9px 18px; border-radius: 10px; font-weight: 600; background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4); }
+.bt.sim { background: var(--cor); color: #0a0c1c; box-shadow: none; }
+
+/* ---- Aplicativos nos arcos: a posição vem do aplicativos.js, quadro a quadro ---- */
+.app { --desf: 1px; position: fixed; left: 0; top: 0; width: 58px; height: 58px; margin: -29px; border-radius: 50%; display: grid; place-items: center; color: #fff; opacity: 0; will-change: transform, opacity; z-index: 3; pointer-events: none; }
+.app svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.app span { position: absolute; top: 100%; margin-top: 5px; font-size: 12.5px; color: var(--txt2); white-space: nowrap; }
+.app .volta { position: absolute; inset: -9px; width: auto; height: auto; stroke: #fff; stroke-width: .9; transform: rotate(-90deg); opacity: 0; }
+.volta circle { stroke-dasharray: 100; stroke-dashoffset: 100; }
+.app.certo .volta { opacity: 1; }
+.app.certo .volta circle { transition: stroke-dashoffset .65s ease-in-out; stroke-dashoffset: 0; }
+.app.certo span { color: #fff; font-weight: 600; margin-top: 13px; }
+.mini .app { z-index: 5; width: 46px; height: 46px; margin: -23px; }
+.mini .app span { display: none; }
+.mini .app svg:not(.volta) { width: 21px; height: 21px; }
+.mini .app.certo .volta circle { transition-duration: .22s; }
+#raio { position: fixed; left: 0; top: 0; width: 3px; border-radius: 3px; transform-origin: 50% 100%; background: linear-gradient(#fff, rgba(127, 134, 255, .15)); opacity: 0; transition: opacity .25s; z-index: 2; box-shadow: 0 0 14px #7f86ff; }
+.mini #raio { z-index: 4; }
+.bruto #raio { background: linear-gradient(#fff, rgba(255, 50, 35, .15)); box-shadow: 0 0 16px #ff3a28; }
+
+/* ---- Janela em que o ícone se transforma, na tela cheia ---- */
+#janela { --noitev: .45; position: fixed; left: 50%; top: 50%; width: 62vw; height: 62vh; transform: translate(-50%, -50%); border-radius: 26px; overflow: hidden; z-index: 2; display: flex; flex-direction: column; }
+#janela header { display: flex; align-items: center; gap: 10px; padding: 11px 16px; font-weight: 600; background: rgba(255, 255, 255, .07); border-bottom: 1px solid rgba(255, 255, 255, .14); }
+#janela header svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+#janela p { margin: auto; color: #e4e8ff; }
+.abrindo :is(.cheia, .fala, .pe, #c) { opacity: 0; }
+.abrindo .fundo::after { opacity: 0; }
+
+/* ---- Barra do topo. O papel de parede vai recortado atrás dela, alinhado com o da área de trabalho ---- */
+.barra, .papel-barra { position: fixed; left: 50%; top: 0; width: var(--larg); height: 76px; border-radius: 0 0 30px 30px; transform: translate(-50%, -125%); transition: transform .35s cubic-bezier(.2, .9, .3, 1), height .4s cubic-bezier(.2, .9, .3, 1); }
+.visivel :is(.barra, .papel-barra) { transform: translate(-50%, 0); }
+.mini:not(.visivel) :is(.barra, .papel-barra) { transition-duration: .22s; }
+.papel-barra { z-index: 2; overflow: hidden; }
+/* --jx e --jy: onde a janela está no monitor; --ml e --ma: largura e altura do monitor */
+.papel-barra i { position: absolute; left: calc((var(--larg) - 100vw) / 2 - var(--jx, 0px)); top: calc(0px - var(--jy, 0px)); width: var(--ml, 100vw); height: var(--ma, 100vh); background: var(--papel) center/cover; filter: blur(1.5px) saturate(1.1); }
+.papel-barra::after { content: ""; position: absolute; inset: 0; background: rgba(var(--noite), .5); }
+.barra { --noitev: .26; z-index: 3; display: flex; align-items: center; gap: 7px; padding: 0 18px 0 96px; }
+.dizer { flex: 1; min-width: 0; display: grid; gap: 4px; }
+.dizer p { font-size: 14px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dizer input { width: 100%; height: 30px; padding: 0 13px; border-radius: 15px; border: 1px solid rgba(255, 255, 255, .28); background: rgba(var(--noite), .38); font-size: 14px; }
+.dizer .confirma { justify-content: flex-start; margin: 0; }
+.dizer .bt { padding: 4px 14px; font-size: 14px; }
+.confirmar .dizer .pedido { display: none; }
+.mic { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4); transition: background .2s; }
+.mic:hover { background: rgba(255, 255, 255, .26); }
+.mic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.mini.busca :is(.barra, .papel-barra) { height: 390px; }
+.mini.busca .barra { align-items: flex-start; padding: 22px 26px; text-align: center; }
+.mini.busca .barra :is(.mic, .pedido) { display: none; }
+
+/* ---- Áreas: a página ocupa a tela, o núcleo encolhe para o canto e a fala vira uma plaquinha ao lado ---- */
+.area { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #030306; opacity: 0; pointer-events: none; z-index: 4; transform: scale(.94); transition: opacity .18s, transform .5s cubic-bezier(.2, .8, .2, 1); }
+.area.aberta { opacity: 1; pointer-events: auto; transform: none; }
+.mini .area { transition: none; }
+.na-area .cheia { visibility: hidden; }
+.na-area #c { z-index: 5; inset: auto auto 74px 20px; width: 92px; height: 92px; }
+.na-area .fala { z-index: 5; left: 120px; bottom: 98px; transform: none; text-align: left; width: max-content; min-width: 0; max-width: min(420px, calc(100vw - 150px)); padding: 9px 16px; border-radius: 18px; background: rgba(var(--noite), .62); backdrop-filter: blur(8px); transition: opacity .6s; }
+.na-area .fala p { font-size: 16px; min-height: 0; margin: 0; }
+.na-area .fala .confirma { justify-content: flex-start; }
+.na-area.quieto .fala { opacity: 0; pointer-events: none; }
+.pe [data-area], .na-area .pe :is(#tela, .esconder) { display: none; }
+.na-area .pe [data-area] { display: block; }
+.na-area .pe { right: auto; } /* só do tamanho dos botões, para não cobrir os da página */
+
+/* ---- Rodapé da tela cheia ---- */
+.pe { position: fixed; left: 24px; right: 24px; bottom: 20px; display: flex; gap: 7px; align-items: center; flex-wrap: wrap; z-index: 6; transition: opacity .3s; }
+.pe form { display: flex; gap: 6px; }
+.pe button, .pe input { --desf: 1.2px; --noitev: .34; border-radius: 20px; color: #fff; font-size: 13.5px; }
+.pe button { position: relative; padding: 9px 14px; transition: transform .45s cubic-bezier(.3, 1.9, .5, 1); }
+.pe input { width: 280px; padding: 9px 15px; }
+.pe .fim { margin-left: auto; }
+
+/* ---- Vidro líquido: meio limpo, borda que entorta (--lente, do vidro.js) e fio de luz que segue o mouse ---- */
+.vidro, .pe button, .pe input, #janela, .app {
+  border: 0;
+  background: linear-gradient(150deg, rgba(255, 255, 255, .13), rgba(255, 255, 255, .02) 42%, rgba(var(--tinta), .07)), rgba(var(--noite), var(--noitev));
+  backdrop-filter: blur(var(--desf)) var(--lente, blur(12px)) saturate(1.3);
+  box-shadow: inset 0 0 18px rgba(255, 255, 255, .09), inset 0 10px 18px -12px rgba(255, 255, 255, .35), inset 0 -12px 20px -14px rgba(var(--tinta), .45), 0 12px 34px rgba(0, 0, 12, .34);
+}
+.pe input { border: 1px solid rgba(255, 255, 255, .3); }
+.barra { box-shadow: inset 0 0 18px rgba(255, 255, 255, .09), inset 0 -12px 20px -14px rgba(var(--tinta), .45), 0 4px 14px rgba(0, 0, 12, .34); }
+.painel::after, .barra::after, .pe button::after, .app::after, #janela::after {
+  content: ""; position: absolute; inset: 0; padding: 1.3px; border-radius: inherit; pointer-events: none;
+  background: conic-gradient(from var(--luz), rgba(255, 255, 255, .95), rgba(255, 255, 255, .22) 16%, rgba(255, 255, 255, .1) 34%, rgba(255, 255, 255, .7) 50%, rgba(255, 255, 255, .2) 66%, rgba(255, 255, 255, .1) 84%, rgba(255, 255, 255, .95));
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+}
+.painel, .pe button, .pe input, .barra p, #janela { text-shadow: 0 1px 3px rgba(var(--noite), .75); }
+.pe button:hover, button.painel:hover { transform: scale(1.035); }
+.pe button:active, button.painel:active { transform: scale(.95); }
+.pe input::placeholder, .dizer input::placeholder { color: #d9ddf4; opacity: 1; }
+.pe .forte { background: linear-gradient(170deg, rgba(255, 255, 255, .55), rgba(255, 255, 255, 0) 55%), var(--cor); color: #080a18; text-shadow: none; font-weight: 650; }
+.app.luz { background: rgba(255, 255, 255, .4); }
+.app.certo { background: linear-gradient(160deg, rgba(255, 255, 255, .6), transparent 60%), var(--cor); color: #080a18; box-shadow: 0 0 44px var(--cor); }
+
+/* ---- Entrada e saída de cena ---- */
+@keyframes surgir { from { opacity: 0; } }
+.cheia-tela :is(.fundo, .cheia, .fala, .pe) { animation: surgir .3s; }
+.cheia-tela:not(.visivel) :is(.fundo, .cheia, .fala, .pe), body:not(.visivel) #c { opacity: 0; transition: opacity .2s; }
+
+/* ---- Preferências do Windows e telas menores ---- */
+@media (prefers-reduced-transparency: reduce) { :root { --noitev: .8; --desf: 14px; } }
+@media (prefers-reduced-motion: reduce) { .barra, .papel-barra, .pe button, button.painel { transition-duration: .01s; } }
+@media (max-width: 1250px) {
+  .cheia { grid-template-columns: 230px 1fr 230px; padding: 18px 18px 130px; }
+  .fala { width: calc(100vw - 500px); }
+}
+@media (max-height: 880px) { .cheia { padding-top: 18px; } .dir { gap: 9px; } .painel { padding: 12px 16px; } button.painel { padding: 8px 14px; } .painel h2 { margin-bottom: 8px; } .item { padding: 5px 0; } }
