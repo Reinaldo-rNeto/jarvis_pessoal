@@ -19,3 +19,15 @@ Backup/
 Thumbs.db
 .DS_Store
 .vscode/
+
+# teste do nome "Ultron": ambiente Python, modelo baixado e resultados locais
+teste_ultron/.venv/
+teste_ultron/modelos/
+teste_ultron/resultados/
+__pycache__/
+
+# arquivos de ferramentas de IA - nunca versionar
+.codegraph/
+.claude/
+CLAUDE.md
+CLAUDE.local.md
