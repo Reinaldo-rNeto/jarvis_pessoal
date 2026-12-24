@@ -115,6 +115,8 @@ Copy-Item config.exemplo.json config.json
 | Anotar um lembrete | "me lembra de ligar pro banco amanhã às 15h", "me lembra em 20 minutos de tirar o bolo" |
 | Ver meus lembretes | "quais meus lembretes?" |
 | Responder a um aviso | A barra desce sozinha: "Feito" ou "Adiar 10 min" no lembrete, "Ok" no compromisso |
+| Começar o dia | "bom dia", "boa tarde" ou "boa noite": abre a tela cheia e resume compromissos, lembretes e tempo |
+| Fazer várias coisas de uma vez | A frase de uma rotina sua, como "modo código" |
 | Trocar o visual | "ativa o modo bruto", "modo normal" |
 | Parar tudo | `Ctrl+Alt+Backspace` |
 
@@ -128,6 +130,7 @@ Na tela cheia, `C`, `E` e `D` abrem segundo cérebro, escritório e dashboard. `
 - **Uma exceção, fora das telas.** Para o clima, as notícias e a agenda, o processo principal consulta três sites e, se você ligar a agenda, o Google. O Open-Meteo recebe as coordenadas da cidade, e ele, o Tecnoblog e o IGN Brasil veem o seu IP. Seus pedidos, notas e medidas do PC não saem.
 - **Agenda só para leitura.** O endereço secreto do Google fica no `config.json` e não chega à tela, que recebe só título e horário dos eventos de hoje.
 - **Lembretes numa nota só.** Ele mexe só em `pessoal/Lembretes.md`, dentro do seu vault: acrescenta linhas, marca a caixa no "Feito" e troca o horário no "Adiar". O resto da nota fica como está. São as únicas ações que valem também no modo simulado.
+- **Rotina só com o que é livre.** Fechar programa, bloquear e suspender não entram em rotina, porque pedem o seu ok. O pânico interrompe no meio.
 - **Trava de pânico.** `Ctrl+Alt+Backspace` para todas as ações, e só o menu do ícone destrava. Sem esse atalho livre, o modo real não liga.
 - **Registro mínimo.** Guarda data, ação e resultado por 30 dias, só neste PC e sem o texto do pedido.
 
@@ -196,6 +199,18 @@ Só com o dia, 9h. Só com a hora, hoje, ou amanhã se já passou. "Às 3" é 15
 </details>
 
 <details>
+<summary><b>Como crio uma rotina?</b></summary>
+<br>
+No campo <code>rotinas</code> do <code>config.json</code>, com um nome, as frases que a chamam e até 10 passos; o <code>config.exemplo.json</code> tem uma pronta. Depois, abra o Ultron de novo. Os passos podem ser <code>abrir_programa</code>, <code>abrir_pasta</code> e <code>abrir_site</code> (com o que já está cadastrado), <code>volume_definir</code> (com <code>nivel</code>), <code>volume_aumentar</code>, <code>volume_baixar</code>, <code>volume_silenciar</code>, <code>midia_tocar</code>, <code>midia_pausar</code>, <code>midia_proxima</code>, <code>midia_anterior</code> e <code>tirar_print</code>. Se um passo falhar, os outros seguem e ele diz qual foi.
+</details>
+
+<details>
+<summary><b>O "bom dia" pode abrir meus programas?</b></summary>
+<br>
+Pode. Crie uma rotina com a frase "bom dia": o resumo e os passos acontecem juntos.
+</details>
+
+<details>
 <summary><b>Fechar um programa pode perder trabalho?</b></summary>
 <br>
 Ele faz o mesmo que clicar no X, então o programa pode perguntar se você quer salvar. Nunca encerra à força.
@@ -233,7 +248,7 @@ Electron, JavaScript puro, WebGL no núcleo e PowerShell para volume, mídia e j
 janela/
 ├── main.js          janela, atalhos, bandeja e bloqueios
 ├── preload.js       a ponte entre a tela e o processo principal
-├── acoes.js         lista de ações, confirmação e trava
+├── acoes.js         lista de ações, rotinas, confirmação e trava
 ├── executores.js    o que mexe de verdade no PC
 ├── saude.js         mede processador, memória, placa de vídeo e disco
 ├── noticias_clima.js  busca o clima e as manchetes
