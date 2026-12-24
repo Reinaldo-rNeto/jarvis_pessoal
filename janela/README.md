@@ -149,13 +149,13 @@ O `config.json` tem os caminhos do seu PC e fica fora do git.
 <details>
 <summary><b>Ele me ouve?</b></summary>
 <br>
-Ainda não: você escreve e ele responde em voz alta. O microfone entra em outra etapa.
+Só quando você clica no botão do microfone, na barra ou na tela cheia. Espere o <b>Pode falar.</b> e fale: ele percebe quando você termina, e outro clique também encerra. O limite é de 30 segundos. <code>Esc</code>, esconder o Ultron ou o pânico fecham o microfone e jogam o som fora.<br><br>O som fica na memória e vira texto neste PC. O texto segue como um pedido escrito, com a mesma confirmação e o mesmo filtro de privacidade. Se ele não tiver certeza do que ouviu, o texto fica no campo até você apertar Enter. Dizer "sim" não confirma uma ação.
 </details>
 
 <details>
 <summary><b>Como ligo a voz?</b></summary>
 <br>
-Instale a pasta <code>voz</code>; os comandos estão no topo de <code>voz/cerebro.py</code> e de <code>voz/fala.py</code>. O Ultron liga e encerra a voz sozinho, por um canal direto, sem abrir porta no PC. O que a janela não entende vai para o cérebro, e a ação que ele sugerir passa pela mesma conferência e confirmação. <code>Esc</code> ou um pedido novo o calam. Para desligar, use <code>"voz": false</code> no <code>config.json</code>.
+Instale a pasta <code>voz</code>; os comandos estão no topo de <code>voz/cerebro.py</code>, <code>voz/fala.py</code> e <code>voz/ouvir.py</code>. O Ultron liga e encerra a voz sozinho, por um canal direto, sem abrir porta no PC. O que a janela não entende vai para o cérebro, e a ação que ele sugerir passa pela mesma conferência e confirmação. <code>Esc</code> ou um pedido novo o calam. Para desligar, use <code>"voz": false</code> no <code>config.json</code>.
 </details>
 
 <details>
@@ -283,7 +283,7 @@ janela/
 ├── preferencias.js  lê e grava a nota de preferências do vault
 ├── avisos.js        decide a hora de avisar de lembretes e compromissos
 ├── observadores.js  mantém os dados das áreas atualizados
-├── voz.js           liga o cérebro e a fala, da pasta voz
+├── voz.js           liga o cérebro, a fala e o microfone, da pasta voz
 ├── acompanhar.py    encerra os coletores junto com o Ultron
 ├── regras.js        tamanhos, configuração e arquivos permitidos
 ├── tela/            a página: núcleo, vidro, áreas e pedidos
