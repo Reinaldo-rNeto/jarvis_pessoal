@@ -15,10 +15,13 @@ PERGUNTAS RÁPIDAS
     Pega tudo?                Não existe filtro perfeito. Assunto pessoal dito sem nenhuma palavra
                               da lista passa. Ponha seus nomes e clientes no privado.txt.
     O que é o privado.txt?    Uma lista só sua, fora do git: um nome ou palavra por linha.
+    E um nome escrito errado? Também fica no PC, se for parecido: a transcrição da voz erra a grafia. Nome de até
+                              3 letras precisa estar igual. Um nome trocado por palavra bem diferente ainda escapa.
 """
 import re
 import sys
 import unicodedata
+from difflib import SequenceMatcher
 from pathlib import Path
 
 PASTA = Path(__file__).resolve().parent
@@ -81,12 +84,39 @@ def ler_nomes(arquivo=PASTA / "privado.txt"):
     return [simples(l) for l in linhas if l and not l.startswith("#")]
 
 
+SEMELHANCA = 0.8  # de 0 a 1: a partir daqui, dois nomes contam como o mesmo
+
+# Letras diferentes com o mesmo som viram uma só
+SONS = [(r"ph", "f"), (r"ch|sh", "x"), (r"qu(?=[ei])|c(?=[aou]|\b|[^eihaou])|q", "k"), (r"c(?=[ei])|ss|z", "s"), (r"g(?=[ei])", "j"),
+        (r"h", ""), (r"y", "i"), (r"w", "v"), (r"(.)\1+", r"\1")]
+
+
+def pelo_som(texto):
+    """O texto como se ouve, sem espaços: "Philippe" e "Felipe" ficam quase iguais."""
+    for letras, som in SONS:
+        texto = re.sub(letras, som, texto)
+    return re.sub(r"\W", "", texto)
+
+
+def parecido(nome, limpo):
+    """O texto tem algo que soa como o nome? Compara grupos de palavras: o Whisper junta e separa nomes."""
+    alvo = pelo_som(nome)
+    if len(alvo) < 4:
+        return False  # curto demais: qualquer palavra pareceria
+    palavras, n = re.findall(r"\w+", limpo), len(nome.split())
+    for quantas in {max(1, n - 1), n, n + 1}:
+        for i in range(len(palavras) - quantas + 1):
+            if SequenceMatcher(None, alvo, pelo_som(" ".join(palavras[i:i + quantas])), autojunk=False).ratio() >= SEMELHANCA:
+                return True
+    return False
+
+
 def motivo(texto, nomes=()):
     # NFKC junta letras "disfarçadas"; os caracteres invisíveis partiriam uma palavra ao meio
     texto = "".join(c for c in unicodedata.normalize("NFKC", texto) if unicodedata.category(c) != "Cf")
     limpo = simples(texto)
     for nome in nomes or ():
-        if re.search(rf"(?<!\w){re.escape(nome)}(?!\w)", limpo):
+        if re.search(rf"(?<!\w){re.escape(nome)}(?!\w)", limpo) or parecido(nome, limpo):
             return "nome da sua lista"
     for assunto, padrao in PADROES.items():
         if padrao.search(limpo):

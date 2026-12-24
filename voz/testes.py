@@ -131,6 +131,15 @@ class Privacidade(unittest.TestCase):
         conversar(criar(rede), "Resuma este texto.", externo="receita de bolo", do_vault=True)
         self.assertEqual(rede.recebido["nuvem"], [])
 
+    def test_nome_parecido_tambem_fica_no_pc(self):
+        nomes = ["padaria estrela", "kowalski", "xerfan", "bia"]
+        for frase in ("abre a padaria estrella", "fala da padariaestrela", "o que é covalski?", "quem é kovalsqui", "me fala do cher fan"):
+            with self.subTest(frase):
+                self.assertEqual(privacidade.motivo(frase, nomes), "nome da sua lista")
+        for frase in ("por que o céu é azul?", "qual a maior estrela do universo?", "o que é um buraco negro?", "abre a via"):
+            with self.subTest(frase):
+                self.assertIsNone(privacidade.motivo(frase, nomes))
+
     def test_sem_lista_pessoal_o_programa_avisa(self):
         with tempfile.TemporaryDirectory() as pasta:
             arquivo = Path(pasta) / "privado.txt"
