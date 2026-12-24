@@ -22,7 +22,7 @@ PERGUNTAS RÁPIDAS
                                 de pasta, site ou rotina saem só pelo Faber.
     E se o Faber faltar?        A frase sensível fica só na tela. Nunca vai para o William.
     E sem internet?             O Faber assume, e o William só é tentado de novo depois de 1 minuto.
-    Onde mudo as pausas?        Em PAUSA_CURTA e PAUSA, em segundos.
+    Onde mudo as pausas?        Em PAUSA_CURTA e PAUSA, em segundos. Maior = mais silêncio.
     Grava o que ele fala?       Não. O som fica na memória, a menos que você use --salvar.
     Onde mudo o tom?            Em EFEITOS. A pronúncia de uma palavra muda em PRONUNCIA.
     Copia a voz do filme?       Não. É uma voz pronta com efeito.
@@ -53,7 +53,9 @@ import privacidade
 
 TAXA = 24000                 # amostras por segundo do som
 CAUDA = int(1.1 * TAXA)      # sobra depois da voz, onde o eco termina
-PAUSA_CURTA, PAUSA = 0.35, 0.45  # segundos de silêncio depois de frase curta e das outras
+# Segundos somados depois de frase curta e das outras. Cada frase já traz uns 0,09 s de silêncio nas pontas,
+# então -0.02 dá uns 0,07 s ouvidos. O negativo não corta a voz: o fim da frase toca por cima da próxima.
+PAUSA_CURTA, PAUSA = -0.02, -0.02
 BLOCO = TAXA // 20           # toca de 50 em 50 ms, para conseguir parar na hora
 ESPERA_WILLIAM = 8           # segundos até desistir da internet
 REFORCO_WILLIAM = 1.6        # segundos até pedir a mesma frase de novo: o normal é 1,3, mas às vezes o servidor prende
