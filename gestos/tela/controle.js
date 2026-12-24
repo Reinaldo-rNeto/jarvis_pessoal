@@ -4,7 +4,8 @@
   Como usar:
     const controle = criarControle({ objetos, holograma, aoGesto });   // holograma: função que devolve o desenho, ou undefined
                                                                       // aoGesto: recebe cada gesto; é a saída para a janela do Ultron
-    controle.mudar(true);                              // câmera ligou; false quando desligar
+    controle.mudar(true);                              // câmera ligou
+    controle.mudar(false, motivo);                     // câmera desligou; motivo aparece se havia uma medição no meio
     controle.quadro(maos, agora, largura / altura, ambiente);   // a cada quadro da câmera; ambiente: ver medicao.js
 
   Perguntas rápidas:
@@ -89,9 +90,9 @@ export function criarControle({ objetos, holograma, aoGesto = () => {} }) {
     recado = { texto: r.texto, ate: agora + FICA };
     if (r.pronto) recomecar();
   }
-  function mostrarResultado(resultado) {
+  function mostrarResultado(resultado, motivo) {
     quadroResultado.hidden = false;
-    quadroResultado.querySelector('ul').replaceChildren(...escreverResultado(resultado).map(({ texto, bom }) => {
+    quadroResultado.querySelector('ul').replaceChildren(...escreverResultado(resultado, motivo).map(({ texto, bom }) => {
       const li = document.createElement('li');
       li.textContent = texto;
       if (bom !== null) li.className = bom ? 'bom' : 'ruim';
@@ -108,8 +109,8 @@ export function criarControle({ objetos, holograma, aoGesto = () => {} }) {
   }
 
   // Começar, cancelar ou desligar a câmera sempre parte do zero; o pânico continua valendo
-  function recomecar(nova = null, novaMedicao = null) {
-    if (medicao) mostrarResultado(medicao.resultado());
+  function recomecar(nova = null, novaMedicao = null, motivo) {
+    if (medicao) mostrarResultado(medicao.resultado(), motivo);
     medicao = novaMedicao;
     calibracao = nova;
     recado = { texto: '', ate: 0 };
@@ -121,12 +122,12 @@ export function criarControle({ objetos, holograma, aoGesto = () => {} }) {
   }
 
   calibrar.addEventListener('click', () => recomecar(calibracao ? null : criarCalibracao()));
-  medir.addEventListener('click', () => recomecar(null, medicao ? null : criarMedicao(ajuste)));
+  medir.addEventListener('click', () => recomecar(null, medicao ? null : criarMedicao(ajuste), 'você clicou em Parar medição'));
   copiar.addEventListener('click', async () => {
     const texto = [...quadroResultado.querySelectorAll('li')].map((li) => li.textContent).join('\n');
     try { await navigator.clipboard.writeText(texto); escrever(copiar, 'Copiado'); } catch { escrever(copiar, 'Não deu para copiar. Selecione o texto.'); }
   });
   destravar.addEventListener('click', () => { gestos.destravar(); recomecar(); });
   mostrar(performance.now());
-  return { quadro, mudar(nova) { ligada = nova; recomecar(); } };
+  return { quadro, mudar(nova, motivo) { ligada = nova; recomecar(null, null, motivo ? `a câmera desligou. ${motivo}` : 'a câmera desligou'); } };
 }

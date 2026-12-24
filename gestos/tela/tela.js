@@ -56,7 +56,7 @@ function mostrarEstado({ estado, erro }) {
   if (estado === 'desligada') limpar();
   ponte.camera(estado === 'ligada');
   if (estado === 'ligada' && visivel) holograma?.ligar(); else holograma?.desligar();
-  controle.mudar(estado === 'ligada');
+  controle.mudar(estado === 'ligada', erro);
 }
 
 // Solta tudo que ainda guarda o último quadro: vídeo, miniatura, pontos e memória da placa
