@@ -1,0 +1,50 @@
+/*
+  Visual da página de gestos. Cores do núcleo aprovado (janela/tela/tela.css): azul e roxo sobre noite.
+  Celular primeiro; a partir de 860px o diagnóstico vai para o lado.
+*/
+:root { --txt: #eef0ff; --txt2: #dde2fa; --cor: #8c92ff; --ok: #8fe3c0; --atencao: #ffc98a; --ligada: #ff6b6b; }
+* { box-sizing: border-box; margin: 0; }
+body { min-height: 100vh; padding: 18px; color: var(--txt); background: #08091c radial-gradient(70% 60% at 40% 30%, #1d1f55, transparent) no-repeat; font: 15px/1.45 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; }
+header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 16px; }
+h1 { font-size: 20px; font-weight: 600; }
+main { display: grid; gap: 16px; }
+
+/* Indicador da câmera: a bolinha acende e pulsa enquanto ela está aberta */
+#indicador { display: flex; align-items: center; gap: 9px; padding: 7px 14px; border-radius: 99px; border: 1px solid rgba(255, 255, 255, .2); color: var(--txt2); }
+#indicador i { width: 11px; height: 11px; border-radius: 50%; background: rgba(255, 255, 255, .3); }
+.ligada #indicador { border-color: var(--ligada); color: #fff; font-weight: 600; }
+.ligada #indicador i { background: var(--ligada); box-shadow: 0 0 10px var(--ligada); animation: pulsar 1.6s infinite; }
+@keyframes pulsar { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .ligada #indicador i { animation: none; } }
+
+/* Palco: vídeo invisível embaixo, pontos por cima */
+#palco { position: relative; overflow: hidden; aspect-ratio: var(--proporcao, 4 / 3); border-radius: 26px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(8, 9, 28, .6); }
+#palco video, #palco canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#palco video { opacity: 0; transform: scaleX(-1); }
+.ligada.com-fundo #palco video { opacity: .5; }
+#recado { position: absolute; inset: 0; display: grid; place-content: center; padding: 24px; text-align: center; color: var(--txt2); font-size: 16px; }
+#recado.erro { color: var(--atencao); }
+#recado:empty { display: none; }
+
+aside { display: grid; gap: 14px; align-content: start; }
+button { min-height: 48px; font: inherit; font-weight: 600; color: #0b0c24; background: var(--cor); border: 0; border-radius: 16px; cursor: pointer; }
+.ligada button { color: #fff; background: none; box-shadow: inset 0 0 0 1.5px var(--ligada); }
+:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+label { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--txt2); cursor: pointer; }
+label:has(:disabled) { opacity: .5; cursor: default; }
+input { width: 18px; height: 18px; accent-color: var(--cor); }
+
+.painel { padding: 6px 18px; border-radius: 26px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(205, 214, 255, .07); }
+.painel div { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 11px 0; border-top: 1px solid rgba(255, 255, 255, .12); }
+.painel div:first-child { border: 0; }
+dt { color: var(--txt2); }
+dd { font-weight: 600; font-variant-numeric: tabular-nums; }
+small { grid-column: 1 / -1; min-height: 1.45em; font-size: 13px; color: var(--txt2); }
+.bom small { color: var(--ok); }
+.ruim small { color: var(--atencao); }
+
+@media (min-width: 860px) {
+  body { padding: 26px 30px; }
+  main { grid-template-columns: minmax(0, 1fr) 330px; }
+  #palco { max-height: calc(100vh - 120px); max-width: 100%; justify-self: center; width: min(100%, calc((100vh - 120px) * var(--razao, 1.3333))); }
+}

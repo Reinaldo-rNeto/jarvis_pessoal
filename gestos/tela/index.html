@@ -1,0 +1,37 @@
+<!doctype html>
+<!-- Página de gestos do Ultron, parte 1: câmera, pontos da mão e diagnóstico. Abra com "npm start" na pasta gestos. -->
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestos do Ultron</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="tela.css">
+  <script type="module" src="tela.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Gestos do Ultron</h1>
+    <p id="indicador" role="status"><i></i><span>Câmera desligada</span></p>
+  </header>
+  <main>
+    <section id="palco" aria-label="Pontos das mãos">
+      <video id="video" muted playsinline></video>
+      <canvas id="maos"></canvas>
+      <p id="recado">A câmera só liga quando você clicar. A imagem não sai deste PC.</p>
+    </section>
+    <aside>
+      <button id="botao" type="button">Ligar câmera</button>
+      <label><input id="fundo" type="checkbox" disabled> Mostrar a imagem da câmera ao fundo</label>
+      <dl class="painel">
+        <div id="m-ritmo"><dt>Quadros por segundo</dt><dd>-</dd><small></small></div>
+        <div id="m-resposta"><dt>Resposta</dt><dd>-</dd><small></small></div>
+        <div id="m-luz"><dt>Luz</dt><dd>-</dd><small></small></div>
+        <div id="m-distancia"><dt>Distância da mão</dt><dd>-</dd><small></small></div>
+        <div id="m-maos"><dt>Mãos</dt><dd>-</dd><small></small></div>
+        <div id="m-camera"><dt>Câmera</dt><dd>-</dd><small></small></div>
+      </dl>
+    </aside>
+  </main>
+</body>
+</html>
