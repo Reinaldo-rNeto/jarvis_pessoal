@@ -19,7 +19,7 @@ const { fraseDeRotina } = require('./tela/entender');
 
 // segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria. observadores: ver observadores.js. voz: ver voz.js. clima: ver noticias_clima.js. agenda: ver agenda.js. vault: ver lembretes.js.
 const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, voz: true, clima: { cidade: 'Recife', latitude: -8.05, longitude: -34.88 }, agenda: '', vault: '', programas: {}, pastas: {}, sites: {}, rotinas: {} };
-const BARRA = { largura: 720, altura: 96 }; // espaço reservado no topo; o que sobra fica transparente
+const BARRA = { largura: 766, altura: 96 }; // espaço reservado no topo; o que sobra fica transparente
 const PAINEL = 430; // altura da barra enquanto ela mostra os aplicativos
 
 // Onde a janela fica em cada estado. "tela" é um monitor, no formato do Electron.

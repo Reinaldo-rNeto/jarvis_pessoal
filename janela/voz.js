@@ -12,6 +12,7 @@
   - E se a pasta voz não estiver instalada? O Ultron funciona sem voz, como antes. A instalação está no topo do voz/cerebro.py.
   - E se ele cair? Liga de novo sozinho. A espera cresce de 1 até 10 minutos.
   - Fechei o Ultron. Ele continua? Não. Sai junto, mesmo se o Ultron cair.
+  - E o microfone? Quem abre é o Python, só com o "ouvir". A tela continua sem permissão de microfone (ver voz/ouvir.py).
   - Como desligo? "voz": false no config.json.
 */
 'use strict';
@@ -23,12 +24,12 @@ const { spawn } = require('node:child_process');
 const PASTA = path.join(__dirname, '..', 'voz');
 const MINUTO = 60000, ESPERA_MAX = 10 * MINUTO;
 const TEXTO_MAXIMO = 2000;
-const DO_SERVICO = ['pronto', 'origem', 'texto', 'acao', 'aviso', 'volume', 'acabou']; // o resto é ignorado
+const DO_SERVICO = ['pronto', 'origem', 'texto', 'acao', 'aviso', 'volume', 'acabou', 'ouvindo', 'transcrevendo', 'ouvi']; // o resto é ignorado
 
 // Monta a mensagem a partir do que a tela mandou, ou devolve null se algo não bater
 function montar(tipo, id, texto, modo, comum) {
   if (!Number.isSafeInteger(id)) return null;
-  if (tipo === 'calar') return { tipo, id };
+  if (['calar', 'ouvir', 'parar'].includes(tipo)) return { tipo, id };
   if (typeof texto !== 'string' || !texto.trim()) return null;
   return { tipo, id, texto: texto.slice(0, TEXTO_MAXIMO), modo: modo === 'bruto' ? 'bruto' : 'normal', ...(tipo === 'falar' && { comum: comum === true }) };
 }

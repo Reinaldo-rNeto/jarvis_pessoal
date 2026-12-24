@@ -11,6 +11,7 @@
     entender.js      descobre se o pedido é com uma das áreas
     lembrar.js       entende os pedidos de lembrete
     preferir.js      entende os pedidos sobre as preferências
+    conversa.js      cérebro, voz e microfone
     areas.js         segundo cérebro, escritório e dashboard
     tela.js          estados, falas, pedidos e a conversa com a janela
 
@@ -59,6 +60,7 @@
 </div>
 <nav class="pe">
   <form class="pedido"><input type="text" id="cmd" placeholder="Ultron, abre o Spotify" aria-label="Pedido para o Ultron" autocomplete="off"><button class="forte">Pedir</button></form>
+  <button type="button" class="ouvir" aria-label="Falar com o Ultron" aria-pressed="false" title="Falar"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></button>
   <button type="button" data-area="cerebro">Segundo cérebro</button>
   <button type="button" data-area="escritorio">Escritório</button>
   <button type="button" data-area="dashboard">Dashboard</button>
@@ -75,6 +77,7 @@
     <div class="confirma"><button type="button" class="bt nao">Cancelar</button><button type="button" class="bt sim">Confirmar</button></div>
     <div class="avisa"></div>
   </div>
+  <button type="button" class="mic ouvir" aria-label="Falar com o Ultron" aria-pressed="false" title="Falar"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></button>
   <button type="button" class="mic" data-area="cerebro" aria-label="Abrir o segundo cérebro" title="Segundo cérebro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/></svg></button>
   <button type="button" class="mic" data-area="escritorio" aria-label="Abrir o escritório" title="Escritório"><svg viewBox="0 0 24 24"><path d="M3 9.500 12 5l9 4.500L12 14ZM3 9.500V15l9 4.500V14M21 9.500V15l-9 4.500"/></svg></button>
   <button type="button" class="mic" data-area="dashboard" aria-label="Abrir o dashboard" title="Dashboard"><svg viewBox="0 0 24 24"><path d="M6 18v-5M12 18V6M18 18v-8"/></svg></button>

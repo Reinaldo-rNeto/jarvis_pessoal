@@ -26,7 +26,7 @@
   voltam para a barra. Com o Ultron falando ou pensando na resposta, o primeiro Esc só o cala, também na barra.
 
   Perguntas rápidas:
-  - Ele já me ouve? Ainda não: você escreve e ele responde em voz alta. O microfone entra em outra etapa.
+  - Ele já me ouve? Só quando você clica no microfone (ver conversa.js). O que você fala vira um pedido igual ao escrito.
   - E o que ele não entende aqui? Vai para o cérebro, pelo conversa.js. Se ele sugerir uma ação, ela passa pela mesma conferência.
   - Ele já mexe no PC? Só com o modo real ligado. A tela apenas pede; quem confere e faz é o processo principal.
   - Os números do painel são de verdade? Sim, medidos a cada 3 segundos, só com a tela cheia à vista. "—" é sem leitura.
@@ -372,6 +372,7 @@ window.ultron.aoMudar((nome, m) => {
 document.querySelectorAll('.pedido').forEach((f) => { f.onsubmit = (e) => { e.preventDefault(); const c = f.querySelector('input'), t = c.value; if (!ocupado) c.value = ''; pedir(t); }; });
 // Clicar no campo é o único jeito de a barra receber o teclado
 $('#cmd-barra').addEventListener('pointerdown', () => { clearTimeout(sumir); desceuSozinha = false; if (janela === 'barra') window.ultron.teclado(); });
+document.querySelectorAll('.ouvir').forEach((b) => { b.onclick = cliqueNoMicrofone; });
 $('#trocar').onclick = () => window.ultron.estado('cheia');
 $('#tela').onclick = () => window.ultron.estado('barra');
 document.querySelectorAll('.esconder').forEach((b) => { b.onclick = () => window.ultron.estado('escondido'); });

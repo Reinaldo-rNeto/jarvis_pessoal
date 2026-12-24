@@ -11,10 +11,10 @@ const { PADRAO, medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, 
 const TELA = { bounds: { x: -1920, y: 0, width: 1920, height: 1080 }, workArea: { x: -1920, y: 40, width: 1920, height: 1040 } };
 
 test('a barra fica centralizada no topo da área livre', () => {
-  assert.deepEqual(medidas('barra', TELA), { x: -1320, y: 40, width: 720, height: 96 });
+  assert.deepEqual(medidas('barra', TELA), { x: -1343, y: 40, width: 766, height: 96 });
 });
 test('o painel só cresce para baixo', () => {
-  assert.deepEqual(medidas('painel', TELA), { x: -1320, y: 40, width: 720, height: 430 });
+  assert.deepEqual(medidas('painel', TELA), { x: -1343, y: 40, width: 766, height: 430 });
 });
 test('reconhece o tipo do papel de parede', () => {
   assert.equal(tipoDaImagem(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), 'image/jpeg');

@@ -40,6 +40,8 @@
     as frases; o pânico para no meio.
   - E a voz? O voz.js liga o Python da pasta voz e conversa com ele por um canal direto, sem porta aberta. Ação sugerida pelo
     cérebro passa pelo acoes.js como qualquer pedido. Esconder o Ultron ou o pânico calam a voz.
+  - E o microfone? Só abre pelo botão, com o Ultron à vista, e quem ouve é o Python, neste PC (voz/ouvir.py). A tela continua
+    sem permissão de microfone. Esconder, Esc e o pânico fecham o microfone e jogam o som fora.
   - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
     Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
@@ -305,6 +307,9 @@ ipcMain.handle('perguntar', perguntarAoCerebro);
 async function perguntarAoCerebro(e, vez, texto, modo) { return confiavel(e) && !!voz?.mandar('pedir', vez, texto, modo); }
 ipcMain.on('falar', (e, vez, texto, modo, comum) => { if (confiavel(e)) voz?.mandar('falar', vez, texto, modo, comum); });
 ipcMain.on('calar', (e, vez) => { if (confiavel(e)) voz?.mandar('calar', vez); });
+ipcMain.handle('ouvir', abrirMicrofone);
+function abrirMicrofone(e, vez) { return confiavel(e) && estado !== 'escondido' && !!voz?.mandar('ouvir', vez); }
+ipcMain.on('parar-de-ouvir', (e, vez) => { if (confiavel(e)) voz?.mandar('parar', vez); });
 ipcMain.on('aviso-visto', dispensarAviso);
 function dispensarAviso(e, codigo) { if (confiavel(e)) avisos.dispensar(codigo); }
 ipcMain.on('noticia', abrirNoticia);
@@ -362,4 +367,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, perguntarAoCerebro, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };

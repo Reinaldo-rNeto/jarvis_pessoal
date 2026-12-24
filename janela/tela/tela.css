@@ -15,7 +15,7 @@
 */
 :root {
   --txt: #eef0ff; --txt2: #dde2fa; --cor: #8c92ff; --tinta: 205, 214, 255; --noite: 8, 9, 28;
-  --desf: 1.6px; --noitev: .2; --luz: -50deg; --larg: min(640px, 94vw);
+  --desf: 1.6px; --noitev: .2; --luz: -50deg; --larg: min(686px, 94vw);
   /* Fundo usado quando o Windows está sem papel de parede; o tela.js troca pela imagem de verdade */
   --papel: linear-gradient(#0b1030, #3a3f9c 55%, #a77bd8);
 }
@@ -144,6 +144,10 @@ button.painel small { color: var(--txt2); font-size: 13px; }
 .mic { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; flex: none; background: rgba(255, 255, 255, .14); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4); transition: background .2s; }
 .mic:hover { background: rgba(255, 255, 255, .26); }
 .mic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* Botão de falar: preenchido com a cor do Ultron só enquanto o microfone está aberto */
+.pe .ouvir { padding: 7px 12px; }
+.pe .ouvir svg { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ouvir[aria-pressed="true"], .pe .ouvir[aria-pressed="true"] { background: var(--cor); color: #080a18; }
 .mini.busca :is(.barra, .papel-barra) { height: 390px; }
 .mini.busca .barra { align-items: flex-start; padding: 22px 26px; text-align: center; }
 .mini.busca .barra :is(.mic, .pedido) { display: none; }

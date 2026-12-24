@@ -55,7 +55,7 @@ pecasAgenda.criarAgenda = () => comLogoMais(criarAgenda({ endereco: 'https://cal
 const vozFalsa = { ligada: false, mandadas: [], responder: null };
 require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada,
   mandar(tipo, id, texto, modo, comum) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum }); return vozFalsa.ligada; } }; };
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, perguntarAoCerebro, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -375,7 +375,7 @@ app.whenReady().then(async () => {
     await foto(win, 'barra-resposta');
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,aoVoz,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,aoVoz,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.
@@ -419,6 +419,31 @@ app.whenReady().then(async () => {
     confere('pedido que só troca a janela também cala', ultima().tipo === 'calar' && await js('voz.ativa') === false);
     await pedido('conta outra'); responde({ tipo: 'texto', valor: 'Outra vez.' }); await espera(100); mudar('escondido'); await espera(150);
     confere('esconder cala a voz', ultima().tipo === 'calar' && await js('voz.ativa') === false); mudar('barra'); await espera(300);
+    // Microfone: o som é do Python; aqui se confere o botão, o caminho do texto e o que fecha a escuta
+    const noMicrofone = async () => { await js("document.querySelector('.barra .ouvir').click()"); await espera(150); }, aceso = () => js("document.querySelector('.barra .ouvir').getAttribute('aria-pressed')");
+    confere('microfone pedido por uma área é barrado', abrirMicrofone({ sender: win.webContents, senderFrame: null }, 1) === false);
+    await noMicrofone();
+    confere('clique pede o microfone, e o botão só acende quando ele abre', ultima().tipo === 'ouvir' && await aceso() === 'false', await fala());
+    responde({ tipo: 'ouvindo' }); responde({ tipo: 'volume', valor: 0.6 }); await espera(150);
+    confere('ouvindo: botão aceso e núcleo com o meu volume', await aceso() === 'true' && await estadoDele() === 'ouvindo' && await js('ult.voz') === 0.6 && await fala() === 'Pode falar.');
+    await foto(win, 'barra-ouvindo');
+    await noMicrofone(); confere('outro clique termina a fala', ultima().tipo === 'parar');
+    responde({ tipo: 'transcrevendo' }); await espera(100); confere('transcrevendo: botão apagado', await aceso() === 'false' && await estadoDele() === 'pensando');
+    responde({ tipo: 'ouvi', valor: 'Por que o mar é salgado?', certo: true }); await espera(200);
+    confere('o que falei vira um pedido comum', ultima().tipo === 'pedir' && ultima().texto === 'Por que o mar é salgado?', JSON.stringify(ultima()));
+    await esc(); await espera(100); await noMicrofone(); const antesDaDuvida = vozFalsa.mandadas.length;
+    responde({ tipo: 'ouvi', valor: 'Buanjir.', certo: false }); await espera(200);
+    confere('com dúvida, fica no campo e não segue', vozFalsa.mandadas.length === antesDaDuvida && await js("$('#cmd-barra').value") === 'Buanjir' && /^Não tenho certeza/.test(await fala()));
+    await js("$('#cmd-barra').value=''"); await noMicrofone(); responde({ tipo: 'ouvindo' }); await espera(100); const cancelada = ultima().id; await esc(); await espera(100);
+    confere('Esc fecha o microfone', ultima().tipo === 'calar' && await aceso() === 'false');
+    const depoisDoEsc = vozFalsa.mandadas.length; vozFalsa.responder({ tipo: 'ouvi', id: cancelada, valor: 'fecha tudo', certo: true }); await espera(100);
+    confere('o que chega depois de cancelar é ignorado', vozFalsa.mandadas.length === depoisDoEsc);
+    await noMicrofone(); responde({ tipo: 'ouvindo' }); await espera(100); panico(); await espera(150);
+    confere('pânico fecha o microfone', ultima().tipo === 'calar' && await aceso() === 'false'); destravar();
+    await noMicrofone(); responde({ tipo: 'ouvindo' }); await espera(100); mudar('escondido'); await espera(150);
+    confere('esconder fecha o microfone', ultima().tipo === 'calar' && await js('voz.mic') === '');
+    confere('escondido, não abre o microfone', abrirMicrofone({ sender: win.webContents, senderFrame: win.webContents.mainFrame }, 999) === false); mudar('barra'); await espera(400);
+    await noMicrofone(); responde({ tipo: 'ouvi', erro: 'Não ouvi nada.' }); await espera(100); confere('erro do ouvido aparece escrito', await fala() === 'Não ouvi nada.');
     await pedido('conta mais uma'); vozFalsa.ligada = false; vozFalsa.responder({ tipo: 'caiu' }); await espera(100);
     confere('se a voz cair, ele avisa e não fica preso', /^Perdi o fio/.test(await fala()) && await js('voz.pronta') === false);
     confere('a tela não teve erros com a voz', erros.length === 0, erros.join(' | '));

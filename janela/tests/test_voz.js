@@ -50,6 +50,9 @@ test('manda só o formato combinado', (t) => {
   voz.mandar('falar', 2, 'Oi.', 'bruto', 'sim'); // "sim" não é true: fica na voz do PC
   voz.mandar('calar', 3);
   assert.deepEqual(escrito(), [{ tipo: 'pedir', id: 1, texto: 'linha\nquebrada', modo: 'normal' }, { tipo: 'falar', id: 2, texto: 'Oi.', modo: 'bruto', comum: false }, { tipo: 'calar', id: 3 }]);
+  voz.mandar('ouvir', 5, 'sobra'); voz.mandar('parar', 5);
+  assert.deepEqual(escrito(), [{ tipo: 'ouvir', id: 5 }, { tipo: 'parar', id: 5 }]);
+  assert.equal(voz.mandar('ouvir', '5'), false);
   for (const [id, texto] of [['1', 'oi'], [1.5, 'oi'], [1, ''], [1, '  '], [1, { a: 1 }], [1, undefined]]) assert.equal(voz.mandar('pedir', id, texto), false);
   voz.mandar('pedir', 4, 'a'.repeat(9000));
   assert.equal(escrito()[0].texto.length, 2000);
