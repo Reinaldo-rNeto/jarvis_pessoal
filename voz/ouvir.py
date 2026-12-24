@@ -20,7 +20,8 @@ COMO USAR (dentro da pasta voz)
 PERGUNTAS RÁPIDAS
     O som sai do PC?             Não. A transcrição é local e nada é gravado em disco. O TEXTO segue o caminho de um
                                  pedido digitado: passa pelo filtro de privacidade antes de poder ir para a nuvem.
-    Ele fica ouvindo o tempo todo? Não. Só entre o clique e o fim da fala. Cancelar fecha o microfone e apaga o som.
+    Ele fica ouvindo o tempo todo? Aqui, não: só entre o clique e o fim da fala. Cancelar fecha o microfone e apaga o som.
+                                 Quem espera o nome, com "Ouvindo sempre" ligado, é o nome.py.
     Por que a primeira vez demora? O modelo é carregado no primeiro clique, enquanto você fala. Sai da memória após
                                  10 minutos sem uso.
     E sem placa de vídeo?        Usa o processador com o modelo "small": o grande levaria uns 7 s por frase ali.
@@ -82,14 +83,17 @@ def achar_modelo(aparelho, pasta=MODELOS):
     return next((pasta / nome for nome in PREFERIDOS[aparelho] if (pasta / nome / "model.bin").exists()), None)
 
 
-def carregar_whisper(aparelho):
-    """aparelho: "cuda" (placa de vídeo) ou "cpu". Nunca usa a internet."""
+def carregar_whisper(aparelho, nome=None):
+    """aparelho: "cuda" (placa de vídeo) ou "cpu". nome: um modelo certo, em vez do melhor baixado. Nunca usa a internet."""
+    pasta = MODELOS / nome if nome else achar_modelo(aparelho)
+    if pasta is None or not (pasta / "model.bin").exists():
+        raise FileNotFoundError(nome or "modelo do Whisper")
     # As bibliotecas da placa vêm pelo pip e precisam estar no PATH antes de o modelo carregar
     for pasta in (Path(sys.prefix) / "Lib" / "site-packages" / "nvidia").glob("*/bin"):
         if str(pasta) not in os.environ["PATH"]:
             os.environ["PATH"] = f"{pasta}{os.pathsep}{os.environ['PATH']}"
     from faster_whisper import WhisperModel
-    modelo = WhisperModel(str(achar_modelo(aparelho)), device=aparelho, compute_type="int8_float16" if aparelho == "cuda" else "int8", local_files_only=True)
+    modelo = WhisperModel(str(pasta), device=aparelho, compute_type="int8_float16" if aparelho == "cuda" else "int8", local_files_only=True)
     list(modelo.transcribe(np.zeros(TAXA, np.float32), language="pt")[0])  # a primeira transcrição é a mais lenta: gasta uma à toa
     return modelo
 

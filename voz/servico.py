@@ -10,6 +10,7 @@ O QUE FAZ
       {"tipo": "calar", "id": 3}                                                    silêncio, e esquece a resposta
       {"tipo": "ouvir", "id": 4, "dicas": ["Docker"]}                               abre o microfone; dicas é opcional
       {"tipo": "parar", "id": 4}                                                    terminei de falar (o id é o do ouvir)
+      {"tipo": "vigiar", "id": 0, "ligado": true, "dicas": ["Docker"]}              "Ouvindo sempre": espera o nome (ver nome.py)
     Devolve, com o "id" do pedido:
       pronto                    já pode receber (este vem sem id)
       origem, texto, acao       o que o cérebro respondeu (ver cerebro.py)
@@ -18,6 +19,8 @@ O QUE FAZ
       acabou                    terminou de falar, ou foi calado
       ouvindo, transcrevendo    o microfone abriu; o microfone já fechou
       ouvi                      o texto e se é certo, ou o erro (ver ouvir.py)
+    Com o "Ouvindo sempre" ligado, também sem id:
+      escuta, chamou, pediu, desistiu, parou       ver a classe Vigia, em nome.py
 
 COMO USAR
     Quem liga é a janela (janela/voz.js). Para ver um erro na mão, dentro da pasta voz:
@@ -33,23 +36,27 @@ PERGUNTAS RÁPIDAS
     Um pedido novo interrompe? Sim. Só o último pedido vale: a voz para na hora e o resto do antigo é jogado fora.
     E quando a janela fecha?   A entrada fecha junto e este programa sai, mesmo se a janela cair.
     A conversa é gravada?      Não. Fica na memória RAM e some ao fechar.
-    E o microfone?             Só abre com o "ouvir". Qualquer outro pedido, ou o "calar", fecha e joga o som fora.
+    E o microfone?             Só abre com o "ouvir" ou, se você ligar o "Ouvindo sempre", com o "vigiar". Qualquer outro pedido, ou o "calar", fecha e joga o som fora.
                                O texto volta para a janela, que o trata como um pedido digitado.
 """
 import json
 import os
 import queue
 import threading
+import time
 
 import numpy as np
 
 import cerebro
 import fala
+import nome
 import ouvir
 import privacidade
 
 VOLUME_CHEIO = 4  # a fala sai com força média de 0,14 (veja o efeito em fala.py); isto leva para perto de 0,6
 TEXTO_MAXIMO = 2000
+TOCANDO = 0.5  # segundos depois do último pedaço de som em que ele ainda conta como falando
+VALE_CONVERSA = 60  # segundos: a resposta a um chamado abre a conversa sem o nome só até aqui
 DICAS, LETRAS_DA_DICA = 20, 60  # palavras corrigidas que vão para o Whisper: quantas e de que tamanho
 
 
@@ -100,14 +107,17 @@ def por_palavra(eventos):
 class Servico:
     """Recebe as mensagens da janela. "enviar" entrega um dicionário de volta para ela."""
 
-    def __init__(self, c, enviar, criar_locutor=fala.Locutor, tocar=None, criar_ouvido=ouvir.Ouvido):
+    def __init__(self, c, enviar, criar_locutor=fala.Locutor, tocar=None, criar_ouvido=ouvir.Ouvido, criar_vigia=nome.Vigia):
         self.c, self.enviar = c, enviar
         self.id = 0                       # o pedido que vale agora
         self.trava = threading.RLock()    # protege o id: ninguém fala em nome de um pedido que já foi trocado
         self.caixa = tocar or fala.CaixaDeSom()
         self.locutor = criar_locutor(tocar=self._tocar, avisar=lambda frase: self._mandar(self.id, "aviso", valor=frase, falado=False),
-                                     acabou=lambda: self._mandar(self.id, "acabou"))
-        self.ouvido = criar_ouvido(self._mandar)
+                                     acabou=self._acabou)
+        self.ouvido = criar_ouvido(self._do_botao)
+        self.no_botao = False             # o microfone do botão está em uso?
+        self.criar_vigia, self.vigia = criar_vigia, None  # só existe depois que você liga o "Ouvindo sempre"
+        self.tocou = self.chamado = float("-inf")  # quando saiu o último som e quando veio o último pedido pelo nome
         self.perguntas = queue.Queue()
         threading.Thread(target=self._pensar, daemon=True).start()
 
@@ -119,14 +129,49 @@ class Servico:
             self.enviar({"tipo": tipo, "id": id_, **dados})
             return True
 
+    def _acabou(self):
+        self._mandar(self.id, "acabou")
+        if self.vigia and time.monotonic() - self.chamado < VALE_CONVERSA:
+            self.vigia.conversar()
+
+    def _do_botao(self, id_, tipo, **dados):
+        if tipo == "ouvi" and id_ == self.id:
+            self.no_botao = False
+        self._mandar(id_, tipo, **dados)
+
+    # ---- "Ouvindo sempre" ----
+    def _vigiar(self, m):
+        if m.get("ligado") is not True:
+            if self.vigia:
+                self.vigia.desligar()
+            return
+        if self.vigia is None:
+            # O mesmo modelo grande serve ao botão e ao nome: dois não cabem na placa
+            self.vigia = self.criar_vigia(self._do_vigia, falando=lambda: time.monotonic() - self.tocou < TOCANDO,
+                                          ocupado=lambda: self.no_botao, escritor=getattr(self.ouvido, "escritor", None))
+        self.vigia.ligar(limpar_dicas(m.get("dicas")))
+
+    def _do_vigia(self, tipo, **dados):
+        if tipo == "pediu":
+            self.chamado = time.monotonic()
+        if tipo == "parou":  # cala já, sem esperar a janela
+            with self.trava:
+                self.chamado = float("-inf")
+                self.locutor.parar()
+        self.enviar({"tipo": tipo, **dados})
+
     def _tocar(self, bloco):
+        self.tocou = time.monotonic()
         self.caixa(bloco)
         forca = float(np.sqrt((bloco ** 2).mean())) if len(bloco) else 0.0
         self._mandar(self.id, "volume", valor=round(min(1.0, forca * VOLUME_CHEIO), 2))
 
     def receber(self, m):
         """Uma mensagem da janela. O que veio fora do formato é ignorado."""
-        if not isinstance(m, dict) or type(m.get("id")) is not int or m.get("tipo") not in ("pedir", "falar", "calar", "ouvir", "parar"):
+        if not isinstance(m, dict) or type(m.get("id")) is not int or m.get("tipo") not in ("pedir", "falar", "calar", "ouvir", "parar", "vigiar"):
+            return
+        if m["tipo"] == "vigiar":
+            self._vigiar(m)
             return
         texto = m.get("texto")
         if m["tipo"] in ("pedir", "falar") and not (isinstance(texto, str) and texto.strip()):
@@ -135,7 +180,12 @@ class Servico:
         if m["tipo"] == "parar":
             self.ouvido.parar(m["id"])
             return
-        self.ouvido.cancelar()  # qualquer pedido novo fecha o microfone
+        self.ouvido.cancelar()  # qualquer pedido novo fecha o microfone do botão
+        self.no_botao = m["tipo"] == "ouvir"
+        if self.vigia:
+            self.vigia.encerrar_conversa()
+            if m["tipo"] in ("calar", "ouvir"):
+                self.chamado = float("-inf")
         with self.trava:
             self.id = m["id"]
             self.locutor.parar()

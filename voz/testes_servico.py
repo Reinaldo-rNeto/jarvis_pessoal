@@ -59,16 +59,16 @@ class Janela:
     def esperar(self, id_, tipo="acabou"):
         fim = time.monotonic() + 15
         while time.monotonic() < fim:
-            if any(m["id"] == id_ and m["tipo"] == tipo for m in list(self.recebido)):
+            if any(m.get("id") == id_ and m["tipo"] == tipo for m in list(self.recebido)):
                 return
             time.sleep(0.01)
         raise AssertionError(f"não veio {tipo} do pedido {id_}: {self.tipos(id_)}")
 
     def tipos(self, id_):
-        return [m["tipo"] for m in list(self.recebido) if m["id"] == id_]
+        return [m["tipo"] for m in list(self.recebido) if m.get("id") == id_]
 
     def texto(self, id_):
-        return "".join(m["valor"] for m in list(self.recebido) if m["id"] == id_ and m["tipo"] == "texto")
+        return "".join(m["valor"] for m in list(self.recebido) if m.get("id") == id_ and m["tipo"] == "texto")
 
     def quem(self):
         return {nome for nome, _ in self.pedidos}
@@ -231,6 +231,85 @@ class Microfone(unittest.TestCase):
         self.assertEqual((j.mic[-1], j.servico.id), (("parar", 1), 1))
         j.servico.ouvido.avisar(1, "ouvi", valor="bom dia", certo=True)
         self.assertEqual(j.recebido[-1], {"tipo": "ouvi", "id": 1, "valor": "bom dia", "certo": True})
+
+
+class OuvindoSempre(unittest.TestCase):
+    def janela(self):
+        j, feito = Janela(), []
+
+        class VigiaFalso:
+            def __init__(self, avisar, falando, ocupado, escritor):
+                self.avisar, self.falando, self.ocupado = avisar, falando, ocupado
+
+            def __getattr__(self, nome):
+                return lambda *a: feito.append((nome, *a))
+
+        j.servico.criar_vigia = VigiaFalso
+        return j, feito
+
+    def test_liga_so_com_ligado_true_e_nao_mexe_no_pedido(self):
+        j, feito = self.janela()
+        j.mandar("vigiar", 0, ligado="sim")
+        self.assertIsNone(j.servico.vigia)
+        j.mandar("vigiar", 0, ligado=True, dicas=["Docker", 5])
+        j.mandar("vigiar", 0, ligado=False)
+        self.assertEqual((feito, j.servico.id, j.mic), ([("ligar", ["Docker"]), ("desligar",)], 0, []))
+
+    def test_avisos_vao_para_a_janela_sem_id(self):
+        j, _ = self.janela()
+        j.mandar("vigiar", 0, ligado=True)
+        j.servico.vigia.avisar("pediu", valor="oi", contexto="", certo=True)
+        self.assertEqual(j.recebido, [{"tipo": "pediu", "valor": "oi", "contexto": "", "certo": True}])
+
+    def test_resposta_a_um_chamado_abre_a_conversa(self):
+        j, feito = self.janela()
+        j.mandar("vigiar", 0, ligado=True)
+        j.mandar("falar", 1, "Oi.")
+        j.esperar(1)
+        self.assertNotIn(("conversar",), feito)  # ele falou sem ser chamado
+        j.servico.vigia.avisar("pediu", valor="oi", contexto="", certo=True)
+        j.mandar("falar", 2, "Oi.")
+        j.esperar(2)
+        time.sleep(0.05)
+        self.assertIn(("conversar",), feito)
+        self.assertTrue(j.servico.vigia.falando())
+        feito.clear()
+        j.mandar("calar", 3)
+        j.mandar("falar", 4, "Oi.")
+        j.esperar(4)
+        time.sleep(0.05)
+        self.assertNotIn(("conversar",), feito)  # você mandou calar
+
+    def test_ultron_para_cala_na_hora(self):
+        tocando, blocos = threading.Event(), []
+
+        def tocar(bloco):
+            blocos.append(bloco)
+            tocando.set()
+            time.sleep(0.02)
+
+        j = Janela(tocar=tocar)
+        j.servico.criar_vigia = lambda avisar, **_: type("V", (), {"avisar": staticmethod(avisar), "ligar": lambda *_: None})()
+        j.mandar("vigiar", 0, ligado=True)
+        j.servico.vigia.encerrar_conversa = lambda: None
+        j.mandar("falar", 1, "Uma frase. Outra frase. Mais uma frase.")
+        self.assertTrue(tocando.wait(15))
+        j.servico.vigia.avisar("parou")
+        antes = len(blocos)
+        time.sleep(0.3)
+        self.assertLessEqual(len(blocos) - antes, 1)
+
+    def test_botao_em_uso_e_avisado_ao_vigia(self):
+        j, _ = self.janela()
+        j.mandar("vigiar", 0, ligado=True)
+        ocupado = j.servico.vigia.ocupado
+        j.mandar("ouvir", 1)
+        self.assertTrue(ocupado())
+        j.servico.ouvido.avisar(1, "ouvi", valor="oi", certo=True)
+        self.assertFalse(ocupado())
+        j.mandar("ouvir", 2)
+        j.mandar("calar", 3)
+        self.assertFalse(ocupado())
 
 
 class CanalDeVerdade(unittest.TestCase):
