@@ -1,0 +1,4 @@
+# Copie para privado.txt (fora do git). Um nome ou palavra por linha.
+# Frase com algo desta lista nunca vai para a nuvem.
+Seu Nome
+Nome do Cliente
