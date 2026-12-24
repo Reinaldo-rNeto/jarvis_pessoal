@@ -122,6 +122,8 @@ Copy-Item config.exemplo.json config.json
 | Apagar uma preferência | "esquece isso", "esquece o café", e confirmo |
 | Corrigir o que ele ouviu errado | "não falei doquer, falei Docker", ou clique no lápis e conserte no campo |
 | Voltar uma correção | "desfaz a última correção", ou Editar e Apagar em "o que você aprendeu?" |
+| Ligar uma frase minha a um pedido | "quando eu disser hora do jogo, faz abre o Spotify" |
+| Voltar um atalho | "desfaz o último atalho", "apaga o atalho hora do jogo", ou Editar e Apagar em "quais são os meus atalhos?" |
 | Responder a um aviso | A barra desce sozinha: "Feito" ou "Adiar 10 min" no lembrete, "Ok" no compromisso |
 | Começar o dia | "bom dia", "boa tarde" ou "boa noite": abre a tela cheia e resume compromissos, lembretes e tempo |
 | Fazer várias coisas de uma vez | A frase de uma rotina sua, como "modo código" |
@@ -140,7 +142,8 @@ Na tela cheia, `C`, `E` e `D` abrem segundo cérebro, escritório e dashboard. `
 - **Lembretes numa nota só.** Ele mexe só em `pessoal/Lembretes.md`, dentro do seu vault: acrescenta linhas, marca a caixa no "Feito" e troca o horário no "Adiar". O resto da nota fica como está.
 - **Preferências só quando você pede.** Ficam em `pessoal/Preferências do Ultron.md`, no vault. Ele nunca deduz nada, e apagar pede o seu ok. O que parece senha, chave, documento, dado bancário ou de saúde é recusado, mas o filtro não pega todos os casos. A versão anterior da nota fica em `%APPDATA%\Ultron` até a próxima mudança, inclusive com o que você apagou.
 - **Correções só neste PC.** Ficam em `%APPDATA%\Ultron\correcoes.json`: a palavra errada, a certa e quantas vezes você corrigiu. Nenhum áudio. A lista não vai para o cérebro de IA; o pedido já corrigido segue o caminho normal, com o filtro de privacidade.
-- **Modo simulado.** Lembretes, preferências e correções são as únicas ações que valem nele, porque só mexem nessas duas notas e no arquivo de correções. A trava de pânico segura as três.
+- **Atalho não pula etapa.** Ele guarda só duas frases, no mesmo arquivo das correções. O pedido ligado a ele passa pela mesma conferência, com confirmação, modo simulado e pânico.
+- **Modo simulado.** Lembretes, preferências, correções e atalhos são as únicas ações que valem nele, porque só mexem nessas duas notas e no arquivo de correções. A trava de pânico segura todas.
 - **Rotina só com o que é livre.** Fechar programa, bloquear e suspender não entram em rotina, porque pedem o seu ok. O pânico interrompe no meio.
 - **Trava de pânico.** `Ctrl+Alt+Backspace` para todas as ações, e só o menu do ícone destrava. Sem esse atalho livre, o modo real não liga.
 - **Registro mínimo.** Guarda data, ação e resultado por 30 dias, só neste PC e sem o texto do pedido.
@@ -159,6 +162,12 @@ Só quando você clica no botão do microfone, na barra ou na tela cheia. Espere
 <summary><b>Ele ouviu errado. Como ensino?</b></summary>
 <br>
 Diga ou escreva <b>não falei doquer, falei Docker</b>, ou clique no lápis, que aparece depois do primeiro pedido falado. Ele troca a palavra e refaz o pedido; o que o pedido errado já fez não é desfeito. A palavra certa vira dica para o microfone na hora, e na segunda correção igual ele passa a trocar sozinho.<br><br>Se ele trocar onde não devia, corrija ao contrário. Palavras pequenas, como "o" e "de", valem só para aquele pedido. Cada notebook aprende separado.
+</details>
+
+<details>
+<summary><b>Como crio um atalho com as minhas palavras?</b></summary>
+<br>
+Diga ou escreva <b>quando eu disser hora do jogo, faz abre o Spotify</b>. Se ele acabou de entender errado, basta <b>não era isso, quando eu disser isso, faz abre o Spotify</b>: "isso" é o último pedido falado. Ensinar não executa nada; o atalho vale da próxima vez.<br><br>Só funciona com a frase inteira e com um pedido que ele já conhece, como os da tabela acima. Pergunta para o cérebro de IA, programa sem cadastro e outro atalho são recusados. Cada notebook aprende separado.
 </details>
 
 <details>
@@ -290,7 +299,7 @@ janela/
 ├── agenda.js        lê os compromissos de hoje no Google Agenda
 ├── lembretes.js     lê e grava a nota de lembretes do vault
 ├── preferencias.js  lê e grava a nota de preferências do vault
-├── correcoes.js     guarda as palavras que ele ouviu errado
+├── correcoes.js     guarda as palavras que ele ouviu errado e os atalhos
 ├── avisos.js        decide a hora de avisar de lembretes e compromissos
 ├── observadores.js  mantém os dados das áreas atualizados
 ├── voz.js           liga o cérebro, a fala e o microfone, da pasta voz
