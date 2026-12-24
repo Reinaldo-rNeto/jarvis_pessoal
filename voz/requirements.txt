@@ -1,2 +1,11 @@
 # Recebe a resposta dos modelos aos poucos. Licença BSD.
 httpx==0.28.1
+# Fala: voz William (internet, LGPL-3.0) e voz Faber (neste PC, GPL-3.0).
+edge-tts==7.4.2
+piper-tts==1.9.2
+# Efeito da voz (GPL-3.0 o praat-parselmouth; BSD o numpy, o scipy e o soundfile) e saída de som (MIT).
+praat-parselmouth==0.4.7
+numpy==2.5.5
+scipy==1.18.1
+soundfile==0.14.0
+sounddevice==0.5.6

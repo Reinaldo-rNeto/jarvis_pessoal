@@ -48,3 +48,5 @@ janela/config.json
 voz/.venv/
 voz/privado.txt
 voz/resultados/
+# voz Faber baixada (63 MB)
+voz/vozes/
