@@ -121,6 +121,9 @@ Copy-Item config.exemplo.json config.json
 | Guardar uma preferência | "lembra que eu prefiro café sem açúcar" |
 | Ver o que ele sabe de mim | "o que você sabe sobre mim?" |
 | Apagar uma preferência | "esquece isso", "esquece o café", e confirmo |
+| Chamar pelo nome | ligo o **Ouvindo sempre** e digo "Ultron" em qualquer ponto da frase |
+| Calar com a voz | "Ultron, para" |
+| Avisar que ele errou o nome | "não te chamei", "te chamei e você não ouviu" |
 | Corrigir o que ele ouviu errado | "não falei doquer, falei Docker", ou clique no lápis e conserte no campo |
 | Voltar uma correção | "desfaz a última correção", ou Editar e Apagar em "o que você aprendeu?" |
 | Ligar uma frase minha a um pedido | "quando eu disser hora do jogo, faz abre o Spotify" |
@@ -160,7 +163,19 @@ O `config.json` tem os caminhos do seu PC e fica fora do git.
 <details>
 <summary><b>Ele me ouve?</b></summary>
 <br>
-Só quando você clica no botão do microfone, na barra ou na tela cheia. Espere o <b>Pode falar.</b> e fale: ele percebe quando você termina, e outro clique também encerra. O limite é de 30 segundos. <code>Esc</code>, esconder o Ultron ou o pânico fecham o microfone e jogam o som fora.<br><br>O som fica na memória e vira texto neste PC. O texto segue como um pedido escrito, com a mesma confirmação e o mesmo filtro de privacidade. Se ele não tiver certeza do que ouviu, o texto fica no campo até você apertar Enter. Dizer "sim" não confirma uma ação.
+De dois jeitos: pelo botão do microfone ou, se você ligar o <b>Ouvindo sempre</b>, pelo nome (veja a próxima pergunta).<br><br><b>Pelo botão:</b> clique nele, na barra ou na tela cheia. Espere o <b>Pode falar.</b> e fale: ele percebe quando você termina, e outro clique também encerra. O limite é de 30 segundos. <code>Esc</code>, esconder o Ultron ou o pânico fecham o microfone e jogam o som fora.<br><br>O som fica na memória e vira texto neste PC. O texto segue como um pedido escrito, com a mesma confirmação e o mesmo filtro de privacidade. Se ele não tiver certeza do que ouviu, o texto fica no campo até você apertar Enter. Dizer "sim" não confirma uma ação.
+</details>
+
+<details>
+<summary><b>Como chamo pelo nome?</b></summary>
+<br>
+Ligue o <b>Ouvindo sempre</b> no botão da orelha, na tela cheia, no menu do ícone perto do relógio ou pedindo "liga o ouvindo sempre". Ele começa desligado e guarda a sua escolha. Um ponto vermelho no microfone da barra e no ícone mostra que está ouvindo.<br><br>Diga "Ultron" em qualquer ponto da frase: "Ultron, abre o Spotify" ou "preciso fazer uma planilha, Ultron". Ele aparece, espera você terminar e atende. Depois da resposta, ouve mais 8 segundos sem o nome. Enquanto ele fala, só vale "Ultron, para".<br><br>O som fica só na memória, no máximo 30 segundos, e nunca vai para o disco nem para a internet. Quando você chama, o texto do pedido e o que foi dito logo antes seguem o caminho de um pedido escrito, com o filtro de privacidade. Isso pode incluir a fala de quem estiver por perto.<br><br>Com outro programa em tela cheia, como um jogo, ele pausa e devolve a memória da placa. O pânico desliga, e só você liga de novo.
+</details>
+
+<details>
+<summary><b>Ele não ouviu o nome, ou veio sem eu chamar. E agora?</b></summary>
+<br>
+Diga <b>te chamei e você não ouviu</b> ou <b>não te chamei</b>. Ele soma os erros do dia, sem guardar som nem texto, em <code>chamados.json</code>, na pasta de dados do Ultron. Esses números mostram quando vale trocar o detector do nome, que fica em <code>voz/nome.py</code>. Um vídeo que diga "Ultron" também pode chamá-lo: abrir programa, volume e música não pedem confirmação; fechar, bloquear, suspender e apagar pedem o seu clique.
 </details>
 
 <details>
@@ -178,7 +193,7 @@ Diga ou escreva <b>quando eu disser hora do jogo, faz abre o Spotify</b>. Se ele
 <details>
 <summary><b>Como ligo a voz?</b></summary>
 <br>
-Instale a pasta <code>voz</code>; os comandos estão no topo de <code>voz/cerebro.py</code>, <code>voz/fala.py</code> e <code>voz/ouvir.py</code>. O Ultron liga e encerra a voz sozinho, por um canal direto, sem abrir porta no PC. O que a janela não entende vai para o cérebro, e a ação que ele sugerir passa pela mesma conferência e confirmação. <code>Esc</code> ou um pedido novo o calam. Para desligar, use <code>"voz": false</code> no <code>config.json</code>.
+Instale a pasta <code>voz</code>; os comandos estão no topo de <code>voz/cerebro.py</code>, <code>voz/fala.py</code> e <code>voz/ouvir.py</code>. Para chamar pelo nome, é preciso o modelo <code>small</code>, do mesmo comando do <code>ouvir.py</code>. O Ultron liga e encerra a voz sozinho, por um canal direto, sem abrir porta no PC. O que a janela não entende vai para o cérebro, e a ação que ele sugerir passa pela mesma conferência e confirmação. <code>Esc</code> ou um pedido novo o calam. Para desligar, use <code>"voz": false</code> no <code>config.json</code>.
 </details>
 
 <details>
@@ -315,6 +330,7 @@ janela/
 ├── avisos.js        decide a hora de avisar de lembretes e compromissos
 ├── observadores.js  mantém os dados das áreas atualizados
 ├── voz.js           liga o cérebro, a fala e o microfone, da pasta voz
+├── chamados.js      conta os chamados pelo nome e os erros, sem guardar o que foi dito
 ├── acompanhar.py    encerra os coletores junto com o Ultron
 ├── regras.js        tamanhos, configuração e arquivos permitidos
 ├── tela/            a página: núcleo, vidro, áreas e pedidos
