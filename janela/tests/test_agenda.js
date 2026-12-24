@@ -128,3 +128,26 @@ test('sem internet fica o último dado, e o dia vira mesmo assim', async () => {
   m.caiu = false; m.texto = '<html>página de erro</html>'; m.hora += MINUTO;
   assert.equal((await m.ler()).eventos, 'Amanhã'); // resposta que não é agenda não apaga o que havia
 });
+
+// Convite de outra pessoa também entra na agenda, então a repetição pode vir malfeita de propósito
+test('repetição com lista enorme vale só no primeiro dia', () => {
+  const muitos = (campo, valor) => `FREQ=DAILY;COUNT=999999;${campo}=${Array(1000).fill(valor).join(',')}`;
+  for (const regra of [muitos('BYMONTHDAY', 23), muitos('BYDAY', 'WE'), muitos('BYSETPOS', 1)]) {
+    assert.deepEqual(quais(repete('20260923', regra), ['2026-09-23', '2026-12-23']), ['2026-09-23'], regra.slice(0, 40));
+  }
+});
+test('evento repetido que dura séculos não enche a lista do dia', () => {
+  const texto = ics(evento('UID:1', 'DTSTART:19500101T090000Z', 'DTEND:99990101T090000Z', 'RRULE:FREQ=DAILY', 'SUMMARY:X'));
+  assert.ok(titulos(texto, '2026-12-23').length <= 370);
+});
+test('a lista do dia só é refeita quando a leitura ou o dia muda', async () => {
+  let hora = em('2026-12-23');
+  const { ler } = criarAgenda({ endereco: ENDERECO, agora: () => hora, buscar: async () => repete('20261201', 'FREQ=DAILY') });
+  const primeira = (await ler()).eventos;
+  hora += MINUTO;
+  assert.equal((await ler(false)).eventos, primeira);
+  hora += 24 * 60 * MINUTO;
+  const amanha = (await ler(false)).eventos;
+  assert.notEqual(amanha, primeira);
+  assert.equal(amanha[0].inicio, em('2026-12-24', '09:00'));
+});

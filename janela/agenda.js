@@ -21,6 +21,8 @@
   - Mudei no Google e não apareceu. O Google pode demorar para atualizar esse endereço; não depende do Ultron.
   - Entende evento que se repete? Diário, semanal, mensal e anual, com dia apagado, remarcado ou cancelado. Uma regra que ele
     não conhece mostra só o primeiro dia.
+  - Um convite malfeito pode travar o Ultron? Não deveria: listas enormes na repetição contam como regra desconhecida, e a lista
+    do dia só é refeita quando chega uma leitura nova ou o dia vira.
   - Por que "dia" é um número? É a contagem de dias desde 1970. Somar e comparar fica simples, sem fuso no meio.
 */
 'use strict';
@@ -30,6 +32,8 @@ const VALE = 10 * 60000; // ms em que a leitura é considerada nova
 const LIMITE = 20e6; // bytes; o arquivo traz a agenda inteira, com os anos passados
 const DIA = 864e5; // ms
 const PASSOS = 40000; // teto de voltas numa repetição, para uma regra malfeita não travar (diária, passa de 100 anos)
+const ITENS = 70; // teto de itens numa lista da regra (BYDAY, BYMONTHDAY...). Um convite de fora com listas enormes travaria o Ultron
+const VOLTA = 366; // dias para trás em que um evento repetido ainda pode estar acontecendo
 const SEMANA = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 
 // ---- Dias e fusos ----
@@ -91,7 +95,8 @@ function lerRegra(valor) {
     dias, diasDoMes: numeros('BYMONTHDAY'), meses: numeros('BYMONTH'), posicoes: numeros('BYSETPOS'), comeco: Math.max(0, SEMANA.indexOf(r.WKST ?? 'MO')),
   };
   const inteiros = [regra.intervalo, ...(regra.diasDoMes || []), ...(regra.meses || []), ...(regra.posicoes || [])].every(Number.isInteger);
-  const conhecida = ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(regra.tipo) && inteiros && regra.intervalo > 0 && !(regra.vezes < 1) && !(r.UNTIL && !regra.ate)
+  const curtas = [dias, regra.diasDoMes, regra.meses, regra.posicoes].every((l) => !l || l.length <= ITENS);
+  const conhecida = curtas && ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(regra.tipo) && inteiros && regra.intervalo > 0 && !(regra.vezes < 1) && !(r.UNTIL && !regra.ate)
     && !dias?.includes(null) && !['BYWEEKNO', 'BYYEARDAY', 'BYHOUR', 'BYMINUTE', 'BYSECOND'].some((k) => k in r) && !(regra.tipo === 'YEARLY' && dias && !regra.meses);
   return conhecida ? regra : null;
 }
@@ -186,7 +191,7 @@ function doDia(eventos, agora) {
   const certos = [];
   for (const { titulo, inicio, diaTodo, duracao, regra, pulados } of eventos) {
     // Um dia de folga para cada lado, por causa dos fusos, mais o que o evento dura
-    const dias = regra ? diasDaRegra(regra, inicio.dia, hoje - 1 - Math.ceil(duracao / DIA), hoje + 1) : [inicio.dia];
+    const dias = regra ? diasDaRegra(regra, inicio.dia, hoje - 1 - Math.min(VOLTA, Math.ceil(duracao / DIA)), hoje + 1) : [inicio.dia];
     for (const dia of dias) {
       const de = instante(dia, inicio.segundos ?? 0, inicio.fuso), ate = diaTodo ? instante(dia + Math.round(duracao / DIA), 0, '') : de + duracao;
       if (pulados.has(de) || de >= final || (ate <= comeco && de < comeco)) continue;
@@ -200,11 +205,17 @@ function doDia(eventos, agora) {
 // buscar e agora vêm de fora só para o teste poder usar uma internet e um relógio de mentira
 function criarAgenda({ endereco, buscar = (url) => baixar(url, fetch, LIMITE), agora = Date.now }) {
   const g = endereco ? guardar(endereco, entenderAgenda, { buscar, agora, vale: VALE }) : null;
+  let pronto = { valor: null, dia: '', eventos: null };
+  // Refaz a lista só quando chega uma leitura nova ou o dia vira (mesmo sem internet). Os avisos perguntam a cada 10 segundos.
+  function deHoje() {
+    const d = new Date(agora()), dia = `${d.toDateString()} ${d.getTimezoneOffset()}`; // o fuso do PC também pode mudar
+    if (pronto.valor !== g.valor || pronto.dia !== dia) pronto = { valor: g.valor, dia, eventos: doDia(g.valor, d.getTime()) };
+    return pronto.eventos;
+  }
   async function ler(podeBuscar = true) {
     if (g && podeBuscar) await g.atualizar();
     const lida = !!g && g.valor !== null;
-    // O dia é calculado a cada leitura: vira à meia-noite mesmo sem internet
-    return { configurada: !!g, eventos: lida ? doDia(g.valor, agora()) : null, quando: lida ? g.quando : null, velho: lida && g.velho() };
+    return { configurada: !!g, eventos: lida ? deHoje() : null, quando: lida ? g.quando : null, velho: lida && g.velho() };
   }
   return { ler };
 }
