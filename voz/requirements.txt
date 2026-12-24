@@ -9,3 +9,7 @@ numpy==2.5.5
 scipy==1.18.1
 soundfile==0.14.0
 sounddevice==0.5.6
+# Ouvir: Whisper neste PC (MIT) e as bibliotecas da placa de vídeo (licença da NVIDIA). Sem placa, roda no processador.
+faster-whisper==1.2.1
+nvidia-cublas-cu12==12.9.2.10
+nvidia-cudnn-cu12==9.29.0.40

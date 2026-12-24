@@ -41,7 +41,17 @@ class Janela:
         def criar_locutor(**opcoes):
             return fala.Locutor(william=voz("william"), faber=voz("faber"), **opcoes)
 
-        self.servico = Servico(self.c, self.recebido.append, criar_locutor, tocar or (lambda bloco: None))
+        self.mic = []  # o que o serviço pediu ao ouvido
+        mic = self.mic
+
+        class OuvidoFalso:
+            def __init__(self, avisar):
+                self.avisar = avisar
+
+            def __getattr__(self, nome):
+                return lambda *id_: mic.append((nome, *id_))
+
+        self.servico = Servico(self.c, self.recebido.append, criar_locutor, tocar or (lambda bloco: None), OuvidoFalso)
 
     def mandar(self, tipo, id_, texto=None, **extra):
         self.servico.receber({"tipo": tipo, "id": id_, "texto": texto, **extra})
@@ -181,6 +191,27 @@ class Interromper(unittest.TestCase):
                   {"tipo": "pedir", "id": 1}, {"tipo": "falar", "id": 1, "texto": "  "}, {"tipo": "rodar", "id": 1, "texto": "x"}):
             j.servico.receber(m)
         self.assertEqual((j.servico.id, j.recebido), (0, []))
+
+
+class Microfone(unittest.TestCase):
+    def test_so_o_ouvir_abre_e_qualquer_outro_pedido_fecha(self):
+        for outro in ("pedir", "falar", "calar"):
+            with self.subTest(outro):
+                j = Janela()
+                j.mandar("ouvir", 1)
+                self.assertEqual(j.mic, [("cancelar",), ("ouvir", 1)])
+                j.mandar(outro, 2, "oi")
+                self.assertEqual(j.mic[2:], [("cancelar",)])
+                j.servico.ouvido.avisar(1, "ouvi", valor="atrasado", certo=True)  # do pedido antigo: não chega na janela
+                self.assertNotIn("ouvi", j.tipos(1))
+
+    def test_parar_nao_troca_o_pedido(self):
+        j = Janela()
+        j.mandar("ouvir", 1)
+        j.mandar("parar", 1)
+        self.assertEqual((j.mic[-1], j.servico.id), (("parar", 1), 1))
+        j.servico.ouvido.avisar(1, "ouvi", valor="bom dia", certo=True)
+        self.assertEqual(j.recebido[-1], {"tipo": "ouvi", "id": 1, "valor": "bom dia", "certo": True})
 
 
 class CanalDeVerdade(unittest.TestCase):

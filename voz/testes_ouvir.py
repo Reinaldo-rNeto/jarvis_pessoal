@@ -1,0 +1,188 @@
+"""
+Testes do ouvido, sem abrir o microfone de verdade e sem carregar o Whisper.
+
+O QUE FAZ
+    Troca o microfone por um som inventado e confere quando ele fecha, o que é apagado e o que volta para a janela.
+
+COMO USAR (dentro da pasta voz)
+    .venv\\Scripts\\python testes_ouvir.py
+
+PERGUNTAS RÁPIDAS
+    Ele me ouve durante o teste? Não. O microfone daqui é de mentira.
+    Como testo com a minha voz?  .venv\\Scripts\\python ouvir.py
+"""
+import threading
+import time
+import unittest
+from types import SimpleNamespace
+
+import numpy as np
+
+import ouvir
+
+BLOCO = ouvir.TAXA // 20
+
+
+def falas(som):
+    """Aqui, fala é o que tem som. O detector de verdade é o do Whisper."""
+    com_som = np.flatnonzero(som)
+    return [(int(com_som[0]), int(com_som[-1]) + 1)] if len(com_som) else []
+
+
+class Teste:
+    """Um microfone de mentira, que entrega "fala" segundos de som e depois silêncio, vinte vezes mais rápido."""
+
+    def __init__(self, fala=1.0, texto=("abre o spotify", True), **opcoes):
+        self.eventos, self.fechado, self.acabou, self.recebeu = [], threading.Event(), threading.Event(), []
+        self.fala = fala
+        escritor = SimpleNamespace(preparar=lambda: None, escrever=self.escrever)
+        self.texto = texto
+        self.ouvido = ouvir.Ouvido(self.avisar, **{"abrir": self.abrir, "falas": falas, "escritor": escritor, "tem_modelo": lambda: True, **opcoes})
+
+    def avisar(self, id_, tipo, **dados):
+        if tipo != "volume":
+            self.eventos.append((id_, tipo, dados, self.fechado.is_set()))
+        if tipo == "ouvi":
+            self.acabou.set()
+
+    def escrever(self, som):
+        self.recebeu.append(len(som) / ouvir.TAXA)
+        if isinstance(self.texto, Exception):
+            raise self.texto
+        return self.texto
+
+    def abrir(self, receber):
+        def tocar():
+            for i in range(20 * 40):
+                if self.fechado.is_set():
+                    return
+                receber(np.full(BLOCO, 0.1 if i < self.fala * 20 else 0, np.float32))
+                time.sleep(0.0025)
+        threading.Thread(target=tocar, daemon=True).start()
+        return SimpleNamespace(close=self.fechado.set)
+
+    def tipos(self):
+        return [e[1] for e in self.eventos]
+
+
+class Ouvir(unittest.TestCase):
+    def test_silencio_encerra_e_o_microfone_fecha_antes_de_transcrever(self):
+        t = Teste()
+        t.ouvido.ouvir(1)
+        self.assertTrue(t.acabou.wait(10))
+        self.assertEqual(t.tipos(), ["ouvindo", "transcrevendo", "ouvi"])
+        self.assertEqual([e[3] for e in t.eventos], [False, True, True])
+        self.assertEqual(t.eventos[-1][2], {"valor": "abre o spotify", "certo": True})
+        self.assertLess(t.recebeu[0], 1.5)  # o silêncio do fim não vai para o Whisper
+
+    def test_clique_encerra(self):
+        t = Teste(fala=25)
+        t.ouvido.ouvir(1)
+        time.sleep(0.3)
+        t.ouvido.parar(99)  # clique de um pedido antigo
+        self.assertFalse(t.fechado.is_set())
+        t.ouvido.parar(1)
+        self.assertTrue(t.acabou.wait(5))
+        self.assertEqual(t.tipos()[-1], "ouvi")
+
+    def test_para_nos_trinta_segundos(self):
+        t = Teste(fala=40)
+        t.ouvido.ouvir(1)
+        self.assertTrue(t.acabou.wait(20))
+        self.assertEqual(t.recebeu, [ouvir.MAXIMO])
+
+    def test_cancelar_fecha_apaga_e_nao_transcreve(self):
+        t = Teste(fala=25)
+        t.ouvido.ouvir(1)
+        time.sleep(0.3)
+        escuta = t.ouvido.atual
+        self.assertTrue(escuta.som.any())
+        t.ouvido.cancelar()
+        self.assertTrue(t.fechado.wait(1))
+        time.sleep(0.2)
+        self.assertFalse(escuta.som.any())
+        self.assertEqual((t.tipos(), t.recebeu), (["ouvindo"], []))
+
+    def test_cancelar_enquanto_abre_tambem_fecha(self):
+        liberar, fechou = threading.Event(), threading.Event()
+
+        def abrir(_receber):
+            liberar.wait(5)
+            return SimpleNamespace(close=fechou.set)
+
+        t = Teste(abrir=abrir)
+        t.ouvido.ouvir(1)
+        t.ouvido.cancelar()
+        liberar.set()
+        self.assertTrue(fechou.wait(2))
+        self.assertEqual(t.eventos, [])
+
+    def test_som_apagado_depois_de_transcrever(self):
+        t = Teste()
+        t.ouvido.ouvir(1)
+        escuta = t.ouvido.atual
+        self.assertTrue(t.acabou.wait(10))
+        self.assertFalse(escuta.som.any())
+
+    def test_erros_viram_uma_frase(self):
+        def sem_microfone(_receber):
+            raise OSError("ocupado")
+
+        casos = [(Teste(abrir=sem_microfone), "microfone"), (Teste(tem_modelo=lambda: False), "Falta baixar"),
+                 (Teste(texto=RuntimeError("x")), "RuntimeError"), (Teste(texto=("", False)), "Não entendi")]
+        for t, frase in casos:
+            with self.subTest(frase):
+                t.ouvido.ouvir(1)
+                self.assertTrue(t.acabou.wait(10))
+                self.assertIn(frase, t.eventos[-1][2]["erro"])
+
+    def test_sem_fala_fecha_sozinho(self):
+        t = Teste(fala=0)
+        ouvir.SEM_FALA, antes = 0.5, ouvir.SEM_FALA
+        self.addCleanup(setattr, ouvir, "SEM_FALA", antes)
+        t.ouvido.ouvir(1)
+        self.assertTrue(t.acabou.wait(5))
+        self.assertEqual((t.eventos[-1][2], t.recebeu, t.fechado.is_set()), ({"erro": "Não ouvi nada."}, [], True))
+
+
+class Escritor(unittest.TestCase):
+    def modelo(self, nota=-0.2, erro=None):
+        def transcribe(_som, **_opcoes):
+            if erro:
+                raise erro
+            return iter([SimpleNamespace(text=" Bom dia.", avg_logprob=nota)]), None
+        return SimpleNamespace(transcribe=transcribe)
+
+    def test_nota_baixa_e_duvidosa(self):
+        for nota, certo in ((-0.2, True), (-0.9, False)):
+            e = ouvir.Escritor(lambda _aparelho, nota=nota: self.modelo(nota))
+            self.assertEqual(e.escrever(np.zeros(10)), ("Bom dia.", certo))
+
+    def test_placa_falhou_vai_para_o_processador(self):
+        usados = []
+
+        def ao_carregar(aparelho):
+            usados.append(aparelho)
+            if aparelho == "cuda":
+                raise RuntimeError("sem memória")
+            return self.modelo()
+
+        def ao_usar(aparelho):
+            usados.append(aparelho)
+            return self.modelo(erro=RuntimeError("sem memória") if aparelho == "cuda" else None)
+
+        for carregar in (ao_carregar, ao_usar):
+            usados.clear()
+            self.assertEqual(ouvir.Escritor(carregar).escrever(np.zeros(10))[0], "Bom dia.")
+            self.assertEqual(usados, ["cuda", "cpu"])
+
+    def test_sai_da_memoria_sem_uso(self):
+        e = ouvir.Escritor(lambda _aparelho: self.modelo(), descanso=0.1)
+        e.preparar()
+        self.assertIsNotNone(e.modelo)
+        time.sleep(0.4)
+        self.assertIsNone(e.modelo)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -7,12 +7,16 @@ O QUE FAZ
       {"tipo": "pedir", "id": 1, "texto": "...", "modo": "normal"}                  pergunta para o cérebro
       {"tipo": "falar", "id": 2, "texto": "...", "modo": "normal", "comum": false}  frase pronta da janela
       {"tipo": "calar", "id": 3}                                                    silêncio, e esquece a resposta
+      {"tipo": "ouvir", "id": 4}                                                    abre o microfone
+      {"tipo": "parar", "id": 4}                                                    terminei de falar (o id é o do ouvir)
     Devolve, com o "id" do pedido:
       pronto                    já pode receber (este vem sem id)
       origem, texto, acao       o que o cérebro respondeu (ver cerebro.py)
       aviso                     com "falado": true quando responde ao pedido
-      volume                    de 0 a 1, vinte vezes por segundo enquanto a voz toca
+      volume                    de 0 a 1, vinte vezes por segundo enquanto a voz toca ou o microfone ouve
       acabou                    terminou de falar, ou foi calado
+      ouvindo, transcrevendo    o microfone abriu; o microfone já fechou
+      ouvi                      o texto e se é certo, ou o erro (ver ouvir.py)
 
 COMO USAR
     Quem liga é a janela (janela/voz.js). Para ver um erro na mão, dentro da pasta voz:
@@ -28,6 +32,8 @@ PERGUNTAS RÁPIDAS
     Um pedido novo interrompe? Sim. Só o último pedido vale: a voz para na hora e o resto do antigo é jogado fora.
     E quando a janela fecha?   A entrada fecha junto e este programa sai, mesmo se a janela cair.
     A conversa é gravada?      Não. Fica na memória RAM e some ao fechar.
+    E o microfone?             Só abre com o "ouvir". Qualquer outro pedido, ou o "calar", fecha e joga o som fora.
+                               O texto volta para a janela, que o trata como um pedido digitado.
 """
 import json
 import os
@@ -38,6 +44,7 @@ import numpy as np
 
 import cerebro
 import fala
+import ouvir
 import privacidade
 
 VOLUME_CHEIO = 4  # a fala sai com força média de 0,14 (veja o efeito em fala.py); isto leva para perto de 0,6
@@ -84,13 +91,14 @@ def por_palavra(eventos):
 class Servico:
     """Recebe as mensagens da janela. "enviar" entrega um dicionário de volta para ela."""
 
-    def __init__(self, c, enviar, criar_locutor=fala.Locutor, tocar=None):
+    def __init__(self, c, enviar, criar_locutor=fala.Locutor, tocar=None, criar_ouvido=ouvir.Ouvido):
         self.c, self.enviar = c, enviar
         self.id = 0                       # o pedido que vale agora
         self.trava = threading.RLock()    # protege o id: ninguém fala em nome de um pedido que já foi trocado
         self.caixa = tocar or fala.CaixaDeSom()
         self.locutor = criar_locutor(tocar=self._tocar, avisar=lambda frase: self._mandar(self.id, "aviso", valor=frase, falado=False),
                                      acabou=lambda: self._mandar(self.id, "acabou"))
+        self.ouvido = criar_ouvido(self._mandar)
         self.perguntas = queue.Queue()
         threading.Thread(target=self._pensar, daemon=True).start()
 
@@ -109,17 +117,23 @@ class Servico:
 
     def receber(self, m):
         """Uma mensagem da janela. O que veio fora do formato é ignorado."""
-        if not isinstance(m, dict) or type(m.get("id")) is not int or m.get("tipo") not in ("pedir", "falar", "calar"):
+        if not isinstance(m, dict) or type(m.get("id")) is not int or m.get("tipo") not in ("pedir", "falar", "calar", "ouvir", "parar"):
             return
         texto = m.get("texto")
-        if m["tipo"] != "calar" and not (isinstance(texto, str) and texto.strip()):
+        if m["tipo"] in ("pedir", "falar") and not (isinstance(texto, str) and texto.strip()):
             return
         modo = "bruto" if m.get("modo") == "bruto" else "normal"
+        if m["tipo"] == "parar":
+            self.ouvido.parar(m["id"])
+            return
+        self.ouvido.cancelar()  # qualquer pedido novo fecha o microfone
         with self.trava:
             self.id = m["id"]
             self.locutor.parar()
             if m["tipo"] == "calar":
                 self._mandar(self.id, "acabou")
+            elif m["tipo"] == "ouvir":
+                self.ouvido.ouvir(self.id)
             elif m["tipo"] == "pedir":
                 self.perguntas.put((self.id, texto[:TEXTO_MAXIMO], modo))
             else:
