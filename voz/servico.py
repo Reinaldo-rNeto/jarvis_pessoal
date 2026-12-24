@@ -7,7 +7,7 @@ O QUE FAZ
       {"tipo": "pedir", "id": 1, "texto": "...", "modo": "normal"}                  pergunta para o cérebro
       {"tipo": "falar", "id": 2, "texto": "...", "modo": "normal", "comum": false}  frase pronta da janela
       {"tipo": "calar", "id": 3}                                                    silêncio, e esquece a resposta
-      {"tipo": "ouvir", "id": 4}                                                    abre o microfone
+      {"tipo": "ouvir", "id": 4, "dicas": ["Docker"]}                               abre o microfone; dicas é opcional
       {"tipo": "parar", "id": 4}                                                    terminei de falar (o id é o do ouvir)
     Devolve, com o "id" do pedido:
       pronto                    já pode receber (este vem sem id)
@@ -49,6 +49,14 @@ import privacidade
 
 VOLUME_CHEIO = 4  # a fala sai com força média de 0,14 (veja o efeito em fala.py); isto leva para perto de 0,6
 TEXTO_MAXIMO = 2000
+DICAS, LETRAS_DA_DICA = 20, 60  # palavras corrigidas que vão para o Whisper: quantas e de que tamanho
+
+
+def limpar_dicas(dicas):
+    """Só texto curto, no máximo vinte. O que veio fora do formato é ignorado."""
+    if not isinstance(dicas, list):
+        return []
+    return [d for d in dicas if isinstance(d, str) and d.strip() and len(d) <= LETRAS_DA_DICA][:DICAS]
 
 
 class VozDoPedido:
@@ -133,7 +141,7 @@ class Servico:
             if m["tipo"] == "calar":
                 self._mandar(self.id, "acabou")
             elif m["tipo"] == "ouvir":
-                self.ouvido.ouvir(self.id)
+                self.ouvido.ouvir(self.id, limpar_dicas(m.get("dicas")))
             elif m["tipo"] == "pedir":
                 self.perguntas.put((self.id, texto[:TEXTO_MAXIMO], modo))
             else:

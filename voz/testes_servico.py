@@ -199,11 +199,20 @@ class Microfone(unittest.TestCase):
             with self.subTest(outro):
                 j = Janela()
                 j.mandar("ouvir", 1)
-                self.assertEqual(j.mic, [("cancelar",), ("ouvir", 1)])
+                self.assertEqual(j.mic, [("cancelar",), ("ouvir", 1, [])])
                 j.mandar(outro, 2, "oi")
                 self.assertEqual(j.mic[2:], [("cancelar",)])
                 j.servico.ouvido.avisar(1, "ouvi", valor="atrasado", certo=True)  # do pedido antigo: não chega na janela
                 self.assertNotIn("ouvi", j.tipos(1))
+
+    def test_dicas_so_texto_curto_e_no_maximo_vinte(self):
+        casos = ((["Docker", 5, " ", "x" * 61, None, "Jira"], ["Docker", "Jira"]), ("Docker", []), ({"a": 1}, []),
+                 ([f"p{i}" for i in range(30)], [f"p{i}" for i in range(20)]))
+        for dicas, certas in casos:
+            with self.subTest(str(dicas)[:20]):
+                j = Janela()
+                j.mandar("ouvir", 1, dicas=dicas)
+                self.assertEqual(j.mic[-1], ("ouvir", 1, certas))
 
     def test_parar_nao_troca_o_pedido(self):
         j = Janela()

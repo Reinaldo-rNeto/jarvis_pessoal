@@ -29,6 +29,8 @@ PERGUNTAS RÁPIDAS
     Ainda não entende de longe?  Aumentar o volume não resolve: o que atrapalha é o eco da sala e o barulho. Chegue mais
                                  perto ou use um microfone de mesa ou fone.
     Troquei de microfone e ele não achou? Feche e abra o Ultron: a lista de aparelhos é lida ao ligar.
+    Ele erra sempre o mesmo nome? Corrija na janela: "não falei X, falei Y". As palavras certas voltam para cá como dica
+                                 ("dicas"), e o Whisper passa a preferi-las. A troca em si é feita pela janela.
     O que é texto duvidoso?      Quando a nota do Whisper é baixa. A janela mostra e espera o seu Enter. Uma palavra trocada
                                  com confiança ainda passa: as ações delicadas continuam pedindo o seu ok.
 """
@@ -131,21 +133,21 @@ class Escritor:
             self.modelo = None
             self.aparelho = "cuda"  # na próxima, a placa pode ter memória livre
 
-    def _transcrever(self, som):
+    def _transcrever(self, som, dicas):
         trechos, _ = self._pronto().transcribe(som, language="pt", beam_size=5, temperature=0.0, condition_on_previous_text=False,
-                                               hotwords="Ultron")
+                                               hotwords=", ".join(["Ultron", *dicas]))
         return list(trechos)  # a conta só acontece ao percorrer os trechos
 
-    def escrever(self, som):
-        """Devolve (texto, dá para confiar?)."""
+    def escrever(self, som, dicas=()):
+        """Devolve (texto, dá para confiar?). dicas: palavras que você costuma dizer e ele já errou."""
         with self.trava:
             try:
-                trechos = self._transcrever(som)
+                trechos = self._transcrever(som, dicas)
             except Exception:
                 if self.aparelho == "cpu":
                     raise
                 self.modelo, self.aparelho = None, "cpu"
-                trechos = self._transcrever(som)
+                trechos = self._transcrever(som, dicas)
         texto = " ".join("".join(t.text for t in trechos).split())
         return texto, all(t.avg_logprob >= CERTEZA_MINIMA for t in trechos)
 
@@ -153,8 +155,8 @@ class Escritor:
 class Escuta:
     """O som de um pedido. O espaço é fixo: passou de 30 segundos, não entra mais nada."""
 
-    def __init__(self, id_):
-        self.id = id_
+    def __init__(self, id_, dicas=()):
+        self.id, self.dicas = id_, dicas
         self.som, self.usado = np.zeros(MAXIMO * TAXA, np.float32), 0
         self.acorda = threading.Event()  # parar ou cancelar: não espera o próximo passo
         self.cancelada = self.fechada = False
@@ -189,9 +191,9 @@ class Ouvido:
         self.trava = threading.Lock()
         self.atual = None
 
-    def ouvir(self, id_):
+    def ouvir(self, id_, dicas=()):
         self.cancelar()
-        escuta = Escuta(id_)
+        escuta = Escuta(id_, dicas)
         with self.trava:
             self.atual = escuta
         threading.Thread(target=self._rodar, args=(escuta,), daemon=True).start()
@@ -241,7 +243,7 @@ class Ouvido:
         if not falas:
             return {"erro": "Não ouvi nada."}
         folga = int(FOLGA * TAXA)
-        texto, certo = self.escritor.escrever(som[max(0, falas[0][0] - folga):falas[-1][1] + folga])
+        texto, certo = self.escritor.escrever(som[max(0, falas[0][0] - folga):falas[-1][1] + folga], e.dicas)
         return {"valor": texto, "certo": certo} if texto else {"erro": "Não entendi. Pode repetir?"}
 
     def _esperar_o_fim(self, e):

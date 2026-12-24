@@ -47,7 +47,8 @@ class Teste:
         if tipo == "ouvi":
             self.acabou.set()
 
-    def escrever(self, som):
+    def escrever(self, som, dicas=()):
+        self.dicas = dicas
         self.recebeu.append(len(som) / ouvir.TAXA)
         if isinstance(self.texto, Exception):
             raise self.texto
@@ -76,6 +77,12 @@ class Ouvir(unittest.TestCase):
         self.assertEqual([e[3] for e in t.eventos], [False, True, True])
         self.assertEqual(t.eventos[-1][2], {"valor": "abre o spotify", "certo": True})
         self.assertLess(t.recebeu[0], 1.5)  # o silêncio do fim não vai para o Whisper
+
+    def test_dicas_chegam_ao_whisper(self):
+        t = Teste()
+        t.ouvido.ouvir(1, ["Docker"])
+        self.assertTrue(t.acabou.wait(10))
+        self.assertEqual(t.dicas, ["Docker"])
 
     def test_clique_encerra(self):
         t = Teste(fala=25)
@@ -159,6 +166,18 @@ class Escritor(unittest.TestCase):
         for nota, certo in ((-0.2, True), (-0.9, False)):
             e = ouvir.Escritor(lambda _aparelho, nota=nota: self.modelo(nota))
             self.assertEqual(e.escrever(np.zeros(10)), ("Bom dia.", certo))
+
+    def test_palavras_corrigidas_vao_como_dica(self):
+        usadas = []
+
+        def transcribe(_som, **opcoes):
+            usadas.append(opcoes["hotwords"])
+            return iter([]), None
+
+        e = ouvir.Escritor(lambda _aparelho: SimpleNamespace(transcribe=transcribe))
+        e.escrever(np.zeros(10))
+        e.escrever(np.zeros(10), ["Docker", "Jira"])
+        self.assertEqual(usadas, ["Ultron", "Ultron, Docker, Jira"])
 
     def test_placa_falhou_vai_para_o_processador(self):
         usados = []
