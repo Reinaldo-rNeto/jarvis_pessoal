@@ -1,0 +1,247 @@
+"""
+Testes da fala, sem internet, sem caixa de som e sem baixar voz.
+
+O QUE FAZ
+    Troca o William, o Faber e a caixa de som por versões de mentira e confere qual voz recebe
+    cada frase, em que ordem o som sai e se ele para na hora. O efeito metálico é o de verdade,
+    aplicado num som inventado.
+
+COMO USAR (dentro da pasta voz)
+    .venv\\Scripts\\python testes_fala.py
+    .venv\\Scripts\\python testes_fala.py Sigilo     só um grupo
+
+PERGUNTAS RÁPIDAS
+    Faz barulho?                Não. O som vai para uma lista na memória.
+    Manda texto pra Microsoft?  Não. Nenhum pedido sai deste PC.
+"""
+import threading
+import time
+import unittest
+
+import httpx
+import numpy as np
+
+import cerebro
+import fala
+from testes import Rede, conversar, criar, ollama, sse
+
+
+def tom(segundos=0.5, hz=130):
+    """Som com cara de voz: uma nota com harmônicos."""
+    t = np.arange(int(segundos * fala.TAXA)) / fala.TAXA
+    return sum(np.sin(2 * np.pi * hz * n * t) / n for n in range(1, 8)) * 0.2
+
+
+class Vozes:
+    """Faz o papel das duas vozes e da caixa de som, e anota o que cada uma recebeu."""
+
+    def __init__(self, william=None, faber=None, tocar=None):
+        self.pedidos, self.som, self.avisos = [], [], []
+        self.erros = {"william": william, "faber": faber}
+        self.locutor = fala.Locutor(william=self.voz("william"), faber=self.voz("faber"),
+                                    tocar=tocar or self.som.append, avisar=self.avisos.append)
+
+    def voz(self, nome):
+        def falar(texto):
+            self.pedidos.append((nome, texto))
+            if self.erros[nome]:
+                raise self.erros[nome]
+            return tom()
+        return falar
+
+    def quem(self):
+        return [nome for nome, _ in self.pedidos]
+
+
+def dizer(c, frase, vozes, **extra):
+    """Uma pergunta inteira, do cérebro até a caixa de som de mentira."""
+    eventos = list(fala.acompanhar(c, c.responder(frase, **extra), vozes.locutor))
+    vozes.locutor.esperar()
+    return eventos
+
+
+class Frases(unittest.TestCase):
+    def cortar(self, *pedacos):
+        f = fala.Frases()
+        return [x for p in pedacos for x in f.juntar(p)] + f.resto()
+
+    def test_corta_no_fim_da_frase_mesmo_em_pedacos(self):
+        self.assertEqual(self.cortar("Vocês guar", "dam tudo", ". E não", " acham nada! Por", " quê?"),
+                         ["Vocês guardam tudo.", "E não acham nada!", "Por quê?"])
+
+    def test_entrega_a_primeira_frase_sem_esperar_o_resto(self):
+        self.assertEqual(fala.Frases().juntar("Abrindo a Steam. Você cons"), ["Abrindo a Steam."])
+
+    def test_ponto_que_nao_termina_frase(self):
+        self.assertEqual(self.cortar("O qwen3.5 custa 2.500 reais. O Dr. Silva sabe."),
+                         ["O qwen3.5 custa 2.500 reais.", "O Dr. Silva sabe."])
+
+    def test_nome_ou_numero_nunca_vai_sozinho(self):
+        self.assertEqual(self.cortar("Reynas. Acorde.\n1. Levante."), ["Reynas. Acorde.", "1. Levante."])
+
+    def test_linha_nova_corta_e_sobra_sem_palavra_some(self):
+        self.assertEqual(self.cortar("Primeira\nSegunda\n...\n"), ["Primeira", "Segunda"])
+
+
+class Pronuncia(unittest.TestCase):
+    def test_troca_so_a_palavra_inteira(self):
+        self.assertEqual(fala.pronunciar("Reynas, abra a steam."), "Rêinas, abra a Istíme.")
+        self.assertEqual(fala.pronunciar("Steampunk"), "Steampunk")
+
+
+class Efeito(unittest.TestCase):
+    def test_som_limpo_com_sobra_para_o_eco(self):
+        for modo in ("normal", "bruto"):
+            y, tamanho = fala.efeito(tom(), modo)
+            self.assertTrue(np.isfinite(y).all())
+            self.assertLessEqual(np.abs(y).max(), 1)
+            self.assertGreater(np.abs(y).max(), 0.1)
+            self.assertEqual(len(y) - tamanho, fala.CAUDA)
+
+    def test_bruto_e_mais_grave(self):
+        def altura(modo):
+            y, n = fala.efeito(tom(1.0), modo)
+            return fala.medir_altura(y[:n])
+        self.assertLess(altura("bruto"), altura("normal"))
+
+    def test_silencio_vira_erro_claro(self):
+        with self.assertRaises(ValueError):
+            fala.efeito(np.zeros(fala.TAXA), "normal")
+
+
+class Sigilo(unittest.TestCase):
+    """O texto do William vai para a Microsoft: assunto sensível só pode sair pelo Faber."""
+
+    def test_conversa_comum_usa_o_william(self):
+        v = Vozes()
+        dizer(criar(Rede(nuvem=lambda: sse("O céu espalha o azul. Fascinante."))), "por que o céu é azul", v)
+        self.assertEqual(v.pedidos, [("william", "O céu espalha o azul."), ("william", "Fascinante.")])
+
+    def test_assunto_sensivel_so_usa_o_faber(self):
+        for frase in ("quanto eu devo no cartão", "estou com dor de cabeça", "minha senha do wifi"):
+            v = Vozes()
+            dizer(criar(Rede()), frase, v)
+            self.assertEqual(v.quem(), ["faber"], frase)
+
+    def test_nota_do_vault_so_usa_o_faber(self):
+        v = Vozes()
+        dizer(criar(Rede()), "resuma", v, externo="Comprar parafusos.", do_vault=True)
+        self.assertEqual(v.quem(), ["faber"])
+
+    def test_sem_faber_o_sensivel_fica_mudo(self):
+        v = Vozes(faber=OSError("sem voz"))
+        dizer(criar(Rede()), "quanto eu devo no cartão", v)
+        self.assertNotIn("william", v.quem())
+        self.assertEqual(v.som, [])
+        self.assertEqual(len(v.avisos), 1)
+
+    def test_modelo_local_que_lembra_de_assunto_sensivel(self):
+        # sem nuvem, o modelo do PC vê o histórico inteiro e pode repetir o que era sensível
+        c = criar(Rede(nuvem=lambda: httpx.ConnectError("sem internet")))
+        conversar(c, "quanto eu devo no cartão de crédito este mês")
+        conversar(c, "por que o céu é azul durante o dia inteiro")
+        v = Vozes()
+        dizer(c, "por que o mar parece ser azul também", v)
+        self.assertEqual(v.quem(), ["faber"])
+
+    def test_modelo_local_com_historico_limpo_usa_o_william(self):
+        v = Vozes()
+        dizer(criar(Rede(nuvem=lambda: httpx.ConnectError("sem internet"))), "por que o céu é azul", v)
+        self.assertEqual(v.quem(), ["william"])
+
+    def test_opcao_local_nunca_usa_o_william(self):
+        v = Vozes()
+        c = criar(Rede(), so_local=True)
+        dizer(c, "por que o céu é azul", v)
+        dizer(c, "volume em 30", v)
+        dizer(c, "modo normal", v)
+        self.assertEqual(set(v.quem()), {"faber"})
+
+    def test_nome_de_pasta_site_ou_rotina_nao_sai(self):
+        v = Vozes()
+        dizer(criar(Rede()), "abre a pasta fotos", v)
+        self.assertEqual(v.pedidos, [("faber", "Abrindo Fotos da família.")])
+        v = Vozes()
+        rede = Rede(nuvem=lambda: httpx.ConnectError("sem internet"),
+                    local=lambda: ollama("Abro algumas. Uma é Fotos da Família. Só isso."))
+        dizer(criar(rede), "o que você abre", v)
+        self.assertEqual(v.quem(), ["william", "faber", "faber"])
+
+    def test_comando_comum_usa_o_william(self):
+        v = Vozes()
+        dizer(criar(Rede()), "volume em 30", v)
+        self.assertEqual(v.pedidos, [("william", "Volume em 30.")])
+
+
+class Acompanhar(unittest.TestCase):
+    def test_nao_muda_o_que_aparece_na_tela(self):
+        rede = lambda: Rede(nuvem=lambda: sse("Oi. ", "Tudo certo."))
+        self.assertEqual(dizer(criar(rede()), "por que o céu é azul", Vozes()),
+                         list(criar(rede()).responder("por que o céu é azul")))
+
+    def test_confirmacao_falsa_e_desmentida_em_voz_alta(self):
+        v = Vozes()
+        dizer(criar(Rede(nuvem=lambda: sse("Pronto, volume ajustado."))), "ajusta o volume aí para mim", v)
+        self.assertEqual(" ".join(t for _, t in v.pedidos[1:]), cerebro.NADA_FEITO)
+
+    def test_aviso_tecnico_fica_so_na_tela(self):
+        v = Vozes()
+        eventos = dizer(criar(Rede()), "quanto eu devo no cartão", v)
+        self.assertIn("aviso", [tipo for tipo, _ in eventos])
+        self.assertEqual([t for _, t in v.pedidos], ["Do PC."])
+
+
+class Som(unittest.TestCase):
+    def test_sem_internet_troca_para_o_faber_e_nao_insiste(self):
+        v = Vozes(william=OSError("sem internet"))
+        for frase in ("Uma.", "Duas."):
+            v.locutor.falar(frase, False, "normal")
+        v.locutor.fim()
+        v.locutor.esperar()
+        self.assertEqual(v.pedidos, [("william", "Uma."), ("faber", "Uma."), ("faber", "Duas.")])
+        self.assertEqual(len(v.avisos), 1)
+        self.assertTrue(v.som)
+
+    def test_pausa_entre_frases_e_eco_no_fim(self):
+        v = Vozes()
+        for frase in ("Uma.", "Duas."):
+            v.locutor.falar(frase, False, "normal")
+        v.locutor.fim()
+        v.locutor.esperar()
+        _, voz = fala.efeito(tom(), "normal")
+        total = sum(map(len, v.som))
+        self.assertEqual(total, 2 * voz + int(fala.PAUSA_CURTA * fala.TAXA) + fala.CAUDA)
+
+    def test_parar_cala_na_hora_e_a_proxima_resposta_sai(self):
+        comecou, tocados = threading.Event(), []
+
+        def tocar(bloco):
+            tocados.append(len(bloco))
+            comecou.set()
+            time.sleep(0.02)
+
+        v = Vozes(tocar=tocar)
+        for _ in range(3):
+            v.locutor.falar("Uma frase qualquer.", False, "normal")
+        self.assertTrue(comecou.wait(10))
+        v.locutor.parar()
+        v.locutor.esperar()
+        antes = len(tocados)
+        self.assertLess(sum(tocados), fala.TAXA)  # três frases dariam bem mais que 1 segundo
+        v.locutor.falar("Outra.", False, "normal")
+        v.locutor.fim()
+        v.locutor.esperar()
+        self.assertGreater(len(tocados), antes)
+
+    def test_caixa_de_som_com_defeito_nao_trava(self):
+        def quebrada(_):
+            raise OSError("sem saída de som")
+        v = Vozes(tocar=quebrada)
+        v.locutor.falar("Uma.", False, "normal")
+        v.locutor.fim()
+        v.locutor.esperar()
+        self.assertEqual(len(v.avisos), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
