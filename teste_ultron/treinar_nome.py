@@ -1,19 +1,28 @@
 """
-Treina o detector do nome "Ultron" com vozes geradas no próprio PC.
+Treina o detector do nome "Ultron" com vozes geradas por computador.
 
 O QUE FAZ
-    1. gerar    quatro vozes do Piper leem frases com e sem o nome.
-    2. treinar  mistura eco de sala, ruído e gente falando ao fundo, e treina a rede.
-                Antes, faz a prova: esconde uma voz por vez e testa justamente nela.
+    1. gerar      quatro vozes do Piper leem frases com e sem o nome.
+    2. microsoft  oito vozes da Microsoft leem outras frases inventadas (usa a internet).
+    3. treinar    varia o timbre, mistura eco de sala, ruído e gente falando ao fundo, e
+                  treina a rede. Antes, faz a prova: esconde uma voz do Piper por vez e
+                  testa justamente nela.
 
 COMO USAR (dentro da pasta teste_ultron)
     modelos\\treino\\venv\\Scripts\\python treinar_nome.py gerar
+    ..\\voz\\.venv\\Scripts\\python treinar_nome.py microsoft
     modelos\\treino\\venv\\Scripts\\python treinar_nome.py treinar
+    O treino salva a rede nova em modelos/treino/ultron_candidato.npz. A rede em uso
+    (ultron.npz) só muda se você copiar a nova por cima dela.
     Depois, para medir com a sua voz:
     .venv\\Scripts\\python comparar_regras.py
 
 PERGUNTAS RÁPIDAS
     Usa a minha voz?            Não. O treino é só com vozes geradas. A sua fica para a prova.
+    O que vai para a Microsoft?  Só as frases inventadas deste arquivo. Nenhum áudio seu e
+                                nenhuma frase da prova.
+    Por que outro Python no passo microsoft?  O edge-tts já está instalado no da pasta voz.
+    O passo microsoft parou no meio?  Rode de novo: ele pula as vozes que já terminou.
     O Ultron vai falar assim?   Não. Estas vozes só ensinam o ouvido. A voz dele é o William.
     Por que esconder uma voz?   Para saber como ele se sai com alguém que nunca ouviu.
     A prova usa frases do treino?  Não. As 45 frases do teste ficam fora do treino. Palavras
@@ -24,12 +33,13 @@ PERGUNTAS RÁPIDAS
 """
 
 import argparse
+import asyncio
 import io
 import re
 import sys
 import time
 import zipfile
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 import numpy as np
 from scipy.io import wavfile
@@ -39,10 +49,23 @@ import detector_nome as dn
 
 PASTA, TAXA = dn.PASTA, dn.TAXA
 CLIPES = PASTA / "clipes"
+CANDIDATO = PASTA / "ultron_candidato.npz"  # não troca sozinho a rede em uso
 VOZES = ["faber", "cadu", "jeff", "edresson"]
 POR_VOZ = {"nome": 500, "geral": 700, "parecida": 500}  # frases geradas por voz
 COPIAS = {"nome": 5, "geral": 2, "parecida": 3}         # misturas diferentes de cada frase
 CLIPE = 4 * TAXA                                        # todo exemplo tem 4 s
+# Vozes da Microsoft: só treinam, nunca são a voz da prova. A pt-PT-RaquelNeural ficou de
+# fora: o serviço derrubou a conexão em todas as tentativas (24/12).
+MICROSOFT = ["pt-BR-FranciscaNeural", "pt-BR-AntonioNeural",
+             "pt-PT-DuarteNeural", "en-AU-WilliamMultilingualNeural",
+             "en-US-AndrewMultilingualNeural", "en-US-AvaMultilingualNeural",
+             "en-US-BrianMultilingualNeural", "en-US-EmmaMultilingualNeural"]
+TODAS = VOZES + MICROSOFT
+# Menos frases por voz, para não pesar no serviço, e mais misturas de cada uma.
+POR_VOZ_MICROSOFT = {"nome": 150, "geral": 150, "parecida": 150}
+COPIAS_MICROSOFT = {"nome": 6, "geral": 3, "parecida": 4}
+PEDIDOS_JUNTOS = 3                                      # mais que isso, o serviço recusa
+FRASES_POR_PEDIDO = 10
 FALSOS_POR_HORA = 1.0                                   # usado para escolher o limite
 
 # --- Frases -----------------------------------------------------------------------------
@@ -157,11 +180,79 @@ def gerar_voz(voz):
     return f"{voz}: {sum(len(f) for f in listas.values())} frases"
 
 
+async def gerar_microsoft(voz):
+    """Uma voz da Microsoft lê as frases, com velocidade variada. O tom muda no treino.
+
+    Vão várias frases em cada pedido, para fazer poucos pedidos. O serviço devolve o instante
+    em que cada frase começa, e o áudio é cortado ali.
+    """
+    import edge_tts
+    import soundfile
+
+    sorteio = np.random.default_rng(400 + MICROSOFT.index(voz))
+    listas = {t: montar_frases(sorteio, t, n) for t, n in POR_VOZ_MICROSOFT.items()}
+    conferir_frases([f for lista in listas.values() for f in lista])
+    vaga = asyncio.Semaphore(PEDIDOS_JUNTOS)
+
+    async def baixar(frases, velocidade):
+        mp3, inicios = b"", []
+        async for p in edge_tts.Communicate(" ".join(frases), voz, rate=f"{velocidade:+d}%",
+                                            boundary="SentenceBoundary").stream():
+            if p["type"] == "audio":
+                mp3 += p["data"]
+            else:
+                inicios.append(p["offset"] / 1e7)  # vem em décimos de microssegundo
+        return mp3, inicios
+
+    async def ler(frases, velocidade):
+        """Baixa um grupo de frases, com até 5 tentativas, e devolve um áudio por frase."""
+        async with vaga:
+            for tentativa in range(5):
+                try:
+                    mp3, inicios = await asyncio.wait_for(baixar(frases, velocidade), 60)
+                    break
+                except Exception:
+                    if tentativa == 4:
+                        raise
+                    await asyncio.sleep(5 * 2 ** tentativa)  # 5, 10, 20 e 40 s
+        if len(inicios) != len(frases):
+            return []  # o serviço juntou ou partiu frases: não dá para saber onde cortar
+        som, taxa = soundfile.read(io.BytesIO(mp3), dtype="float32")
+        partes = np.split(som, [int(s * taxa) for s in inicios])[1:]
+        return [aparar(resample_poly(p, TAXA, taxa)).astype(np.float32) for p in partes]
+
+    dados, prontas = {}, 0
+    for tipo, frases in listas.items():
+        grupos = [frases[i:i + FRASES_POR_PEDIDO]
+                  for i in range(0, len(frases), FRASES_POR_PEDIDO)]
+        lidos = await asyncio.gather(*(ler(g, int(sorteio.integers(-20, 26))) for g in grupos))
+        audios = [a for grupo in lidos for a in grupo]
+        dados[tipo] = np.concatenate(audios)
+        dados[f"{tipo}_tamanhos"] = np.array([len(a) for a in audios])
+        prontas += len(audios)
+    np.savez(CLIPES / f"{voz}.npz", **dados)
+    return f"{voz}: {prontas} de {sum(len(f) for f in listas.values())} frases"
+
+
+def gerar_todas_microsoft():
+    """Gera as vozes que faltam, uma por vez. Se uma falhar, segue para a próxima."""
+    for voz in MICROSOFT:
+        if (CLIPES / f"{voz}.npz").exists():
+            print(f"{voz}: já existe", flush=True)
+            continue
+        inicio = time.time()
+        try:
+            print(asyncio.run(gerar_microsoft(voz)), f"({time.time() - inicio:.0f} s)", flush=True)
+        except Exception as erro:
+            print(f"{voz}: FALHOU, {type(erro).__name__} ({time.time() - inicio:.0f} s)", flush=True)
+
+
 def abrir_voz(voz):
     """Devolve {tipo: [áudio, áudio, ...]} de uma voz já gerada."""
     with np.load(CLIPES / f"{voz}.npz", allow_pickle=False) as d:
+        # As vozes da Microsoft não têm os tipos "prova_...".
         return {t: np.split(d[t], np.cumsum(d[f"{t}_tamanhos"])[:-1])
-                for t in [*POR_VOZ, "prova_nome", "prova_parecida"]}
+                for t in d.files if not t.endswith("_tamanhos")}
 
 
 # --- Passo 2: misturar -------------------------------------------------------------------
@@ -204,6 +295,16 @@ def forca(som):
     return float(np.sqrt(np.mean(som ** 2))) + 1e-6
 
 
+def mudar_timbre(sorteio, som, faixa):
+    """Faz a mesma voz soar como outra pessoa: muda o tom e o equilíbrio grave/agudo."""
+    som = resample_poly(som, 160, round(160 * sorteio.uniform(*faixa)))
+    # Ganho sorteado em seis pontos entre 0 e 8 kHz (até 6 dB), ligado por retas.
+    espectro = np.fft.rfft(som)
+    pontos = sorteio.uniform(-6, 6, 6)
+    ganho = np.interp(np.linspace(0, 5, len(espectro)), np.arange(6), pontos)
+    return np.fft.irfft(espectro * 10 ** (ganho / 20), len(som)).astype(np.float32)
+
+
 def misturar(sorteio, voz, ruidos, conversa, grupo, faixa=(0, 20), dificil=False):
     """Põe eco de sala, ruído e gente falando por cima da voz.
 
@@ -233,17 +334,22 @@ def misturar(sorteio, voz, ruidos, conversa, grupo, faixa=(0, 20), dificil=False
 def exemplos_da_voz(voz, ouvido, vozes, ruidos):
     """Devolve (janelas, respostas, quem) de uma voz.
 
-    Resposta 1 = o nome acabou de ser dito. quem = posição em VOZES de quem fala ao fundo,
+    Resposta 1 = o nome acabou de ser dito. quem = posição em TODAS de quem fala ao fundo,
     ou -1 se ninguém fala. A prova usa isso para tirar do treino a voz escondida.
     """
-    sorteio = np.random.default_rng(200 + VOZES.index(voz))
+    sorteio = np.random.default_rng(200 + TODAS.index(voz))
+    da_microsoft = voz in MICROSOFT
+    copias_por_tipo = COPIAS_MICROSOFT if da_microsoft else COPIAS
+    # As do Piper já tiveram o tom mudado ao gerar; aqui a mudança é menor.
+    faixa_tom = (0.85, 1.18) if da_microsoft else (0.95, 1.05)
     minha = vozes[voz]
     # A conversa de fundo vem das outras vozes e nunca tem o nome.
-    outras = [i for i, v in enumerate(VOZES) if v != voz]
+    outras = [i for i, v in enumerate(TODAS) if v != voz]
     xs, ys, quem = [], [], []
-    for tipo, copias in COPIAS.items():
-        for audio in minha[tipo]:
+    for tipo, copias in copias_por_tipo.items():
+        for original in minha[tipo]:
             for _ in range(copias):
+                audio = mudar_timbre(sorteio, original, faixa_tom)
                 clipe = np.zeros(CLIPE, np.float32)
                 if tipo == "nome":
                     fim = int(sorteio.integers(int(2.3 * TAXA), int(3.5 * TAXA)))
@@ -259,7 +365,7 @@ def exemplos_da_voz(voz, ouvido, vozes, ruidos):
                     clipe[onde:onde + len(parte)] = parte
                 # Uma pessoa só ao fundo, em 60% dos exemplos.
                 fala = int(sorteio.choice(outras)) if sorteio.random() < 0.6 else -1
-                conversa = vozes[VOZES[fala]]["geral"] if fala >= 0 else []
+                conversa = vozes[TODAS[fala]]["geral"] if fala >= 0 else []
                 x = dn.janelas(ouvido.passos(
                     misturar(sorteio, clipe, ruidos, conversa, "treino", dificil=True)))
                 if tipo == "nome":
@@ -278,7 +384,7 @@ def exemplos_da_voz(voz, ouvido, vozes, ruidos):
 
 def juntar_sem(exemplos, fora):
     """Junta os exemplos em que a voz "fora" não aparece: nem falando, nem ao fundo."""
-    partes = [(x[quem != VOZES.index(fora)], y[quem != VOZES.index(fora)])
+    partes = [(x[quem != TODAS.index(fora)], y[quem != TODAS.index(fora)])
               for v, (x, y, quem) in exemplos.items() if v != fora]
     return np.concatenate([p[0] for p in partes]), np.concatenate([p[1] for p in partes])
 
@@ -342,18 +448,33 @@ def escolher_limite(comuns, segundos):
 def treinar():
     inicio = time.time()
     ouvido = dn.Ouvido(nucleos=4)
-    vozes = {v: abrir_voz(v) for v in VOZES}
+    faltam = [v for v in TODAS if not (CLIPES / f"{v}.npz").exists()]
+    if faltam:
+        sys.exit(f"Faltam vozes: {', '.join(faltam)}. Rode os passos gerar e microsoft.")
+    vozes = {v: abrir_voz(v) for v in TODAS}
     # Mesmo volume para todas as frases antes de misturar.
     for tipos in vozes.values():
         for tipo, audios in tipos.items():
             tipos[tipo] = [a * 0.1 / forca(a) for a in audios]
     ruidos = abrir_ruidos(np.random.default_rng(1))
-    exemplos = {}
-    for v in VOZES:
-        exemplos[v] = exemplos_da_voz(v, ouvido, vozes, ruidos)
-        print(f"exemplos de {v}: {len(exemplos[v][1])} ({time.time() - inicio:.0f} s)", flush=True)
+    (PASTA / "exemplos").mkdir(exist_ok=True)
 
-    # Prova: treina com três vozes e testa na quarta, uma vez para cada voz.
+    ouvido_leve = dn.Ouvido(nucleos=1)  # seis vozes por vez, um núcleo para cada
+
+    def preparar_voz(v):
+        x, *resto = exemplos_da_voz(v, ouvido_leve, vozes, ruidos)
+        # Os exemplos ficam em disco e são lidos aos poucos: juntos, não cabem na memória.
+        arquivo = PASTA / "exemplos" / f"{v}.npy"
+        np.save(arquivo, x)
+        print(f"exemplos de {v}: {len(x)} ({time.time() - inicio:.0f} s)", flush=True)
+        return np.load(arquivo, mmap_mode="r"), *resto
+
+    # Cada voz tem o próprio sorteio, então a ordem não muda o resultado.
+    with ThreadPoolExecutor(6) as grupo:
+        exemplos = dict(zip(TODAS, grupo.map(preparar_voz, TODAS)))
+
+    # Prova: esconde uma voz do Piper, treina com todas as outras e testa na escondida.
+    # O som da prova é o mesmo do treino de 23/12, que só tinha o Piper: dá para comparar.
     provas, guardar, segundos = {}, {"prova_nome": [], "prova_parecida": []}, 0
     for fora in VOZES:
         rede = treinar_rede(*juntar_sem(exemplos, fora))
@@ -361,6 +482,10 @@ def treinar():
         segundos += s
         print(f"prova com {fora} pronta ({time.time() - inicio:.0f} s)", flush=True)
     limite = escolher_limite([n for p in provas.values() for n in p["comum"]], segundos)
+
+    # Guarda as notas, para estudar o resultado sem treinar de novo.
+    np.savez(PASTA / "notas_candidato.npz", **{
+        f"{v}_{tipo}": np.array(n) for v, p in provas.items() for tipo, n in p.items()})
 
     print(f"\nLimite {limite:.8f}, escolhido em {segundos / 3600:.1f} h de fala sem o nome")
     print(f"{'voz escondida':<15}{'acertos':>9}{'falsos':>9}")
@@ -372,25 +497,29 @@ def treinar():
         print(f"{voz:<15}{linha[0]:>6}/{linha[1]}{linha[2]:>6}/{linha[3]}")
     print(f"{'total':<15}{total[0]:>5}/{total[1]}{total[2]:>6}/{total[3]}")
 
-    # Versão final: aprende com as quatro vozes.
-    rede = treinar_rede(*(np.concatenate([exemplos[v][i] for v in VOZES]) for i in (0, 1)))
-    np.savez(dn.REDE, limite=np.array(limite), **rede)
+    # Versão final: aprende com todas as vozes.
+    rede = treinar_rede(*(np.concatenate([exemplos[v][i] for v in TODAS]) for i in (0, 1)))
+    np.savez(CANDIDATO, limite=np.array(limite), **rede)
     # Guarda o áudio da prova, para passar o mesmo som pela regra atual.
-    np.savez(PASTA / "prova.npz", **{
+    np.savez(PASTA / "prova_candidato.npz", **{
         k: np.concatenate(v) for k, v in guardar.items()}, **{
         f"{k}_tamanhos": np.array([len(a) for a in v]) for k, v in guardar.items()})
-    print(f"\nRede salva em {dn.REDE.relative_to(PASTA.parent.parent)} "
+    print(f"\nRede salva em {CANDIDATO.relative_to(PASTA.parent.parent)} "
           f"({time.time() - inicio:.0f} s no total)")
 
 
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description='Treina o detector do nome "Ultron".')
-    ap.add_argument("passo", choices=["gerar", "treinar"])
-    if ap.parse_args().passo == "treinar":
+    ap.add_argument("passo", choices=["gerar", "microsoft", "treinar"])
+    passo = ap.parse_args().passo
+    if passo == "treinar":
         treinar()
         return
     CLIPES.mkdir(exist_ok=True)
+    if passo == "microsoft":
+        gerar_todas_microsoft()
+        return
     with ProcessPoolExecutor(len(VOZES)) as grupo:  # uma voz por processo
         for aviso in grupo.map(gerar_voz, VOZES):
             print(aviso, flush=True)
