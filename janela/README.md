@@ -63,12 +63,15 @@ Segundo cérebro, escritório e dashboard ficam carregados e abrem dentro da pr�
 
 <table>
 <tr>
-<td width="50%"><img width="100%" src="docs/tela-cheia.jpg" alt="Tela cheia com o núcleo azul no centro e painéis de vidro nas laterais"><br><sub>Tela cheia, com clima e notícias. Nesta captura, a agenda ainda era um exemplo.</sub></td>
+<td width="50%"><img width="100%" src="docs/tela-cheia.jpg" alt="Tela cheia com o núcleo azul no centro e painéis de vidro nas laterais"><br><sub>Tela cheia, com agenda, lembretes, clima e notícias.</sub></td>
 <td width="50%"><img width="100%" src="docs/confirmacao.jpg" alt="Núcleo laranja com a pergunta Suspender o PC e os botões Cancelar e Confirmar"><br><sub>Confirmação, com os segundos contando.</sub></td>
 </tr>
 <tr>
 <td width="50%"><img width="100%" src="docs/segundo-cerebro.jpg" alt="Notas desenhadas como estrelas, com uma nota aberta no painel da direita"><br><sub>Segundo cérebro: procurou uma nota e a trouxe para o centro.</sub></td>
 <td width="50%"><img width="100%" src="docs/escritorio.jpg" alt="Escritório em 3D visto de cima, com mesas e personagens"><br><sub>Escritório.</sub></td>
+</tr>
+<tr>
+<td colspan="2"><img width="100%" src="docs/aviso.jpg" alt="Núcleo laranja com o lembrete Ligar pro banco e os botões Feito e Adiar 10 min"><br><sub>Aviso de um lembrete na hora marcada.</sub></td>
 </tr>
 </table>
 
@@ -131,7 +134,7 @@ Na tela cheia, `C`, `E` e `D` abrem segundo cérebro, escritório e dashboard. `
 - **Tela sem poder.** Ela roda isolada e só pede. As áreas nem isso conseguem.
 - **Telas sem internet.** As páginas não acessam rede, microfone nem câmera e não baixam arquivos. Para fora, só abrem nota no Obsidian, página do GitHub e a matéria de uma manchete.
 - **Uma exceção, fora das telas.** Para o clima, as notícias e a agenda, o processo principal consulta três sites e, se você ligar a agenda, o Google. O Open-Meteo recebe as coordenadas da cidade, e ele, o Tecnoblog e o IGN Brasil veem o seu IP. Seus pedidos, notas e medidas do PC não saem.
-- **Agenda só para leitura.** O endereço secreto do Google fica no `config.json` e não chega à tela, que recebe só título e horário dos eventos de hoje.
+- **Agenda só para leitura.** O endereço secreto do Google fica no `config.json` e não chega à tela, que recebe só título e horário dos eventos de hoje. Um convite de outra pessoa entra como texto simples, e uma repetição com listas enormes é ignorada, para não travar o Ultron.
 - **Lembretes numa nota só.** Ele mexe só em `pessoal/Lembretes.md`, dentro do seu vault: acrescenta linhas, marca a caixa no "Feito" e troca o horário no "Adiar". O resto da nota fica como está.
 - **Preferências só quando você pede.** Ficam em `pessoal/Preferências do Ultron.md`, no vault. Ele nunca deduz nada, e apagar pede o seu ok. O que parece senha, chave, documento, dado bancário ou de saúde é recusado, mas o filtro não pega todos os casos. A versão anterior da nota fica em `%APPDATA%\Ultron` até a próxima mudança, inclusive com o que você apagou.
 - **Modo simulado.** Lembretes e preferências são as únicas ações que valem nele, porque só mexem nessas duas notas. A trava de pânico segura as duas.
