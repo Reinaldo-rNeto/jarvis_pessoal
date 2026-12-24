@@ -6,7 +6,8 @@ O QUE FAZ
       1. regra local (abrir, volume, lembrete): resolve sem modelo;
       2. filtro de privacidade: assunto sensível ou duvidoso fica no PC;
       3. modelo da nuvem ou, se ele falhar, o modelo local;
-      4. conferência da ação que o modelo sugeriu. Nada é executado aqui.
+      4. conferência da ação que o modelo sugeriu. Nada é executado aqui;
+      5. se o modelo disser que fez e não mandar a ação, um aviso desmente.
 
 COMO USAR (dentro da pasta voz)
     .venv\\Scripts\\python cerebro.py
@@ -17,7 +18,7 @@ COMO USAR (dentro da pasta voz)
 INSTALAR DO ZERO
     python -m venv .venv
     .venv\\Scripts\\python -m pip install -r requirements.txt
-    ollama pull qwen3.5:2b
+    ollama pull qwen3.5:4b
     copy .env.exemplo .env                  (coloque a chave da NVIDIA)
     copy privado.exemplo.txt privado.txt    (coloque nomes que nunca podem sair do PC)
 
@@ -59,6 +60,8 @@ AVISOS = {
     "ollama": "O modelo do PC não respondeu. Confira se o Ollama está aberto.",
     "sem_modelo": "O modelo do PC não está baixado. Confira com: ollama list",
 }
+
+NADA_FEITO = "Nada foi feito: o modelo não mandou o pedido. Tente dizer de outro jeito."
 
 REGRAS_DE_ACAO = """
 AÇÕES. Só quando ele pedir claramente uma destas, a PRIMEIRA linha da resposta é:
@@ -227,6 +230,9 @@ class Cerebro:
                     yield "acao", pronto
                 else:
                     yield "aviso", "O modelo sugeriu uma ação que não vale. Descartei."
+            elif acoes.faltou_pedido(texto, fala, self.catalogo):
+                yield "aviso", NADA_FEITO
+                fala = NADA_FEITO  # a confirmação falsa não entra no histórico, para o modelo não repetir
             self.historico.append({"pedido": texto, "resposta": fala.strip() or "Certo.", "sensivel": bool(motivo)})
             del self.historico[:-TURNOS]
             return

@@ -284,6 +284,56 @@ class Acoes(unittest.TestCase):
                 self.assertEqual([(a["acao"], a["parametros"]) for a in r["acao"]], [(nome, parametros)])
                 self.assertEqual(rede.recebido, {"nuvem": [], "local": []})
 
+    def test_volume_falado_dispensa_modelo(self):
+        casos = {
+            "deixa o som na metade, por favor": 50, "coloca o volume no meio": 50, "volume na metade": 50,
+            "Ultron, põe o som no máximo": 100, "aumenta o volume até o máximo": 100,
+        }
+        for frase, nivel in casos.items():
+            with self.subTest(frase):
+                rede = Rede()
+                r = conversar(criar(rede), frase)
+                self.assertEqual([(a["acao"], a["parametros"]) for a in r["acao"]], [("volume_definir", {"nivel": nivel})])
+                self.assertEqual(rede.recebido, {"nuvem": [], "local": []})
+        # Estas dependem do volume atual, que este arquivo não sabe: ficam para o modelo
+        for frase in ("abaixa o som pela metade", "abaixa o volume na metade", "deixa o som um pouco mais alto"):
+            with self.subTest(frase):
+                self.assertIsNone(acoes.regra_local(frase, CATALOGO))
+
+    def test_confirmacao_falsa_do_modelo_e_desmentida(self):
+        casos = {
+            "deixa o som um pouco mais alto": "Volume agora está definido para um nível maior.",
+            "aumenta um pouco o volume": "Ajustei o volume. Mais alguma coisa?",
+            "você pode abrir o navegador numa aba nova": "Abrindo o Chrome.",
+            "me lembra de ligar pro dentista semana que vem": "Lembrete anotado.",
+            "passa pra outra música": "Pronto.",
+        }
+        for frase, resposta in casos.items():
+            with self.subTest(frase):
+                rede = Rede(nuvem=lambda: sse(resposta), local=lambda: ollama(resposta))
+                c = criar(rede)
+                r = conversar(c, frase)
+                self.assertEqual(r["acao"], [])
+                self.assertIn(cerebro.NADA_FEITO, r["aviso"])
+                # A mentira não fica no histórico, para o modelo não repetir
+                self.assertEqual(c.historico[-1]["resposta"], cerebro.NADA_FEITO)
+
+    def test_desmentido_nao_aparece_a_toa(self):
+        casos = {
+            "aumenta um pouco o volume": "Para quanto?",
+            "abre o navegador numa aba nova": "Isso eu não faço.",
+            "me explica como o som se propaga": "O som é uma onda. Foi definido assim.",
+            "o que é o volume de um cone": "É um terço da base vezes a altura. Pronto.",
+            "tira uma dúvida sobre volume": "Claro, está definido na geometria.",
+            "faz uma música sobre o mar": "Pronto, aqui vai a letra.",
+        }
+        for frase, resposta in casos.items():
+            with self.subTest(frase):
+                self.assertNotIn(cerebro.NADA_FEITO, self.do_modelo(resposta, frase=frase)["aviso"])
+        # Com o pedido emitido de verdade, também não
+        r = self.do_modelo('ACAO: {"acao": "volume_aumentar", "parametros": {}}\nAumentei.', frase="aumenta um pouco o volume")
+        self.assertEqual((len(r["acao"]), r["aviso"]), (1, []))
+
     def test_desligar_e_volume_absurdo_sao_recusados(self):
         for frase in ("desliga o computador", "reinicia o pc", "volume em 900"):
             r = conversar(criar(Rede()), frase)

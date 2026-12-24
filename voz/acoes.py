@@ -4,6 +4,7 @@ Pedidos de ação: entende os simples no próprio PC e confere os que o modelo s
 O QUE FAZ
     regra_local(texto, catalogo)  entende pedido conhecido (abrir, volume, lembrete) sem modelo nenhum
     conferir(nome, p, catalogo)   aceita só ação da lista, com os parâmetros exatos
+    faltou_pedido(frase, resposta, catalogo)  acusa quando o modelo diz que fez e não mandou a ação
     ler_catalogo(arquivo)         lê NOMES e apelidos do janela/config.json; nunca caminhos ou endereços
 
 COMO USAR
@@ -117,6 +118,11 @@ FRASES = [
     ("suspender", r"suspend\w*( o (pc|computador|notebook))?", "Suspender o PC?"),
 ]
 VOLUME = re.compile(r"(?:(?:coloc|bot|poe|deix|defin|aument|sob|abaix|baix|diminu)\w* )?(?:o )?(?:volume|som)\D{0,12}?(\d{1,4}) ?%?")
+# Nível dito em palavras. "Pela metade" fica de fora: depende do volume atual, que aqui ninguém sabe.
+VOLUME_FALADO = [
+    (50, re.compile(r"(?:(?:coloc|bot|poe|deix|defin)\w* )?(?:o )?(?:volume|som) (?:na metade|no meio)")),
+    (100, re.compile(r"(?:(?:coloc|bot|poe|deix|defin|aument|sob)\w* )?(?:o )?(?:volume|som) (?:no|ao|ate o) maximo")),
+]
 ABRIR_FECHAR = re.compile(r"(?:(abr[aei]\w*|inici[ae]\w*)|(?:fech|encerr)\w*)\s+(?:(?:o|a|os|as|um|uma)\s+)?(?:(programa|aplicativo|app|pasta|site)\s+(?:d[oae]s?\s+)?)?(.+)")
 GENTILEZA = re.compile(r"[\s,.!?]*(?:\b(?:por favor|pra mim|para mim|agora)\b[\s,.!?]*)*$")
 LEMBRAR = re.compile(r"(?:me )?lembr\w+\s+(.+)")
@@ -168,6 +174,9 @@ def regra_local(frase, catalogo, agora=time.time):
     if v:
         pedido = conferir("volume_definir", {"nivel": int(v[1])}, catalogo)
         return (f"Volume em {v[1]}.", pedido) if pedido else ("O volume vai de 0 a 100.", None)
+    for nivel, padrao in VOLUME_FALADO:
+        if padrao.fullmatch(texto):
+            return f"Volume em {nivel}.", conferir("volume_definir", {"nivel": nivel}, catalogo)
     for nome, padrao, resposta in FRASES:
         if re.fullmatch(padrao, texto):
             return resposta, conferir(nome, {}, catalogo)
@@ -191,3 +200,40 @@ def regra_local(frase, catalogo, agora=time.time):
     t, id_, nome = achados[0]
     return (f"Abrindo {nome}." if abrir else f"Fechar {nome}?",
             conferir(f"{'abrir' if abrir else 'fechar'}_{t}", {t: id_}, catalogo))
+
+
+# ---- Confirmação falsa: o modelo diz "ajustei o volume" sem mandar a linha ACAO ----
+# Começo de pedido, com ou sem "Ultron", "você pode"...
+CHAMADO = r"(?:(?:ultron|por favor|agora|voce|pode|poderia|consegue)\W+)*"
+FIM_DE_VERBO = r"(?:a|e|i|ar|er|ir|ia|ie)?"
+# (verbos, alvos): o alvo precisa vir logo depois, com até 3 palavras no meio
+PEDIDOS = [
+    ("ajust|defin|coloc|coloqu|bot|poe|deix|aument|sob|sub|abaix|baix|diminu|reduz|silenci|mut|mud|cort|lig|deslig|paus|toc|toqu"
+     "|continu|pul|abr|inici|fech|encerr|bloque|suspend|rod",
+     "volume|som|musica|faixa|video|tela|pc|computador|notebook|programa|aplicativo|app|pasta|site|rotina"),
+    ("tir|faz|bat", "print|captura|screenshot"),
+    ("pass|volt", "musica|faixa"),
+]
+LEMBRETE = re.compile(CHAMADO + r"(?:me lembr\w*|anot(?:a|e|ar)) .+")
+AFIRMA = re.compile(r"\b(?:ajust|defin|coloqu|coloc|deix|aument|abaix|baix|diminu|reduz|silenci|mut|mud|paus|toqu|toc|pul|pass|volt"
+                    r"|abr|inici|fech|encerr|bloque|suspend|rod|tir|anot|agend|salv)(?:ei|i|ad[oa]|id[oa]|[aei]ndo)\b"
+                    r"|\b(?:pronto|feito|aberto)\b")
+
+
+def faltou_pedido(frase, resposta, catalogo):
+    """True quando a frase pede ação no PC e a resposta, que veio sem ação, não é recusa nem pergunta.
+
+    Não confia só no jeito de o modelo confirmar: ele varia muito ("ajustei", "volume em 50%").
+    """
+    texto = simples(" ".join(frase.split()))
+    nomes = [re.escape(simples(n)) for grupo in catalogo.values() for lista in grupo.values() for n in lista]
+    pediu = LEMBRETE.fullmatch(texto)
+    for i, (verbos, alvos) in enumerate(PEDIDOS):
+        if i == 0:  # abrir e fechar também valem para os nomes do config.json
+            alvos = "|".join([alvos, *nomes])
+        pediu = pediu or re.match(rf"{CHAMADO}(?:{verbos}){FIM_DE_VERBO}(?:\W+\w+){{0,3}}?\W+(?:{alvos})\b", texto)
+    if not pediu:
+        return False
+    dito = simples(resposta)
+    recusou_ou_perguntou = "?" in dito or re.search(r"\bnao\b", dito)
+    return not recusou_ou_perguntou or bool(AFIRMA.search(dito))
