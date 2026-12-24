@@ -7,7 +7,8 @@ O QUE FAZ
       2. filtro de privacidade: assunto sensível ou duvidoso fica no PC;
       3. modelo da nuvem ou, se ele falhar, o modelo local;
       4. conferência da ação que o modelo sugeriu. Nada é executado aqui;
-      5. se o modelo disser que fez e não mandar a ação, um aviso desmente.
+      5. se o modelo disser que fez e não mandar a ação, um aviso desmente;
+      6. anotação do modelo sobre o próprio tom, como "(comentário irônico)", é tirada antes da tela e da voz.
 
 COMO USAR (dentro da pasta voz)
     .venv\\Scripts\\python cerebro.py
@@ -87,6 +88,80 @@ def limpar_fala(texto):
     """Tira emoji, marcação e caractere de controle (que poderia mexer no terminal)."""
     return "".join(c for c in texto if c not in "*`#_" and (c == "\n" or unicodedata.category(c) not in
                    ("Cc", "Cf", "Co", "Cs", "Cn", "So", "Sk")))
+
+
+# Às vezes o modelo escreve a instrução junto da fala: "(Sistema: comentário irônico...)", "Ironia: ...".
+ABRE = {"(": ")", "[": "]"}
+ENTRE_PARENTESES = re.compile(r"\W*(sistema|tom|pausa|risos?|suspir\w*|instruc\w*|modo (normal|bruto))\b|.*\b(ironi|sarcas|comentario)", re.S)
+# O rótulo no começo da frase só tem palavras desta lista e pelo menos uma das que o denunciam
+PALAVRAS_DE_ROTULO = set("""a o um uma com de em tom falar fala dizer inserir frase comentario observacao resposta toque instrucao
+    ironia ironico ironica sarcasmo sarcastico sarcastica reflexivo reflexiva final""".split())
+DENUNCIA = re.compile(r"\b(ironi|sarcas|comentario|instrucao)")
+
+
+def _pode_ser_rotulo(texto):
+    """O começo desta frase ainda pode virar um rótulo? A última palavra pode estar pela metade."""
+    *inteiras, ultima = privacidade.simples(texto).split(" ")
+    return all(p in PALAVRAS_DE_ROTULO for p in inteiras) and any(p.startswith(ultima) for p in PALAVRAS_DE_ROTULO)
+
+
+def tirar_rubricas(eventos):
+    """Recebe os eventos de separar() e tira do texto as anotações do modelo sobre o próprio tom.
+
+    Só segura o que pode ser anotação: um parêntese aberto ou um rótulo no começo da frase. O resto passa na hora.
+    """
+    preso, fecha = "", None        # texto em dúvida e, dentro de parênteses, o sinal que o fecha
+    comeco, engole = True, False   # estamos no começo de uma frase? pular o espaço que sobrou do que foi tirado?
+    ultimo = ""                    # a última letra que saiu
+
+    def sobra():
+        """O texto preso quando a resposta acaba, se não for anotação."""
+        return "" if fecha and ENTRE_PARENTESES.match(privacidade.simples(preso)) else preso
+
+    for tipo, valor in eventos:
+        if tipo != "texto":
+            if sobra():
+                yield "texto", sobra()
+            preso, fecha = "", None
+            yield tipo, valor
+            continue
+        pronto = ""
+        for c in limpar_fala(valor):
+            if fecha:
+                preso += c
+                if c == fecha:
+                    engole = bool(ENTRE_PARENTESES.match(privacidade.simples(preso)))
+                    if not engole:
+                        pronto, comeco = pronto + preso, False
+                    preso, fecha = "", None
+                continue
+            if preso:
+                if _pode_ser_rotulo(preso + c):
+                    preso += c
+                    continue
+                rotulo = privacidade.simples(preso).strip()
+                # "Ironia: ..." é rótulo; com ponto, só "Comentário irônico.", para não comer uma palavra solta
+                if DENUNCIA.search(rotulo) and (c in ":—–" or c in ".\n" and " " in rotulo):
+                    preso, engole = "", True
+                    continue
+                pronto, preso, comeco = pronto + preso, "", False
+            if c.isspace():
+                if engole and c != "\n":
+                    continue
+                comeco = comeco or c == "\n" or (pronto[-1:] or ultimo) in tuple(".!?…")
+                pronto += c
+            elif c in ABRE:
+                preso, fecha = c, ABRE[c]
+            elif comeco and _pode_ser_rotulo(c):
+                preso = c
+            else:
+                pronto, comeco = pronto + c, False
+            engole = False
+        if pronto:
+            ultimo = pronto[-1]
+            yield "texto", pronto
+    if sobra():
+        yield "texto", sobra()
 
 
 def separar(pedacos):
@@ -229,14 +304,12 @@ class Cerebro:
                 pedacos = modelos.local(self.cliente, self.modelo_local, mensagens)
             fala, pedido = "", None
             try:
-                for tipo, valor in separar(pedacos):
+                for tipo, valor in tirar_rubricas(separar(pedacos)):
                     if not fala and pedido is None:
                         yield "origem", fonte
                     if tipo == "texto":
-                        valor = limpar_fala(valor)
                         fala += valor
-                        if valor:
-                            yield "texto", valor
+                        yield "texto", valor
                     else:
                         pedido = valor if tipo == "acao" else ""
             except Falha as f:

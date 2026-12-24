@@ -380,6 +380,32 @@ class Fala(unittest.TestCase):
     def test_tira_marcacao_emoji_e_controle(self):
         self.assertEqual(cerebro.limpar_fala("**Olá** \U0001F600\x1b[2J mundo\u202e"), "Olá [2J mundo")
 
+    def test_rubrica_do_modelo_nao_e_falada(self):
+        """As frases são as que o modelo da nuvem escreveu de verdade."""
+        casos = {
+            'Tinha um vírus. \n(Sistema: comentário irônico sobre a piada, sem sarcasmo em saúde)': "Tinha um vírus.",
+            "Mas o tempo apaga tudo. \nIronia reflexiva: tentam construir para durar.": "Mas o tempo apaga tudo. \ntentam construir para durar.",
+            "Falar frase irônica: Humanos, sempre conectados.": "Humanos, sempre conectados.",
+            "Comentário irônico. Mais um dia.": "Mais um dia.",
+            "Bom dia. (Tom irônico) Vamos ver.": "Bom dia. Vamos ver.",
+            "[pausa] Terminou cedo.": "Terminou cedo.",
+            "Feito. (Sistema: confirmação sim": "Feito.",
+        }
+        for resposta, esperado in casos.items():
+            for pedacos in ([resposta], list(resposta)):  # inteira e letra por letra
+                with self.subTest(resposta, pedacos=len(pedacos)):
+                    c = criar(Rede(nuvem=lambda: sse(*pedacos)))
+                    self.assertEqual(conversar(c, "por que o céu é azul")["texto"].strip(), esperado)
+                    # nem fica no histórico, senão o modelo copia de novo
+                    self.assertEqual(c.historico[-1]["resposta"], esperado)
+
+    def test_frase_comum_passa_inteira(self):
+        for frase in ("A ironia é que isso funciona. Que ironia: eu avisei.", "Sono: o sistema desliga.", "São 09:01 da manhã.",
+                      "O Sol (uma estrela) é quente.", "Com calma. Um dia por vez.", "O sarcasmo é meu. Ironia?", "Comentário feito",
+                      "Primeira linha.\nSegunda linha."):
+            with self.subTest(frase):
+                self.assertEqual(conversar(criar(Rede(nuvem=lambda: sse(*frase))), "por que o céu é azul")["texto"], frase)
+
     def test_personalidade_e_modo_vao_no_pedido(self):
         rede = Rede()
         c = criar(rede)
