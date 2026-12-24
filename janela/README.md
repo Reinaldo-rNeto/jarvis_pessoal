@@ -115,6 +115,7 @@ Copy-Item config.exemplo.json config.json
 | Saber do tempo | "como está o tempo?", "vai chover?" |
 | Ver as notícias | "quais as notícias?"; clicar na manchete abre a matéria no navegador |
 | Saber meus compromissos | "o que tenho hoje?" |
+| Ler meus e-mails | "tenho e-mail importante?", "e-mails de hoje", "e-mails da Maria"; mostra até 5 na tela cheia e lê o resumo em voz alta |
 | Anotar um lembrete | "me lembra de ligar pro banco amanhã às 15h", "me lembra em 20 minutos de tirar o bolo" |
 | Ver meus lembretes | "quais meus lembretes?" |
 | Guardar uma preferência | "lembra que eu prefiro café sem açúcar" |
@@ -139,8 +140,9 @@ Na tela cheia, `C`, `E` e `D` abrem segundo cérebro, escritório e dashboard. `
 - **Lista fechada.** Só roda o que está em `acoes.js`. O pedido leva o nome de algo já cadastrado, nunca um caminho ou comando.
 - **Tela sem poder.** Ela roda isolada e só pede. As áreas nem isso conseguem.
 - **Telas sem internet.** As páginas não acessam rede, microfone nem câmera e não baixam arquivos. Para fora, só abrem nota no Obsidian, página do GitHub e a matéria de uma manchete.
-- **Uma exceção, fora das telas.** Para o clima, as notícias e a agenda, o processo principal consulta três sites e, se você ligar a agenda, o Google. O Open-Meteo recebe as coordenadas da cidade, e ele, o Tecnoblog e o IGN Brasil veem o seu IP. Seus pedidos, notas e medidas do PC não saem.
+- **Uma exceção, fora das telas.** Para o clima, as notícias, a agenda e os e-mails, o processo principal consulta três sites e, se você ligar a agenda ou o Gmail, o Google. O Open-Meteo recebe as coordenadas da cidade, e ele, o Tecnoblog e o IGN Brasil veem o seu IP. Seus pedidos, notas e medidas do PC não saem.
 - **Agenda só para leitura.** O endereço secreto do Google fica no `config.json` e não chega à tela, que recebe só título e horário dos eventos de hoje. Um convite de outra pessoa entra como texto simples, e uma repetição com listas enormes é ignorada, para não travar o Ultron.
+- **E-mail só para leitura.** Só quando você pede e com o Ultron à vista. A permissão da conta não deixa enviar, apagar nem marcar como lido. O texto vai do Google para este PC, o resumo é feito aqui, pelo Ollama, e a voz é a do PC, sem internet. O login fica cifrado e não chega à tela. Nada do e-mail é gravado, e link vira "[link]".
 - **Lembretes numa nota só.** Ele mexe só em `pessoal/Lembretes.md`, dentro do seu vault: acrescenta linhas, marca a caixa no "Feito" e troca o horário no "Adiar". O resto da nota fica como está.
 - **Preferências só quando você pede.** Ficam em `pessoal/Preferências do Ultron.md`, no vault. Ele nunca deduz nada, e apagar pede o seu ok. O que parece senha, chave, documento, dado bancário ou de saúde é recusado, mas o filtro não pega todos os casos. A versão anterior da nota fica em `%APPDATA%\Ultron` até a próxima mudança, inclusive com o que você apagou.
 - **Correções só neste PC.** Ficam em `%APPDATA%\Ultron\correcoes.json`: a palavra errada, a certa e quantas vezes você corrigiu. Nenhum áudio. A lista não vai para o cérebro de IA; o pedido já corrigido segue o caminho normal, com o filtro de privacidade.
@@ -222,6 +224,12 @@ No campo <code>vault</code> do <code>config.json</code>, ponha a pasta do seu va
 </details>
 
 <details>
+<summary><b>Como ligo o meu Gmail?</b></summary>
+<br>
+Uma vez só, pelo terminal, na pasta <code>integracoes</code>: <code>node gmail.js conectar "C:\caminho\do\arquivo.json"</code>. O começo do <code>gmail.js</code> explica como conseguir esse arquivo no Google. Depois é só pedir, sem reabrir o Ultron. Se ele disser que falta conectar, o login venceu: rode <code>node gmail.js conectar</code>, sem o arquivo. Para o resumo, o Ollama precisa estar aberto com o <code>qwen3.5:4b</code>; sem ele, aparece o começo de cada e-mail e a voz lê o assunto.
+</details>
+
+<details>
 <summary><b>Ele me avisa na hora do lembrete?</b></summary>
 <br>
 Sim, com o Ultron aberto, mesmo escondido. A barra desce sem pegar o teclado e fica até você responder; compromisso da agenda avisa 10 minutos antes. O aviso não tem som. Se o PC estava desligado, o lembrete aparece quando o Ultron abrir. Esconder a barra cala o aviso, mas o lembrete continua aberto.
@@ -300,6 +308,7 @@ janela/
 ├── saude.js         mede processador, memória, placa de vídeo e disco
 ├── noticias_clima.js  busca o clima e as manchetes
 ├── agenda.js        lê os compromissos de hoje no Google Agenda
+├── emails.js        entrega à tela os e-mails lidos pelo integracoes/gmail.js
 ├── lembretes.js     lê e grava a nota de lembretes do vault
 ├── preferencias.js  lê e grava a nota de preferências do vault
 ├── correcoes.js     guarda as palavras que ele ouviu errado, os atalhos e o estilo de fala
