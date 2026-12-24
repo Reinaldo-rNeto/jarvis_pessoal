@@ -86,7 +86,8 @@ function descansar(texto) {
   calar = setTimeout(() => ir('dormindo'), Math.max(1500, voz.desde + ler - Date.now()));
 }
 // comum: a frase pode usar a voz da internet (ver conversa.js). Sem isso, só a voz deste PC.
-function falar(texto, comum = false) { dizerEmVoz(texto, comum); ir('falando', texto); }
+// emVoz: quando a voz diz mais do que cabe escrito, como nos e-mails
+function falar(texto, comum = false, emVoz = texto) { dizerEmVoz(emVoz, comum); ir('falando', texto); }
 
 // Depois de abrir um aplicativo, some sozinho. Qualquer novo pedido ou clique no campo cancela.
 function sumirDepois(ms) { clearTimeout(sumir); sumir = setTimeout(() => { if (voz.ativa) sumirDepois(1000); else if (avisos.length) ir('dormindo'); else if (janela === 'barra') window.ultron.estado('escondido'); }, ms); }
@@ -156,6 +157,38 @@ async function contarAgenda() {
   if (ult.estado === 'pensando') falar(fraseDaAgenda(a));
 }
 
+// ---- E-mails: quem lê e resume é o processo principal. A voz é só a deste PC, porque a frase não é marcada como comum ----
+async function contarEmails(p) {
+  if (p.recusa) return falar('Só leio e-mails. Não envio nem apago.', true);
+  if (p.outro) return falar('Só leio os importantes, de hoje ou de alguém.', true);
+  ir('pensando', 'Lendo seus e-mails.');
+  const vez = comecarVoz(); // o resumo demora: assim Esc, pânico, esconder ou outro pedido cancelam, como numa pergunta
+  const r = await window.ultron.emails(p.tipo, p.nome).catch(() => null);
+  if (vez !== voz.vez) return;
+  terminarVoz();
+  if (r && r.emails && r.emails.length) {
+    if (area) fecharArea(true); // o painel fica atrás da área
+    if (janela !== 'cheia') window.ultron.estado('cheia');
+    escreverEmails(r);
+  }
+  falar(fraseDosEmails(r, p), false, falaDosEmails(r, p));
+}
+// Tudo entra com textContent: o que vem num e-mail nunca vira HTML nem link
+function escreverEmails({ emails, aviso }) {
+  $('#sabe').hidden = true; // os dois usam o mesmo espaço
+  $('#emails-nota').textContent = aviso ? `${aviso} Este é o começo de cada um.` : ''; $('#emails-nota').hidden = !aviso;
+  $('#emails-lista').replaceChildren(...emails.map((e) => {
+    const linha = document.createElement('div');
+    linha.className = 'item';
+    linha.append(...[['b', e.assunto], ['small', e.remetente], ['span', e.frase]].map(([tag, texto]) => { const x = document.createElement(tag); x.textContent = texto; return x; }));
+    return linha;
+  }));
+  $('#emails-lista').scrollTop = 0;
+  $('#emails').hidden = false;
+}
+function fecharEmails() { $('#emails').hidden = true; $('#emails-lista').replaceChildren(); } // fechou: o texto sai da memória da tela
+$('#emails-fechar').onclick = fecharEmails;
+
 // ---- Rotinas e bom dia ----
 const rodarRotina = (rotina) => window.ultron.acao('rodar_rotina', { rotina }).catch(() => ({ resultado: 'falhou', texto: 'Não consegui rodar a rotina. Tente de novo.' }));
 async function contarRotina(id) {
@@ -218,7 +251,7 @@ async function cuidarDaPreferencia(p) {
     const tem = !!(r && r.itens && r.itens.length), quantas = c ? c.length : 0;
     if (tem || quantas || at.length || estilo) {
       if (area) fecharArea(true); // o painel fica atrás da área
-      $('#sabe').hidden = false; escreverPreferencias(r, c, at, estilo);
+      fecharEmails(); $('#sabe').hidden = false; escreverPreferencias(r, c, at, estilo);
       if (janela !== 'cheia') window.ultron.estado('cheia');
     }
     if (estilo && !tem && !quantas && !at.length && r && r.itens) return falar(`${estilos.linha(estilos.ESTILOS[estilo].nome)}.`); // só há o estilo para contar
@@ -397,6 +430,8 @@ function caminho(texto, t, aberta) {
   const deFora = entenderFora(t);
   if (deFora) return faz(() => contarFora(deFora));
   if (entenderAgenda(t)) return faz(contarAgenda);
+  const email = entenderEmail(t);
+  if (email) return faz(() => contarEmails(email), !email.tipo);
   const acao = entenderAcao(t, cadastro);
   if (acao && !acao.semCadastro) return faz(() => pedirAcao(acao), !acao.acao);
   if (/\b(volta|vai)\b.*\bbarra\b/.test(t)) return faz(() => window.ultron.estado('barra'));
@@ -439,7 +474,7 @@ window.ultron.aoMudar((nome, m) => {
   if (nome === 'painel') return;            // quem pediu o painel foi a própria animação
   if (ocupado) { limparBusca(); ir('dormindo'); } // mudou no meio da animação: ela para
   janelaMudou(nome);
-  if (nome !== 'cheia') $('#sabe').hidden = true;
+  if (nome !== 'cheia') { $('#sabe').hidden = true; fecharEmails(); }
   if (nome !== 'barra') { clearTimeout(sumir); desceuSozinha = false; } // foi para outro lugar: esquece o sumiço marcado
   if (nome === 'escondido') { avisos = []; desceuSozinha = false; if (pendente || naTela || voz.ativa) ir('dormindo'); document.activeElement.blur(); return; } // escondeu: a pergunta é cancelada, e a voz e os avisos se calam
   for (const [k, v] of [['--jx', m.x], ['--jy', m.y], ['--ml', m.largura], ['--ma', m.altura]]) if (nome === 'barra') raiz.style.setProperty(k, v + 'px');

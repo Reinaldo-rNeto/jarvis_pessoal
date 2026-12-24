@@ -17,7 +17,7 @@
     areas.js         segundo cérebro, escritório e dashboard
     tela.js          estados, falas, pedidos e a conversa com a janela
 
-  Os dados são reais? O relógio, as medidas do PC, o clima, as notícias, a agenda, os lembretes, as preferências, as correções e os atalhos, sim.
+  Os dados são reais? O relógio, as medidas do PC, o clima, as notícias, a agenda, os e-mails, os lembretes, as preferências, as correções e os atalhos, sim.
 -->
 <html lang="pt-BR">
 <head>
@@ -44,6 +44,7 @@
       <div class="pontas"><span>Calmo</span><span>Fora de controle</span></div>
     </div>
     <div class="painel vidro" id="sabe" hidden><h2>O que sei sobre você<button type="button" id="sabe-fechar">Fechar</button></h2><p id="sabe-nota" hidden></p><div id="sabe-lista"></div></div>
+    <div class="painel vidro" id="emails" hidden><h2>E-mails<button type="button" id="emails-fechar">Fechar</button></h2><p id="emails-nota" hidden></p><div id="emails-lista" tabindex="0" role="group" aria-label="E-mails"></div></div>
   </div>
   <div class="col dir">
     <button type="button" class="painel vidro" data-area="cerebro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/><path d="M20.500 11h.01M4 19h.01M18 18.500h.01M4.500 4.500h.01"/></svg><b>Segundo cérebro</b><small>Carregando</small></button>

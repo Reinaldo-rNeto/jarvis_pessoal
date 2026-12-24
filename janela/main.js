@@ -32,6 +32,8 @@
   - E o clima e as notícias? Este processo busca, no noticias_clima.js, e entrega só texto. A tela continua sem internet.
     Clicar numa manchete abre a matéria no navegador, só se ela for do próprio site e tiver aparecido na tela.
   - E a agenda? Do mesmo jeito, no agenda.js, e só leitura. O endereço secreto do config.json nunca vai para a tela.
+  - E os e-mails? No emails.js, só leitura e só quando você pede, com o Ultron à vista. O resumo é feito neste PC. A tela recebe
+    remetente, assunto e uma frase; o login fica neste processo e no cofre.
   - E os lembretes? Ficam numa nota do vault, pelo lembretes.js. Anotar é uma ação da lista, então o pânico também segura.
   - E as preferências? Do mesmo jeito, em outra nota, pelo preferencias.js. Esquecer uma pede o seu ok.
   - E as correções ("não falei X, falei Y")? Ficam no correcoes.js, só neste PC. A troca acontece aqui, assim que o texto chega do
@@ -58,6 +60,7 @@ const { criarAgenda } = require('./agenda');
 const { criarAvisos } = require('./avisos');
 const { capturarTela } = require('./captura');
 const { criarCorrecoes } = require('./correcoes');
+const { criarEmails } = require('./emails');
 const { criarExecutores } = require('./executores');
 const { criarLembretes } = require('./lembretes');
 const { criarNoticiasClima } = require('./noticias_clima');
@@ -82,7 +85,7 @@ const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-s
 const CSP_GESTOS = CSP_AREA.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
-let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, lembretes = null, preferencias = null, correcoes = null, avisos = null, voz = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
+let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, emails = null, lembretes = null, preferencias = null, correcoes = null, avisos = null, voz = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
 protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -308,6 +311,13 @@ ipcMain.handle('noticias-clima', lerFora);
 async function lerFora(e) { return confiavel(e) ? fora.ler(estado !== 'escondido') : null; } // escondido, não usa a internet
 ipcMain.handle('agenda', lerAgenda);
 async function lerAgenda(e) { return confiavel(e) ? agenda.ler(estado !== 'escondido') : null; }
+ipcMain.handle('emails', lerEmails);
+let ultimoEmail = 0; // só o último pedido vale: outro pedido, ou esconder o Ultron, para o resumo do anterior
+async function lerEmails(e, tipo, nome) {
+  if (!confiavel(e) || estado === 'escondido') return null;
+  const este = ++ultimoEmail;
+  return emails.ler(tipo, nome, () => este === ultimoEmail && estado !== 'escondido');
+}
 ipcMain.handle('lembretes', lerLembretes);
 async function lerLembretes(e) { return confiavel(e) ? lembretes.ler() : null; }
 ipcMain.handle('preferencias', lerPreferencias);
@@ -345,6 +355,7 @@ else {
     preferencias = criarPreferencias({ vault: config.vault, copia: path.join(dados, 'Preferências do Ultron (anterior).md') });
     correcoes = criarCorrecoes({ arquivo: path.join(dados, 'correcoes.json') });
     agenda = criarAgenda({ endereco: config.agenda });
+    emails = criarEmails();
     avisos = criarAvisos({ lembretes, agenda, mostrar: mostrarAvisos });
     const executores = criarExecutores({ shell, lembretes, preferencias, correcoes, avisos, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
     acoes = criarAcoes({ cadastro: config, trava, modoReal, registrar, executores });
@@ -385,4 +396,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };

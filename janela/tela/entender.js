@@ -1,5 +1,5 @@
 /*
-  Entende pedidos sobre as áreas (segundo cérebro, escritório e dashboard), as ações no PC, a saúde do PC, o clima, as notícias e a agenda.
+  Entende pedidos sobre as áreas (segundo cérebro, escritório e dashboard), as ações no PC, a saúde do PC, o clima, as notícias, a agenda e os e-mails.
 
   O que faz: recebe a frase sem acento e em minúsculas, mais a área aberta agora, e diz o que fazer.
   Não mexe na tela; por isso dá para testar sem abrir a janela (npm test).
@@ -21,6 +21,8 @@
   entenderFora diz se perguntaram do tempo ('clima'), da chuva ('chuva') ou das notícias ('noticias'); fraseDoClima e
   fraseDaChuva respondem com os dados do noticias_clima.js.
   entenderAgenda diz se perguntaram dos compromissos de hoje; fraseDaAgenda responde com os dados do agenda.js.
+  entenderEmail diz quais e-mails ler: { tipo: 'importantes' | 'hoje' }, { tipo: 'de', nome }, { outro: true } (período que ele não
+  lê), { recusa: true } (enviar ou apagar) ou null. fraseDosEmails é a frase da tela; falaDosEmails, a que a voz lê.
   entenderRotina devolve o id da rotina chamada pela frase cadastrada, ou null.
 
   Perguntas rápidas:
@@ -190,4 +192,46 @@ function fraseDaAgenda(a, agora = Date.now()) {
   return `${inicio}${hora}: ${encurtar(e.titulo, 36 - inicio.length)}.`.replace('….', '…');
 }
 
-if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao, entenderRotina, fraseDeRotina, entenderSaude, fraseDaSaude, entenderFora, fraseDoClima, fraseDaChuva, quandoFoi, entenderAgenda, aindaVale, fraseDaAgenda }; // só para o teste no Node
+// ---- E-mails. Só leitura: os importantes por ler, os de hoje por ler, ou os últimos de alguém ----
+const EMAIL = '(?:e-?mails?|gmail)', MEUS = '(?:(?:os|o|as|a|meus|meu|algum|alguns|novos|novo|ultimos|ultimo) )*';
+const PEDE_EMAIL = new RegExp(`^(?:(?:me )?(?:le|leia|ler|ve|veja|ver|mostr[ae]|cont[ae]|confere|checa|olha|quais(?: sao)?|qual(?: e)?|(?:eu )?tenho|tem|chegou|chegaram) )?${MEUS}(?:mais )?${EMAIL}(?: (.+))?$`);
+const NA_CAIXA = new RegExp(`^(?:o que (?:tem|chegou)|(?:tem|chegou) (?:algo|alguma coisa)(?: novo| nova)?) (?:de novo )?n[oa] (?:meu |minha )?${EMAIL}( (?:de )?hoje)?$`);
+const MANDOU = new RegExp(`^(?:o |a )?(.+?) (?:me )?mandou ${MEUS}${EMAIL}( hoje)?$`);
+const MUDA_EMAIL = new RegExp(`^(?:(?:apag|delet|exclu|respond|envi|encaminh|arquiv)\\w*|mand(?:a|e|ar)) .*\\b${EMAIL}\\b`);
+const OUTRO_DIA = /^(?:d[aeo] )?(?:ontem|anteontem|amanha|semana|mes|ano|segunda|terca|quarta|quinta|sexta|sabado|domingo)\b/;
+const pessoaDe = (s) => { const nome = s.replace(/^(?:o|a) /, ''); return nome.split(' ').length <= 4 && !/ (?:para|pra|pro|sobre|com) /.test(nome) ? { tipo: 'de', nome } : null; };
+function entenderEmail(t) {
+  t = limparPedido(t);
+  if (MUDA_EMAIL.test(t)) return { recusa: true };
+  const caixa = t.match(NA_CAIXA), mandou = t.match(MANDOU);
+  if (caixa) return { tipo: caixa[1] ? 'hoje' : 'importantes' };
+  if (mandou) return mandou[1] === 'alguem' ? { tipo: mandou[2] ? 'hoje' : 'importantes' } : pessoaDe(mandou[1]);
+  const m = t.match(PEDE_EMAIL);
+  if (!m) return null;
+  const resto = m[1] || '';
+  if (/^(?:(?:mais )?importantes?|novos?|por ler|nao lidos?)?$/.test(resto)) return { tipo: 'importantes' };
+  if (/^(?:(?:novos?|que (?:chegou|chegaram)) )?(?:de )?hoje$/.test(resto)) return { tipo: 'hoje' };
+  if (OUTRO_DIA.test(resto)) return { outro: true };
+  const de = resto.match(/^d[aeo] (.+)$/), que = resto.match(/^que (.+) (?:me )?mandou$/);
+  return de || que ? pessoaDe((de || que)[1]) : null;
+}
+const comMaiuscula = (nome) => nome.replace(/(^| )(\p{L})/gu, (_, antes, letra) => antes + letra.toUpperCase());
+function quantosEmails({ emails }, { tipo, nome }) {
+  const n = emails.length, s = n > 1 ? 's' : '';
+  return `${n} e-mail${s} ${tipo === 'importantes' ? `importante${s}` : tipo === 'hoje' ? 'de hoje' : `de ${encurtar(comMaiuscula(nome), 18)}`}`;
+}
+// A frase precisa caber na barra. Remetente, assunto e resumo ficam no painel.
+function fraseDosEmails(r, pedido) {
+  if (!r) return 'Não consegui ler o Gmail agora.';
+  if (r.erro) return r.erro;
+  if (!r.emails.length) return pedido.tipo === 'de' ? `Não achei e-mail de ${encurtar(comMaiuscula(pedido.nome), 18)}.` : `Nenhum e-mail ${pedido.tipo === 'hoje' ? 'de hoje' : 'importante'} por ler.`;
+  return r.mais ? `Mais de ${r.emails.length}. Os últimos estão na tela.` : `${quantosEmails(r, pedido)}, na tela.`;
+}
+// A voz lê quem mandou e o resumo. Sem o resumo, lê o assunto: o começo cru de um e-mail é ruim de ouvir.
+function falaDosEmails(r, pedido) {
+  if (!r || r.erro || !r.emails.length) return fraseDosEmails(r, pedido);
+  const linhas = r.emails.map((e) => `De ${e.nome}: ${(e.resumido ? e.frase : e.assunto).replaceAll('[link]', 'um link').replace(/[.\s]+$/, '')}.`);
+  return [`${r.mais ? `Os últimos ${r.emails.length} e-mails` : quantosEmails(r, pedido)}.`, ...linhas].join('\n');
+}
+
+if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao, entenderRotina, fraseDeRotina, entenderSaude, fraseDaSaude, entenderFora, fraseDoClima, fraseDaChuva, quandoFoi, entenderAgenda, aindaVale, fraseDaAgenda, entenderEmail, fraseDosEmails, falaDosEmails }; // só para o teste no Node

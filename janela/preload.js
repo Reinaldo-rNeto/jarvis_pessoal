@@ -2,11 +2,11 @@
   Ponte entre a tela e o Electron. É a única porta que a página tem para fora.
 
   O que faz: oferece window.ultron com o mínimo: trocar o estado da janela, pedir o teclado, pedir uma
-  ação no PC, responder a uma confirmação, ler as medidas do PC, o clima, as notícias, a agenda, os lembretes, as preferências, as correções, os atalhos e o estilo de fala, abrir uma manchete, receber e dispensar avisos, saber quando o estado mudou e o que houve com um link clicado, perguntar ao cérebro, falar em voz alta, calar, e abrir e fechar o microfone.
+  ação no PC, responder a uma confirmação, ler as medidas do PC, o clima, as notícias, a agenda, os e-mails, os lembretes, as preferências, as correções, os atalhos e o estilo de fala, abrir uma manchete, receber e dispensar avisos, saber quando o estado mudou e o que houve com um link clicado, perguntar ao cérebro, falar em voz alta, calar, e abrir e fechar o microfone.
 
   Perguntas rápidas:
   - A tela consegue abrir programa ou ler arquivo por aqui? Não. Ela só pede, pelo nome da ação. O main.js
-    confere e decide. Só existem os vinte e três itens abaixo.
+    confere e decide. Só existem os vinte e quatro itens abaixo.
   - E ouvir o som do microfone? Também não. Ela pede para abrir e recebe só o texto.
   - As áreas (segundo cérebro, escritório, dashboard) têm esta ponte? Não. Ela só existe na página principal.
   - Por que não entregar o ipcRenderer inteiro? Porque a página poderia mandar qualquer mensagem.
@@ -23,6 +23,7 @@ contextBridge.exposeInMainWorld('ultron', {
   saude: () => ipcRenderer.invoke('saude'), // só números, em porcentagem e graus; a lista está em saude.js
   noticiasClima: () => ipcRenderer.invoke('noticias-clima'), // textos e números prontos; a lista está em noticias_clima.js
   agenda: () => ipcRenderer.invoke('agenda'), // título e horário dos eventos de hoje; o formato está em agenda.js
+  emails: (tipo, nome) => ipcRenderer.invoke('emails', tipo, nome), // remetente, assunto e resumo, só leitura; o formato está em emails.js
   lembretes: () => ipcRenderer.invoke('lembretes'), // assunto e horário dos abertos; para anotar, é pela acao
   preferencias: () => ipcRenderer.invoke('preferencias'), // os textos da nota; para guardar e esquecer, é pela acao
   correcoes: () => ipcRenderer.invoke('correcoes'), // [{ de, para, vezes }]; para guardar, editar e apagar, é pela acao

@@ -51,11 +51,19 @@ pecasAgenda.criarAgenda = () => comLogoMais(criarAgenda({ endereco: 'https://cal
   if (caiu) throw new Error('sem internet');
   return 'BEGIN:VCALENDAR\r\n' + compromisso('<img src=x onerror="window.furou=1">Folga') + compromisso('Um compromisso de título bem comprido para conferir se ele para no fim da linha') + compromisso('Três') + compromisso('Quatro') + compromisso('Gravar vídeo', 'T235900') + 'END:VCALENDAR';
 } }));
+// E-mails de mentira: o teste nunca lê a conta de verdade. "segurar" deixa a resposta esperando, para conferir o cancelamento.
+const pecasEmail = require('../emails'), { criarEmails } = pecasEmail, caixaFalsa = { pedidos: [], erro: null, quantos: 2, soltar: null, segurar: false };
+pecasEmail.criarEmails = () => criarEmails({ anotar() {}, gmail: { buscar: async (tipo, nome) => {
+  caixaFalsa.pedidos.push([tipo, nome]);
+  if (caixaFalsa.segurar) await new Promise((r) => { caixaFalsa.soltar = r; });
+  if (caixaFalsa.erro) throw caixaFalsa.erro;
+  return { mais: caixaFalsa.quantos === 5, aviso: null, emails: Array.from({ length: caixaFalsa.quantos }, (_, i) => ({ nome: i ? 'Banco' : 'Maria', remetente: i ? 'Banco (aviso@exemplo.com)' : 'Maria (maria@exemplo.com)', assunto: i ? 'Um assunto bem comprido para conferir se ele quebra a linha e não sai do painel' : '<img src=x onerror="window.furou=1">Reunião', frase: 'Pede para confirmar a presença em [link] ainda hoje, porque a sala precisa ser reservada até o fim da tarde.', resumido: true })) };
+} } });
 // Voz de mentira: anota o que a tela manda, e o teste responde no lugar do Python. Começa desligada, para não mexer nos outros testes.
 const vozFalsa = { ligada: false, mandadas: [], responder: null };
 require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada,
   mandar(tipo, id, texto, modo, comum, estilo) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum, estilo }); return vozFalsa.ligada; } }; };
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -73,7 +81,7 @@ async function perguntar(linha) { windows.stdin.write(linha + '\n'); return (awa
 const comTeclado = async (win) => (await perguntar('')) === String(win.getNativeWindowHandle().readInt32LE(0));
 let falhas = 0;
 // Normal: cerca de 1 minuto. Se algo travar, termina com falha em vez de esperar para sempre.
-setTimeout(() => { console.log('FALHA o teste passou de 150 s e foi encerrado'); app.exit(1); }, 150000);
+setTimeout(() => { console.log('FALHA o teste passou de 180 s e foi encerrado'); app.exit(1); }, 180000);
 function confere(nome, ok, extra = '') { if (!ok) falhas++; console.log(`${ok ? 'ok   ' : 'FALHA'} ${nome} ${extra}`); }
 async function foto(win, nome) {
   if (process.env.ULTRON_FOTOS) fs.writeFileSync(path.join(process.env.ULTRON_FOTOS, nome + '.png'), (await win.webContents.capturePage()).toPNG());
@@ -369,7 +377,7 @@ app.whenReady().then(async () => {
       await js(`void pedir(${JSON.stringify(t)})`); await espera(150);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"), await js("document.querySelector('#txt2').textContent"));
     }
-    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.', 'Fechei a janela. Segue em segundo plano.', 'Ainda aberto. Veja se ele pede para salvar.', 'O tempo acabou. Não fiz nada.', 'Fechar Visual Studio Code?', 'Tudo bem. Processador 100%, memória 89%.', 'Atenção: placa a 100 °C, memória 100% e mais 2.', 'Não consegui medir o PC agora.', '38 °C, pancadas fortes de chuva. Máx. 39 °C.', 'Sem internet. Às 14:05 fazia 28 °C.', 'Acho que não: 5% nas próximas 12 horas.', 'Sem internet, não sei dizer se vai chover.', 'Não consegui buscar as notícias agora.', 'Falta ligar a agenda no config.json.', 'Sem internet. Nada mais na agenda hoje.', 'Sem internet. 12 hoje. Dia todo: Reunião com…', '15:00: Reunião de alinhamento com a equi…', ...frasesDeLembrete, 'Anotado: amanhã, 15:00. A nota tem conflito.', 'Quando? Por exemplo: amanhã às 15h.', 'Lembrar de quê? Peça de novo, com o assunto.', 'Não consegui ler a nota dos lembretes.', 'Esse horário já passou. Quando, então?']) {
+    for (const t of ['Ações travadas. Destrave na bandeja.', 'Print salvo em Imagens, pasta Ultron.', 'Não achei nenhum player aberto.', 'Fechei a janela. Segue em segundo plano.', 'Ainda aberto. Veja se ele pede para salvar.', 'O tempo acabou. Não fiz nada.', 'Fechar Visual Studio Code?', 'Tudo bem. Processador 100%, memória 89%.', 'Atenção: placa a 100 °C, memória 100% e mais 2.', 'Não consegui medir o PC agora.', '38 °C, pancadas fortes de chuva. Máx. 39 °C.', 'Sem internet. Às 14:05 fazia 28 °C.', 'Acho que não: 5% nas próximas 12 horas.', 'Sem internet, não sei dizer se vai chover.', 'Não consegui buscar as notícias agora.', 'Falta ligar a agenda no config.json.', 'Falta conectar o Gmail. Veja o README.', 'Não consegui ler o Gmail agora.', 'Mais de 5. Os últimos estão na tela.', '5 e-mails de Maria Aparecida D…, na tela.', 'Nenhum e-mail importante por ler.', 'Só leio e-mails. Não envio nem apago.', 'Só leio os importantes, de hoje ou de alguém.', 'Sem internet. Nada mais na agenda hoje.', 'Sem internet. 12 hoje. Dia todo: Reunião com…', '15:00: Reunião de alinhamento com a equi…', ...frasesDeLembrete, 'Anotado: amanhã, 15:00. A nota tem conflito.', 'Quando? Por exemplo: amanhã às 15h.', 'Lembrar de quê? Peça de novo, com o assunto.', 'Não consegui ler a nota dos lembretes.', 'Esse horário já passou. Quando, então?']) {
       await js(`falar(${JSON.stringify(t)})`);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
     }
@@ -381,7 +389,7 @@ app.whenReady().then(async () => {
     }
     await lapis(true);
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,panico,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,correcoes,atalhos,estilo,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,aoVoz,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,panico,teclado,acao,responder,saude,noticiasClima,agenda,emails,lembretes,preferencias,correcoes,atalhos,estilo,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,aoVoz,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.
@@ -425,6 +433,31 @@ app.whenReady().then(async () => {
     confere('pedido que só troca a janela também cala', ultima().tipo === 'calar' && await js('voz.ativa') === false);
     await pedido('conta outra'); responde({ tipo: 'texto', valor: 'Outra vez.' }); await espera(100); mudar('escondido'); await espera(150);
     confere('esconder cala a voz', ultima().tipo === 'calar' && await js('voz.ativa') === false); mudar('barra'); await espera(300);
+    // E-mails: painel na tela cheia, leitura só pela voz deste PC e cancelamento
+    const osEmails = () => js("[...document.querySelectorAll('#emails-lista .item')].length"), semPainel = async () => await js("$('#emails').hidden") && await osEmails() === 0;
+    confere('e-mail pedido por uma área é barrado', await lerEmails({ sender: win.webContents, senderFrame: null }, 'hoje') === null && caixaFalsa.pedidos.length === 0);
+    await pedido('lê meus e-mails importantes');
+    confere('os e-mails abrem a tela cheia, com a frase curta', await ate(async () => await fala() === '2 e-mails importantes, na tela.', 2000) && ver().estado === 'cheia' && await osEmails() === 2 && !await js("$('#emails').hidden"), await fala());
+    confere('a voz lê o resumo, sem autorizar a internet', ultima().tipo === 'falar' && ultima().comum === false && /^2 e-mails importantes\.\nDe Maria: Pede para confirmar a presença em um link/.test(ultima().texto), JSON.stringify(ultima()));
+    confere('o que vem no e-mail nunca vira HTML', await js("!document.querySelector('#emails-lista img, #emails-lista a')&&!window.furou"));
+    caixaFalsa.quantos = 5; await pedido('e-mails da Maria'); await ate(async () => /^Mais de 5/.test(await fala()), 2000); await espera(500);
+    confere('pede pelo nome', JSON.stringify(caixaFalsa.pedidos.at(-1)) === '["de","maria"]', JSON.stringify(caixaFalsa.pedidos.at(-1)));
+    confere('cinco e-mails rolam e não passam do rodapé', await js("(()=>{const l=$('#emails-lista');return $('#emails').getBoundingClientRect().bottom<=$('.pe').getBoundingClientRect().top&&l.scrollWidth<=l.clientWidth&&l.clientHeight>100})()"), await js("$('#emails-lista').clientHeight+' de '+$('#emails-lista').scrollHeight"));
+    await foto(win, 'cheia-emails');
+    await js("$('#emails-fechar').click()"); confere('fechar tira o texto da tela', await semPainel());
+    await pedido('e-mails de hoje'); await ate(async () => await osEmails() === 5, 2000); mudar('barra'); await espera(400); confere('voltar para a barra também', await semPainel());
+    caixaFalsa.segurar = true;
+    for (const [como, fazer] of [['Esc', esc], ['pânico', async () => panico()], ['esconder', async () => mudar('escondido')]]) {
+      await pedido('e-mails de hoje'); await ate(() => !!caixaFalsa.soltar, 1000); const antesDeSoltar = vozFalsa.mandadas.filter((m) => m.tipo === 'falar').length;
+      await fazer(); await espera(150); const ficou = ver().estado; caixaFalsa.soltar(); caixaFalsa.soltar = null; await espera(200);
+      confere(`${como} cancela a leitura dos e-mails`, await semPainel() && ver().estado === ficou && vozFalsa.mandadas.filter((m) => m.tipo === 'falar').length === antesDeSoltar, ver().estado);
+      destravar(); if (ver().estado !== 'barra') { mudar('barra'); await espera(400); }
+    }
+    caixaFalsa.segurar = false; caixaFalsa.erro = Object.assign(new Error('x'), { conectar: true }); await pedido('e-mails de hoje');
+    confere('sem login, avisa na barra', await ate(async () => /^Falta conectar o Gmail/.test(await fala()), 2000) && ver().estado === 'barra', await fala());
+    caixaFalsa.erro = null; const antesDaRecusa = caixaFalsa.pedidos.length; await pedido('apaga o e-mail da Maria');
+    confere('não apaga nem envia', /^Só leio e-mails/.test(await fala()) && caixaFalsa.pedidos.length === antesDaRecusa, await fala());
+    await esc(); await espera(100);
     // Microfone: o som é do Python; aqui se confere o botão, o caminho do texto e o que fecha a escuta
     const noMicrofone = async () => { await js("document.querySelector('.barra .ouvir').click()"); await espera(150); }, aceso = () => js("document.querySelector('.barra .ouvir').getAttribute('aria-pressed')");
     confere('microfone pedido por uma área é barrado', abrirMicrofone({ sender: win.webContents, senderFrame: null }, 1) === false);
