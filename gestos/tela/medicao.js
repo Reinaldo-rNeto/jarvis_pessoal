@@ -5,7 +5,7 @@
     const m = criarMedicao(ajuste);
     m.quadro(maos, agora, largura / altura, ambiente);   // { texto } e, no fim, { pronto, resultado }
     m.resultado();                                       // o que já foi medido, mesmo parando no meio
-    escreverResultado(resultado);                        // linhas prontas: [{ texto, bom }]
+    escreverResultado(resultado, motivo);                // linhas prontas: [{ texto, bom }]; motivo: por que parou no meio
 
   ambiente: { luzBoa, camera, processados, resposta, distanciaBoa }. Vem do diagnóstico da página.
 
@@ -15,6 +15,8 @@
   - O que conta como acerto? O primeiro pedido da tentativa ser o gesto certo, em até 8 segundos. A atenção não é pedido.
   - Por que tirar as mãos entre as tentativas? Para uma não ajudar nem atrapalhar a outra.
   - De onde sai a causa? Do que estava ruim em mais da metade da tentativa. Se nada estava, a causa é a regra do gesto.
+  - Qual a diferença entre "Causa" e "Faltou"? Causa é o ambiente (luz, câmera, PC), e pode só coincidir com o erro.
+    Faltou é o que se viu: até que etapa do gesto a tentativa chegou antes de o tempo acabar.
   - Os objetos do holograma entram na medição? Não. Aqui só o gesto é medido, então um punho em cima do cubo conta como punho.
   - O pânico trava durante a medição? Não, ele só é contado. A página não executa nada, então não há o que travar.
   - Guarda algo? Não. O resultado fica na página até fechar; o botão Copiar é o jeito de levar os números.
@@ -38,6 +40,12 @@ export const GESTOS = [
   { tipo: 'zoom', nome: 'Aproximar e afastar', maos: 2, texto: ANTES + 'faça uma pinça com cada mão e afaste as duas' },
   { tipo: 'panico', nome: 'Pânico', maos: 2, texto: 'Abra as duas mãos e segure paradas' },
 ];
+// A pose que cada gesto precisa, e como dizer que ela não apareceu
+const POSES = {
+  atencao: ['aberta', 'a mão aberta'], trocar: ['aberta', 'a mão aberta'], fechar: ['punho', 'o punho'], print: ['joia', 'a joia'],
+  volume: ['pinca', 'a pinça'], girar: ['pinca', 'a pinça'], zoom: ['pinca', 'a pinça das duas mãos'], panico: ['aberta', 'a mão aberta das duas mãos'],
+};
+const PARADOS = ['atencao', 'fechar', 'print', 'panico']; // terminam segurando a pose; os outros, com um movimento
 const NOMES = Object.fromEntries(GESTOS.map((g) => [g.tipo, g.nome.toLowerCase()]));
 const USOS = [
   { fazendo: 'digitando', texto: 'Digite normalmente' },
@@ -45,12 +53,13 @@ const USOS = [
   { fazendo: 'falando com as mãos', texto: 'Converse mexendo as mãos' },
 ];
 
-// Em ordem de quem provoca quem: pouca luz derruba a câmera, e câmera lenta parece PC lento
+// Em ordem de quem provoca quem: pouca luz derruba a câmera, e câmera lenta parece PC lento.
+// A mão fora vem antes da câmera: sem mão não há gesto, por mais rápida que a câmera seja.
 const SUSPEITOS = [
   ['luz', (a) => !a.luzBoa],
+  ['mão fora da imagem', (a, maos, pedidas) => maos < pedidas],
   ['câmera', (a) => a.camera < LIMITES.quadros],
   ['PC', (a) => a.processados < LIMITES.quadros],
-  ['mão fora da imagem', (a, maos, pedidas) => maos < pedidas],
   ['distância', (a) => !a.distanciaBoa],
 ];
 
@@ -69,9 +78,27 @@ export function criarMedicao(ajuste) {
     const i = tentativa.ruins.findIndex((n) => n > tentativa.quadros / 2);
     return i < 0 ? 'regra' : SUSPEITOS[i][0];
   }
+  // Marca as etapas do gesto que já apareceram nesta tentativa
+  function acompanhar(maos, agora, g) {
+    const { atento, pose } = gestos.estado(agora), livre = g.tipo === 'atencao' || g.tipo === 'panico'; // estes não pedem atenção antes
+    if (maos.length) tentativa.mao = true;
+    if (atento) tentativa.atencao = true;
+    if (pose.filter((p) => p === POSES[g.tipo][0]).length < g.maos) return;
+    tentativa.pose = true;
+    if (atento || livre) tentativa.aTempo = true;
+  }
+  // A primeira etapa que faltou quando o tempo acabou
+  function faltou(g) {
+    const t = tentativa, nome = POSES[g.tipo][1];
+    if (!t.mao) return 'nenhuma mão apareceu';
+    if (!t.atencao && g.tipo !== 'atencao' && g.tipo !== 'panico') return 'a atenção não foi chamada';
+    if (!t.pose) return `${nome} não foi reconhecid${nome.startsWith('o ') ? 'o' : 'a'}`;
+    if (!t.aTempo) return `${nome} veio depois de a atenção acabar`;
+    return PARADOS.includes(g.tipo) ? 'a pose não ficou parada o bastante' : 'o movimento não foi reconhecido';
+  }
   function encerrar(veio) {
     const f = feito[indice], certo = veio === GESTOS[indice].tipo;
-    if (certo) f.acertos++; else f.erros.push({ veio, causa: causa() });
+    if (certo) f.acertos++; else f.erros.push({ veio, causa: causa(), faltou: veio ? '' : faltou(GESTOS[indice]) });
     ultimaFrase = certo ? 'Contou. ' : veio ? `Veio ${NOMES[veio]}. ` : 'O tempo acabou. ';
     tentativa = null;
     semMaos = 0;
@@ -84,12 +111,13 @@ export function criarMedicao(ajuste) {
       semMaos = maos.length ? 0 : semMaos + passou;
       if (semMaos < FORA) return { texto: `${ultimaFrase}Tire as mãos da imagem. A seguir: ${prefixo}${g.texto}` };
       gestos = novo();
-      tentativa = { tempo: 0, quadros: 0, ruins: SUSPEITOS.map(() => 0) };
+      tentativa = { tempo: 0, quadros: 0, ruins: SUSPEITOS.map(() => 0), mao: false, atencao: false, pose: false, aTempo: false };
     }
     tentativa.tempo += passou;
     tentativa.quadros++;
     SUSPEITOS.forEach(([, ruim], i) => { if (ruim(ambiente, maos.length, g.maos)) tentativa.ruins[i]++; });
     const pedido = gestos.quadro(maos, agora, proporcao).find((e) => e.tipo !== 'atencao' || g.tipo === 'atencao');
+    acompanhar(maos, agora, g);
     if (pedido) encerrar(pedido.tipo);
     else if (tentativa.tempo >= PRAZO) encerrar(null);
     else return { texto: prefixo + (gestos.estado(agora).atento ? 'Agora: ' : '') + g.texto };
@@ -159,18 +187,19 @@ function contar(lista) {
   return [...n].map(([x, vezes]) => `${vezes} ${x}`).join(', ');
 }
 
-// Linhas para a página e para o botão Copiar
-export function escreverResultado({ completo, gestos, uso, ritmo, resposta }) {
+// Linhas para a página e para o botão Copiar. motivo: por que parou antes do fim, quando a página sabe
+export function escreverResultado({ completo, gestos, uso, ritmo, resposta }, motivo = 'parou antes do fim') {
   const partes = [...gestos, uso, ritmo, resposta];
   const linhas = [{
-    texto: !completo ? 'Medição incompleta: parou antes do fim' : partes.every((p) => p.bom) ? 'Tudo na meta' : 'Faltou bater alguma meta',
+    texto: !completo ? `Medição incompleta: ${motivo}` : partes.every((p) => p.bom) ? 'Tudo na meta' : 'Faltou bater alguma meta',
     bom: completo ? partes.every((p) => p.bom) : null,
   }];
   for (const g of gestos) {
     if (!g.feitas) { linhas.push({ texto: `${g.nome}: não medido`, bom: null }); continue; }
+    const faltas = g.erros.filter((e) => e.faltou).map((e) => e.faltou);
     const trocados = g.erros.filter((e) => e.veio).map((e) => NOMES[e.veio]);
     linhas.push({
-      texto: `${g.nome}: ${g.acertos} de ${g.feitas}` + (g.erros.length ? `. Causa: ${contar(g.erros.map((e) => e.causa))}` : '') + (trocados.length ? `. No lugar veio: ${contar(trocados)}` : ''),
+      texto: `${g.nome}: ${g.acertos} de ${g.feitas}` + (g.erros.length ? `. Causa: ${contar(g.erros.map((e) => e.causa))}` : '') + (faltas.length ? `. Faltou: ${contar(faltas)}` : '') + (trocados.length ? `. No lugar veio: ${contar(trocados)}` : ''),
       bom: g.bom,
     });
   }

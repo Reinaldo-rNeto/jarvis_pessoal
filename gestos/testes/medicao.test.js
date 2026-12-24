@@ -61,18 +61,40 @@ test('gesto trocado conta como erro e diz o que veio no lugar', () => {
   for (let i = 0; i < 10; i++) FAZER.atencao(s);
   FAZER.fechar(s); // o passo é "trocar", e veio "fechar"
   const g = s.m.resultado().gestos[1];
-  assert.deepEqual([g.feitas, g.acertos, g.erros], [1, 0, [{ veio: 'fechar', causa: 'regra' }]]);
+  assert.deepEqual([g.feitas, g.acertos, g.erros], [1, 0, [{ veio: 'fechar', causa: 'regra', faltou: '' }]]);
 });
 
 const falhar = (ambiente, ...maos) => sessao(ambiente).segurar(1100).segurar(9000, ...maos).m.resultado().gestos[0].erros[0];
 test('tempo esgotado: separa luz, câmera, PC, distância, mão fora e regra', () => {
   const m = mao('punho');
-  assert.deepEqual(falhar(BOM, m), { veio: null, causa: 'regra' });
+  assert.deepEqual(falhar(BOM, m), { veio: null, causa: 'regra', faltou: 'a mão aberta não foi reconhecida' });
   assert.equal(falhar(BOM).causa, 'mão fora da imagem');
   assert.equal(falhar({ ...BOM, luzBoa: false, camera: 15, processados: 15 }, m).causa, 'luz'); // pouca luz também derruba a câmera
   assert.equal(falhar({ ...BOM, camera: 15, processados: 15 }, m).causa, 'câmera');
+  assert.equal(falhar({ ...BOM, camera: 22, processados: 22 }).causa, 'mão fora da imagem'); // sem mão, a culpa não é da câmera
   assert.equal(falhar({ ...BOM, processados: 15 }, m).causa, 'PC');
   assert.equal(falhar({ ...BOM, distanciaBoa: false }, m).causa, 'distância');
+});
+
+// Chega até o passo do gesto pedido, com tudo certo antes dele
+function ate(tipo) {
+  const s = sessao();
+  for (const g of GESTOS) { if (g.tipo === tipo) return s; for (let i = 0; i < METAS.tentativas; i++) FAZER[g.tipo](s); }
+}
+test('tempo esgotado: diz até onde o girar chegou', () => {
+  const faltou = (fazer) => { const s = ate('girar'); fazer(s); s.segurar(9000); return s.m.resultado().gestos[5].erros[0].faltou; };
+  assert.equal(faltou((s) => s.segurar(1100).segurar(8000, mao('punho'))), 'a atenção não foi chamada');
+  assert.equal(faltou((s) => chamar(s).segurar(8000, mao('garra'))), 'a pinça não foi reconhecida');
+  assert.equal(faltou((s) => chamar(s).segurar(5500, mao('garra')).segurar(3000, mao('pinca'))), 'a pinça veio depois de a atenção acabar');
+  assert.equal(faltou((s) => chamar(s).segurar(8000, mao('pinca'))), 'o movimento não foi reconhecido');
+});
+test('o resultado escreve o que faltou e por que a medição parou', () => {
+  const s = ate('girar');
+  chamar(s).segurar(9000, mao('garra'));
+  const textos = (motivo) => escreverResultado(s.m.resultado(), motivo).map((l) => l.texto);
+  assert.ok(textos().includes('Girar: 0 de 1. Causa: 1 regra. Faltou: 1 a pinça não foi reconhecida'));
+  assert.equal(textos('você clicou em Parar medição')[0], 'Medição incompleta: você clicou em Parar medição');
+  assert.equal(textos()[0], 'Medição incompleta: parou antes do fim');
 });
 
 // Faz os gestos e para no começo do uso normal
