@@ -24,8 +24,8 @@
     print (executores.js). Fechar programa, bloquear e suspender só depois do meu ok.
   - Como funciona a confirmação? Vale 15 segundos e uma vez só, para o que foi perguntado. Outro pedido, esconder o
     Ultron ou o pânico cancelam. O prazo é conferido aqui, não na tela. No modo simulado ele nem pergunta.
-  - Alguma ação vale no modo simulado? Só as de lembrete (anotar, concluir e adiar), que mexem na nota do vault e não no PC. O
-    pânico segura essas também.
+  - Alguma ação vale no modo simulado? Só as de lembrete (anotar, concluir e adiar) e as de preferência (guardar e esquecer), que
+    mexem numa nota do vault e não no PC. O pânico segura essas também. Esquecer pede o meu ok.
   - O que é uma rotina? Vários passos numa ação só (rodar_rotina), cadastrados no config.json. Só entram as ações de
     PODE_NA_ROTINA: nada que peça confirmação. Cada passo é conferido e registrado como um pedido comum. Se um falha, os
     outros seguem; o pânico para no meio.
@@ -34,6 +34,7 @@
 'use strict';
 const fs = require('node:fs');
 const { randomUUID } = require('node:crypto');
+const { comTexto } = require('./tela/preferir');
 
 const PRAZO = 15000; // ms para responder a uma confirmação
 
@@ -64,6 +65,8 @@ const ACOES = {
   anotar_lembrete: { risco: 'livre', noSimulado: true, parametros: { texto: assunto, quando: instante } },
   concluir_lembrete: { risco: 'livre', noSimulado: true, parametros: { aviso } },
   adiar_lembrete: { risco: 'livre', noSimulado: true, parametros: { aviso } },
+  guardar_preferencia: { risco: 'livre', noSimulado: true, parametros: { texto: assunto } },
+  esquecer_preferencia: { risco: 'confirmar', noSimulado: true, parametros: { texto: assunto }, pergunta: (p) => comTexto('Esquecer:', p.texto, '?') },
   rodar_rotina: { risco: 'livre', parametros: { rotina }, faria: (p, c) => { const { nome, passos } = c.rotinas[p.rotina]; return `rodaria ${nome} (${passos.length} passo${passos.length > 1 ? 's' : ''})`; } },
   fechar_programa: { risco: 'confirmar', parametros: { programa }, faria: (p, c) => `pediria ok para fechar ${c.programas[p.programa].nome}`, pergunta: (p, c) => `Fechar ${c.programas[p.programa].nome}?` },
   bloquear_tela: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para bloquear a tela', pergunta: () => 'Bloquear a tela?' },

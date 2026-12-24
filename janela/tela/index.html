@@ -10,10 +10,11 @@
     aplicativos.js   os ícones nos arcos e a animação de abrir
     entender.js      descobre se o pedido é com uma das áreas
     lembrar.js       entende os pedidos de lembrete
+    preferir.js      entende os pedidos sobre as preferências
     areas.js         segundo cérebro, escritório e dashboard
     tela.js          estados, falas, pedidos e a conversa com a janela
 
-  Os dados são reais? O relógio, as medidas do PC, o clima, as notícias, a agenda e os lembretes, sim.
+  Os dados são reais? O relógio, as medidas do PC, o clima, as notícias, a agenda, os lembretes e as preferências, sim.
 -->
 <html lang="pt-BR">
 <head>
@@ -34,11 +35,12 @@
   <div class="col">
     <div><div class="hora" id="hora"></div><p id="data"></p></div>
     <div class="painel vidro"><h2>Este PC</h2><div id="pc"></div></div>
-    <div class="painel vidro">
+    <div class="painel vidro" id="painel-inst">
       <h2><label for="inst">Instabilidade</label><b id="instv"></b></h2>
       <input type="range" id="inst" min="0" max="100">
       <div class="pontas"><span>Calmo</span><span>Fora de controle</span></div>
     </div>
+    <div class="painel vidro" id="sabe" hidden><h2>O que sei sobre você<button type="button" id="sabe-fechar">Fechar</button></h2><p id="sabe-nota" hidden></p><div id="sabe-lista"></div></div>
   </div>
   <div class="col dir">
     <button type="button" class="painel vidro" data-area="cerebro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/><path d="M20.500 11h.01M4 19h.01M18 18.500h.01M4.500 4.500h.01"/></svg><b>Segundo cérebro</b><small>Carregando</small></button>
@@ -85,6 +87,7 @@
 <script src="aplicativos.js"></script>
 <script src="entender.js"></script>
 <script src="lembrar.js"></script>
+<script src="preferir.js"></script>
 <script src="dia.js"></script>
 <script src="areas.js"></script>
 <script src="tela.js"></script>

@@ -20,7 +20,7 @@
   - O que é o modo simulado? O padrão: ele diz o que faria e não faz. Para ligar o real, "modoReal": true no config.json.
   - Como paro tudo? Ctrl+Alt+Backspace, ou "Travar ações" na bandeja. Só destrava pela bandeja, mesmo depois
     de reiniciar o Ultron. Se esse atalho estiver ocupado, o modo real não liga.
-  - O que pede confirmação? Fechar programa, bloquear e suspender. Vale 15 segundos; esconder o Ultron cancela.
+  - O que pede confirmação? Fechar programa, bloquear, suspender e esquecer uma preferência. Vale 15 segundos; esconder o Ultron cancela.
   - E o segundo cérebro, o escritório e o dashboard? Cada um roda isolado, no próprio endereço, e só recebe
     os arquivos da lista em regras.js. Dos links
     dentro deles, só abrem nota no Obsidian e página do GitHub, e só com o Ultron em tela cheia.
@@ -33,6 +33,7 @@
     Clicar numa manchete abre a matéria no navegador, só se ela for do próprio site e tiver aparecido na tela.
   - E a agenda? Do mesmo jeito, no agenda.js, e só leitura. O endereço secreto do config.json nunca vai para a tela.
   - E os lembretes? Ficam numa nota do vault, pelo lembretes.js. Anotar é uma ação da lista, então o pânico também segura.
+  - E as preferências? Do mesmo jeito, em outra nota, pelo preferencias.js. Esquecer uma pede o seu ok.
   - Ele aparece sozinho? Só para avisar de um lembrete na hora ou de um compromisso 10 minutos antes, pelo avisos.js. A barra
     desce sem pegar o teclado. Por causa disso, a agenda é lida também com o Ultron escondido; clima e notícias, não.
   - E as rotinas? São vários passos numa ação só, cadastrados no config.json e rodados pelo acoes.js. A tela só sabe o nome e
@@ -53,6 +54,7 @@ const { criarExecutores } = require('./executores');
 const { criarLembretes } = require('./lembretes');
 const { criarNoticiasClima } = require('./noticias_clima');
 const { criarObservadores } = require('./observadores');
+const { criarPreferencias } = require('./preferencias');
 const { criarRegistro } = require('./registro');
 const { criarSaude } = require('./saude');
 const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, linkLiberado, tipoDaImagem } = require('./regras');
@@ -69,7 +71,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors ultron://app; base-uri 'none'; form-action 'none'";
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
-let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, lembretes = null, avisos = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
+let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, lembretes = null, preferencias = null, avisos = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
 protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true } }]);
@@ -290,6 +292,8 @@ ipcMain.handle('agenda', lerAgenda);
 async function lerAgenda(e) { return confiavel(e) ? agenda.ler(estado !== 'escondido') : null; }
 ipcMain.handle('lembretes', lerLembretes);
 async function lerLembretes(e) { return confiavel(e) ? lembretes.ler() : null; }
+ipcMain.handle('preferencias', lerPreferencias);
+async function lerPreferencias(e) { return confiavel(e) ? preferencias.ler() : null; }
 ipcMain.on('aviso-visto', dispensarAviso);
 function dispensarAviso(e, codigo) { if (confiavel(e)) avisos.dispensar(codigo); }
 ipcMain.on('noticia', abrirNoticia);
@@ -307,9 +311,10 @@ else {
     trava = criarTrava(path.join(dados, 'acoes-travadas'));
     registrar = criarRegistro(path.join(dados, 'acoes.jsonl'));
     lembretes = criarLembretes({ vault: config.vault });
+    preferencias = criarPreferencias({ vault: config.vault, copia: path.join(dados, 'Preferências do Ultron (anterior).md') });
     agenda = criarAgenda({ endereco: config.agenda });
     avisos = criarAvisos({ lembretes, agenda, mostrar: mostrarAvisos });
-    const executores = criarExecutores({ shell, lembretes, avisos, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
+    const executores = criarExecutores({ shell, lembretes, preferencias, avisos, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
     acoes = criarAcoes({ cadastro: config, trava, modoReal, registrar, executores });
     fora = criarNoticiasClima(config.clima);
     pastas = {
@@ -345,4 +350,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };

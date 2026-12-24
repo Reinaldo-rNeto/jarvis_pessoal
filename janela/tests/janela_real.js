@@ -51,7 +51,7 @@ pecasAgenda.criarAgenda = () => comLogoMais(criarAgenda({ endereco: 'https://cal
   if (caiu) throw new Error('sem internet');
   return 'BEGIN:VCALENDAR\r\n' + compromisso('<img src=x onerror="window.furou=1">Folga') + compromisso('Um compromisso de título bem comprido para conferir se ele para no fim da linha') + compromisso('Três') + compromisso('Quatro') + compromisso('Gravar vídeo', 'T235900') + 'END:VCALENDAR';
 } }));
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -164,6 +164,29 @@ app.whenReady().then(async () => {
     panico(); const antesDaTrava = nota();
     confere('com as ações travadas não anota', /travadas/.test(await pedido('me lembra de sair amanhã')) && nota() === antesDaTrava, await fala()); destravar();
     confere('uma área não lê os lembretes', !!area && await lerLembretes({ sender: win.webContents, senderFrame: area }) === null);
+    // Preferências: outra nota do vault, também no modo simulado
+    const notaPref = path.join(vault, 'pessoal', 'Preferências do Ultron.md'), pref = () => (fs.existsSync(notaPref) ? fs.readFileSync(notaPref, 'utf8') : ''), sabe = () => js("[...document.querySelectorAll('#sabe-lista span')].map((s)=>s.textContent).join('|')");
+    const diz = async (t, certo) => { await js(`void pedir(${JSON.stringify(t)})`); return ate(async () => certo.test(await fala()), 2000); };
+    confere('sem nada guardado, ele diz', await diz('o que você sabe sobre mim?', /^Ainda não guardei nada/) && await js("document.querySelector('#sabe').hidden"), await fala());
+    confere('guarda a preferência e repete', await diz('lembra que eu prefiro <b>café</b> sem açúcar', /^Guardei: Prefiro <b>café/) && pref().endsWith('\n- Prefiro <b>café</b> sem açúcar\n'), await fala());
+    const antesDaSenha = pref();
+    confere('recusa dado sensível', await diz('guarda que minha senha é gato', /sensível/) && pref() === antesDaSenha, await fala());
+    await diz('guarda que café só até as 16h', /^Guardei/); await diz('guarda que meu editor é o VS Code', /^Guardei/);
+    confere('mostra a lista, só como texto', await diz('o que você sabe sobre mim?', /^Sei 3 coisas/) && await sabe() === 'Prefiro <b>café</b> sem açúcar|Café só até as 16h|Meu editor é o VS Code', await sabe());
+    fs.appendFileSync(notaPref, Array.from({ length: 30 }, (_, i) => `- Linha ${i} escrita à mão\n`).join('')); await js('mostrarPreferencias()');
+    confere('lista comprida rola e não passa do rodapé', await js("document.querySelector('#sabe').getBoundingClientRect().bottom<=document.querySelector('.pe').getBoundingClientRect().top&&document.querySelector('#sabe-lista').scrollHeight>document.querySelector('#sabe-lista').clientHeight&&document.querySelector('#sabe-lista').clientHeight>60"), await js("document.querySelector('#sabe-lista').clientHeight+' px'"));
+    await foto(win, 'cheia-preferencias');
+    confere('duas combinam: pergunta qual', await diz('esquece o café', /^Achei 2/), await fala());
+    confere('a resposta escolhe uma, e pede o ok', await diz('açúcar', /^Esquecer: Prefiro .+\?$/) && /Prefiro <b>/.test(pref()), await fala());
+    await js('void responder(false)'); await ate(async () => /não fiz nada/.test(await fala()), 2000);
+    confere('sem o ok, não apaga', /Prefiro <b>/.test(pref()));
+    await diz('esquece isso', /^Esquecer: Prefiro/); await js('void responder(true)');
+    confere('com o ok, apaga e tira da lista', await ate(async () => /^Esqueci: Prefiro/.test(await fala()) && !/Prefiro/.test(await sabe()), 2000) && !/Prefiro <b>/.test(pref()) && /Café só até/.test(pref()), await fala());
+    confere('a versão anterior fica na cópia', fs.readdirSync(dados).some((n) => /anterior/.test(n) && /Prefiro <b>/.test(fs.readFileSync(path.join(dados, n), 'utf8'))));
+    panico(); const prefTravada = pref();
+    confere('travado: não guarda, mas mostra', await diz('guarda que gosto de chá', /travadas/) && pref() === prefTravada && await diz('o que você sabe sobre mim?', /^Sei 32 coisas/), await fala()); destravar();
+    confere('uma área não lê as preferências', !!area && await lerPreferencias({ sender: win.webContents, senderFrame: area }) === null);
+    await js("document.querySelector('#sabe-fechar').click()");
     confere('a coluna da direita cabe na tela', await js("document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom<=document.querySelector('.pe').getBoundingClientRect().top"), await js("Math.round(document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom)+' de '+Math.round(document.querySelector('.pe').getBoundingClientRect().top)"));
     await foto(win, 'cheia-noticias');
     confere('uma área não lê clima nem notícias', !!area && await lerFora({ sender: win.webContents, senderFrame: area }) === null);
@@ -348,7 +371,7 @@ app.whenReady().then(async () => {
     await foto(win, 'barra-resposta');
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,abrirNoticia,avisoVisto,aoAvisar,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,abrirNoticia,avisoVisto,aoAvisar,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.

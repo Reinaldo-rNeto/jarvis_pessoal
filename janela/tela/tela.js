@@ -16,6 +16,8 @@
     "como está o tempo?", "vai chover?", "quais as notícias?"
     "o que tenho hoje?"         o próximo compromisso; o painel "Hoje" mostra os outros
     "me lembra de ligar pro banco amanhã às 15h", "me lembra em 20 minutos de tirar o bolo", "quais meus lembretes?"
+    "lembra que eu prefiro café sem açúcar", "o que você sabe sobre mim?"
+    "esquece isso", "esquece o café"   apaga uma preferência, e pede o seu ok
     Quando um lembrete vence ou um compromisso está a 10 minutos, a barra desce sozinha: "Feito" e "Adiar 10 min", ou "Ok"
     "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
@@ -30,6 +32,7 @@
   - E o clima e as notícias? Também, renovados a cada 30 minutos pelo noticias_clima.js. Dado antigo aparece com a hora dele.
   - E a agenda? Vem do Google Agenda, só leitura, pelo agenda.js. O painel tira o que já acabou.
   - E os lembretes? Ficam na nota pessoal/Lembretes.md do vault. No painel têm uma caixinha e saem no "Feito" do aviso ou quando você marca na nota.
+  - E as preferências? Ficam na nota pessoal/Preferências do Ultron.md do vault. Ele só guarda o que você manda guardar.
   - Chegaram vários avisos juntos? Aparece um por vez. Pedir outra coisa não perde o aviso: ele volta depois da resposta.
   - Clicar numa manchete faz o quê? Abre a matéria no navegador, e o Ultron vira barra.
   - O que fica guardado? O modo, a instabilidade e a vez do comentário do bom dia, no armazenamento da própria janela.
@@ -175,6 +178,55 @@ async function cuidarDoLembrete(l) {
   mostrarAgenda();
 }
 
+// ---- Preferências: aqui só se entende o pedido. Quem confere e grava é o processo principal ----
+const lerPreferencias = () => window.ultron.preferencias().catch(() => null);
+let citada = null; // a última preferência que passou pela conversa: é ela que o "esquece isso" apaga
+let qualDelas = null; // as que combinaram com um "esquece": { itens, ate }. Vale 1 minuto e só para o próximo pedido.
+async function cuidarDaPreferencia(p) {
+  if (p.falta) return falar('Guardar o quê? Peça de novo, com o assunto.');
+  if (p.longo) return falar('Ficou longo. Resuma em até 120 letras.');
+  if (p.guardar) {
+    citada = p.guardar;
+    await pedirAcao({ acao: 'guardar_preferencia', parametros: { texto: p.guardar } });
+    return mostrarPreferencias();
+  }
+  ir('pensando');
+  const r = await lerPreferencias();
+  if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
+  if (p.lista) {
+    if (r && r.itens && r.itens.length) {
+      if (area) fecharArea(true); // o painel fica atrás da área
+      $('#sabe').hidden = false; escreverPreferencias(r);
+      if (janela !== 'cheia') window.ultron.estado('cheia');
+    }
+    return falar(preferir.fraseDasPreferencias(r));
+  }
+  if (!r || !r.itens || !r.itens.length) return falar(preferir.fraseDasPreferencias(r));
+  const achadas = p.esquecer === null ? [r.itens.includes(citada) ? citada : r.itens[r.itens.length - 1]] : preferir.procurar(p.esquecer, r.itens);
+  if (!achadas.length) return falar('Não achei isso nas preferências.');
+  if (achadas.length > 1) {
+    qualDelas = { itens: achadas, ate: Date.now() + 60000 };
+    return falar(`Achei ${achadas.length}. Qual? Diga mais uma palavra dela.`);
+  }
+  return esquecerPreferencia(achadas[0]);
+}
+function esquecerPreferencia(texto) { citada = texto; return pedirAcao({ acao: 'esquecer_preferencia', parametros: { texto } }); }
+// A lista entra só como texto, nunca como HTML
+function escreverPreferencias(r) {
+  const itens = r && r.itens ? r.itens : [], nota = r && r.itens ? (r.conflito ? 'A nota tem conflito. Junte as duas cópias no Obsidian.' : itens.length ? '' : 'Nada guardado.') : 'Não consegui ler a nota.';
+  $('#sabe-nota').textContent = nota; $('#sabe-nota').hidden = !nota;
+  $('#sabe-lista').replaceChildren(...itens.map((texto) => {
+    const linha = document.createElement('div'), nome = document.createElement('span'), b = document.createElement('button');
+    linha.className = 'item'; nome.textContent = texto;
+    b.type = 'button'; b.textContent = 'Esquecer'; b.setAttribute('aria-label', `Esquecer: ${texto}`);
+    b.onclick = () => { if (!ocupado) esquecerPreferencia(texto); };
+    linha.append(nome, b);
+    return linha;
+  }));
+}
+async function mostrarPreferencias() { if (!$('#sabe').hidden) escreverPreferencias(await lerPreferencias()); }
+$('#sabe-fechar').onclick = () => { $('#sabe').hidden = true; };
+
 // ---- Confirmação: a pergunta fica na tela por 15 segundos. O prazo que vale é o do processo principal ----
 const contagem = (texto) => document.querySelectorAll('.bt.nao').forEach((b) => { b.textContent = texto; });
 // Tira a pergunta da tela e devolve o código dela, ou null se não havia nenhuma
@@ -199,6 +251,7 @@ async function responder(sim) {
   let r;
   try { r = await window.ultron.responder(codigo, sim); } catch { r = { texto: 'Não consegui fazer esse pedido. Tente de novo.' }; }
   if (!pendente) falar(r.texto); // se já há outra pergunta na tela, ela não é apagada
+  mostrarPreferencias(); // o ok pode ter apagado uma
 }
 
 // ---- Avisos: quem decide a hora é o processo principal. Usa a cor da confirmação, com os próprios botões ----
@@ -231,10 +284,16 @@ function pedir(texto) {
   if (ocupado) return;
   const t = texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim(); // sem acento e em minúsculas
   if (!t) return;
+  // A resposta ao "Qual?": precisa combinar com uma só das que ele achou
+  const escolha = qualDelas && Date.now() < qualDelas.ate ? preferir.procurar(t, qualDelas.itens) : []; qualDelas = null;
+  if (escolha.length === 1) return esquecerPreferencia(escolha[0]);
   // Antes de tudo: o assunto do lembrete pode citar qualquer outro pedido ("me lembra de abrir o spotify às 15h")
   const incompleto = semQuando; semQuando = null;
   const quando = incompleto && Date.now() < incompleto.ate ? lembrar.entenderQuando(t) : null;
   const lembrete = quando ? { ...quando, texto: incompleto.texto } : lembrar.entenderLembrete(texto, t);
+  const preferencia = quando ? null : preferir.entenderPreferencia(texto, t, !!lembrete && !lembrete.falta);
+  if (preferencia && preferencia.esquecer === null && incompleto && Date.now() < incompleto.ate) return falar('Certo, não anotei o lembrete.');
+  if (preferencia) return cuidarDaPreferencia(preferencia);
   if (lembrete) return cuidarDoLembrete(lembrete);
   // A frase de uma rotina foi escolhida por você, então vale mais que os pedidos daqui para baixo
   const cumprimento = dia.entenderCumprimento(t), rotina = entenderRotina(t, rotinas);
@@ -285,6 +344,7 @@ window.ultron.aoMudar((nome, m) => {
   if (nome === 'painel') return;            // quem pediu o painel foi a própria animação
   if (ocupado) { limparBusca(); ir('dormindo'); } // mudou no meio da animação: ela para
   janelaMudou(nome);
+  if (nome !== 'cheia') $('#sabe').hidden = true;
   if (nome !== 'barra') { clearTimeout(sumir); desceuSozinha = false; } // foi para outro lugar: esquece o sumiço marcado
   if (nome === 'escondido') { avisos = []; desceuSozinha = false; if (pendente || naTela) ir('dormindo'); document.activeElement.blur(); return; } // escondeu: a pergunta é cancelada e os avisos se calam
   for (const [k, v] of [['--jx', m.x], ['--jy', m.y], ['--ml', m.largura], ['--ma', m.altura]]) if (nome === 'barra') raiz.style.setProperty(k, v + 'px');
