@@ -234,4 +234,14 @@ function falaDosEmails(r, pedido) {
   return [`${r.mais ? `Os últimos ${r.emails.length} e-mails` : quantosEmails(r, pedido)}.`, ...linhas].join('\n');
 }
 
-if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao, entenderRotina, fraseDeRotina, entenderSaude, fraseDaSaude, entenderFora, fraseDoClima, fraseDaChuva, quandoFoi, entenderAgenda, aindaVale, fraseDaAgenda, entenderEmail, fraseDosEmails, falaDosEmails }; // só para o teste no Node
+// ---- "Ouvindo sempre" e os erros do nome. Recebe a frase sem acento e em minúsculas ----
+function entenderEscuta(t) {
+  t = t.replace(/^(?:nao[ ,]+)?ultron[ ,]*/, '').replace(/[\s,.!?]+$/, '');
+  if (/^(?:mas )?(?:eu )?nao (?:te |lhe )?(?:chamei|estava falando com voce|falei com voce)(?: voce| nao)?$/.test(t)) return { errou: 'falsos' };
+  if (/^(?:eu )?(?:te )?chamei(?: voce)? e (?:voce |tu )?nao (?:me )?(?:ouviu|escutou|respondeu|atendeu|veio)$|^(?:voce )?nao me (?:ouviu|escutou)$/.test(t)) return { errou: 'perdidos' };
+  if (/^(?:(?:para|pare|deixa) de (?:me )?(?:ouvir|escutar)|(?:desliga|desligar|desative|desativa|tira) (?:o |a )?(?:ouvindo sempre|ouvir sempre|escuta))$/.test(t)) return { ligar: false };
+  if (/^(?:(?:liga|ligar|ativa|ative) (?:o |a )?(?:ouvindo sempre|ouvir sempre|escuta)|(?:fica |fique )?(?:me )?(?:ouvindo|escutando) sempre)$/.test(t)) return { ligar: true };
+  return null;
+}
+
+if (typeof module !== 'undefined') module.exports = { entenderEscuta, entenderArea, entenderAcao, entenderRotina, fraseDeRotina, entenderSaude, fraseDaSaude, entenderFora, fraseDoClima, fraseDaChuva, quandoFoi, entenderAgenda, aindaVale, fraseDaAgenda, entenderEmail, fraseDosEmails, falaDosEmails }; // só para o teste no Node

@@ -20,6 +20,7 @@
     "esquece isso", "esquece o café"   apaga uma preferência, e pede o seu ok
     "não falei doquer, falei Docker"   corrige o último pedido falado e o refaz; "desfaz a última correção", "quais as correções?"
     "quando eu disser hora do jogo, faz abre o spotify"   liga uma frase sua a um pedido; "apaga o atalho hora do jogo", "quais os atalhos?"
+    "liga o ouvindo sempre", "para de me ouvir"   espera você dizer "Ultron"; "não te chamei" e "te chamei e você não ouviu" contam os erros
     "fala mais curto", "explica mais", "fala mais simples", "sem ironia"   muda as respostas do cérebro; "volta ao normal" desfaz
     Quando um lembrete vence ou um compromisso está a 10 minutos, a barra desce sozinha: "Feito" e "Adiar 10 min", ou "Ok"
     "desliga o pc"              ele responde que não faz isso
@@ -29,7 +30,7 @@
   voltam para a barra. Com o Ultron falando ou pensando na resposta, o primeiro Esc só o cala, também na barra.
 
   Perguntas rápidas:
-  - Ele já me ouve? Só quando você clica no microfone (ver conversa.js). O que você fala vira um pedido igual ao escrito.
+  - Ele já me ouve? Quando você clica no microfone ou, com "Ouvindo sempre" ligado, quando diz "Ultron" (ver conversa.js). O que você fala vira um pedido igual ao escrito.
   - E o que ele não entende aqui? Vai para o cérebro, pelo conversa.js. Se ele sugerir uma ação, ela passa pela mesma conferência.
   - Ele já mexe no PC? Só com o modo real ligado. A tela apenas pede; quem confere e faz é o processo principal.
   - Os números do painel são de verdade? Sim, medidos a cada 3 segundos, só com a tela cheia à vista. "—" é sem leitura.
@@ -76,7 +77,8 @@ function ir(estado, texto, aviso = null) {
   corpo.classList.toggle('avisando', !!aviso);
   corpo.classList.toggle('quieto', estado === 'dormindo'); // com uma área aberta, a fala sai da frente
   raiz.style.setProperty('--cor', estado === 'confirmar' ? '#ffb03a' : estado === 'mudo' ? '#a5a7b3' : ult.bruto ? '#ff5a4b' : '#8c92ff');
-  if (estado === 'dormindo' && desceuSozinha) { desceuSozinha = false; sumirDepois(300); } // respondeu tudo: a barra volta para onde estava
+  if (estado === 'dormindo' && desceuSozinha) { desceuSozinha = false; sumirDepois(voz.conversa ? CONVERSA : 300); }
+  if (estado === 'dormindo') voz.conversa = false; // respondeu tudo: a barra volta para onde estava
   if (estado === 'falando' && !voz.ativa) { voz.desde = Date.now(); descansar(texto); } // com voz, espera ela acabar
 }
 // Marca a hora de voltar a dormir: o tempo de ler, contado desde que a frase apareceu. Frase longa, como a do bom dia, fica mais tempo
@@ -386,6 +388,8 @@ function pedir(texto) {
   let t = semAcento(texto); // em minúsculas
   if (!t) return;
   interromper();
+  const escuta = entenderEscuta(t);
+  if (escuta) return cuidarDaEscuta(escuta);
   const correcao = corrigir.entenderCorrecao(texto);
   if (correcao) return cuidarDaCorrecao(correcao);
   const ensino = atalhar.entenderAtalho(texto);
@@ -468,7 +472,7 @@ async function vestirPapel(versao) {
 // ---- A janela mudou: escondido, barra, painel (barra alta) ou cheia ----
 window.ultron.aoMudar((nome, m) => {
   janela = nome;
-  cadastro = m.cadastro; rotinas = m.rotinas; voz.pronta = m.voz; lerAtalhos();
+  cadastro = m.cadastro; rotinas = m.rotinas; voz.pronta = m.voz; mostrarSempre(m.escuta); lerAtalhos();
   vestirPapel(m.papel);
   corpo.classList.toggle('visivel', nome !== 'escondido');
   if (nome === 'painel') return;            // quem pediu o painel foi a própria animação
@@ -490,6 +494,7 @@ document.querySelectorAll('.pedido').forEach((f) => { f.onsubmit = (e) => { e.pr
 // Clicar no campo é o único jeito de a barra receber o teclado
 $('#cmd-barra').addEventListener('pointerdown', () => { clearTimeout(sumir); desceuSozinha = false; if (janela === 'barra') window.ultron.teclado(); });
 document.querySelectorAll('.ouvir').forEach((b) => { b.onclick = cliqueNoMicrofone; });
+$('.sempre').onclick = () => { if (!ocupado) cuidarDaEscuta({ ligar: !voz.sempre }); };
 document.querySelectorAll('.corrigir').forEach((b) => { b.onclick = cliqueNoLapis; });
 $('#trocar').onclick = () => window.ultron.estado('cheia');
 $('#tela').onclick = () => window.ultron.estado('barra');

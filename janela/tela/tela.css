@@ -149,9 +149,14 @@ button.painel small { color: var(--txt2); font-size: 13px; }
 .mic:hover { background: rgba(255, 255, 255, .26); }
 .mic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* Botão de falar: preenchido com a cor do Ultron só enquanto o microfone está aberto */
-.pe :is(.ouvir, .corrigir) { padding: 7px 12px; }
+.pe :is(.ouvir, .corrigir, .sempre) { padding: 7px 12px; }
 .corrigir[hidden] { display: none; } /* só aparece depois que ele ouviu algum pedido */
-.pe :is(.ouvir, .corrigir) svg { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pe :is(.ouvir, .corrigir, .sempre) svg { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* "Ouvindo sempre": botão aceso na tela cheia e ponto vermelho no microfone da barra */
+.pe .sempre[aria-pressed="true"] { background: #a32638; }
+.pe .sempre.falhou[aria-pressed="true"] { background: rgba(163, 38, 56, .45); }
+.mic.ouvir { position: relative; }
+.esperando .mic.ouvir::after { content: ""; position: absolute; top: 1px; right: 1px; width: 10px; height: 10px; border-radius: 50%; background: #ff4d5e; border: 2px solid rgb(var(--noite)); }
 .ouvir[aria-pressed="true"], .pe .ouvir[aria-pressed="true"] { background: var(--cor); color: #080a18; }
 .mini.busca :is(.barra, .papel-barra) { height: 390px; }
 .mini.busca .barra { align-items: flex-start; padding: 22px 26px; text-align: center; }

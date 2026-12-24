@@ -47,6 +47,9 @@
     cérebro passa pelo acoes.js como qualquer pedido. Esconder o Ultron ou o pânico calam a voz.
   - E o microfone? Só abre pelo botão, com o Ultron à vista, e quem ouve é o Python, neste PC (voz/ouvir.py). A tela continua
     sem permissão de microfone. Esconder, Esc e o pânico fecham o microfone e jogam o som fora.
+  - E o "Ouvindo sempre"? Começa desligado. Ligado por você, o Python espera o nome (voz/nome.py), até com o Ultron escondido.
+    O ícone da bandeja ganha um ponto vermelho. O pânico desliga, e só você liga de novo. O que ele ouve vale como um pedido escrito:
+    ação delicada continua pedindo o seu clique.
   - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
     Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
@@ -59,6 +62,7 @@ const { criarAcoes, criarTrava } = require('./acoes');
 const { criarAgenda } = require('./agenda');
 const { criarAvisos } = require('./avisos');
 const { capturarTela } = require('./captura');
+const { criarChamados } = require('./chamados');
 const { criarCorrecoes } = require('./correcoes');
 const { criarEmails } = require('./emails');
 const { criarExecutores } = require('./executores');
@@ -85,7 +89,10 @@ const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-s
 const CSP_GESTOS = CSP_AREA.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
-let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, emails = null, lembretes = null, preferencias = null, correcoes = null, avisos = null, voz = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
+let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, emails = null, lembretes = null, preferencias = null, correcoes = null, avisos = null, voz = null, chamados = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
+
+// "Ouvindo sempre": ligada é a sua escolha, guardada em disco; situacao é o que o Python disse por último
+const escuta = { ligada: false, situacao: 'desligada', motivo: '', arquivo: '' };
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
 protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
@@ -195,7 +202,7 @@ function mudar(novo) {
   estado = novo;
   if (novo === 'escondido') { acoes.esquecer(); avisos.dispensarTodos(); } // ninguém confirma o que não está vendo; e esconder cala os avisos
   const m = medidas(novo, tela), b = tela.bounds;
-  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), rotinas: acoes.rotinas(), voz: !!voz?.pronta(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
+  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), rotinas: acoes.rotinas(), voz: !!voz?.pronta(), escuta: verEscuta(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
   if (novo === 'escondido') { // espera a tela sair de cena; se mudar de ideia no meio, não some
     setTimeout(() => { if (estado === 'escondido' && !win.isDestroyed()) win.hide(); }, SAIDA);
     return;
@@ -219,23 +226,60 @@ function conferirAvisos() {
 // O que o serviço de voz respondeu
 function paraTela(mensagem) { if (win && !win.isDestroyed()) win.webContents.send('voz', mensagem); }
 // O texto do microfone já sai daqui com as palavras que você ensinou
-const daVoz = (m) => paraTela(m.tipo === 'ouvi' && typeof m.valor === 'string' ? { ...m, valor: correcoes.aplicar(m.valor) } : m);
+const ensinado = (m) => (typeof m.valor === 'string' ? { ...m, valor: correcoes.aplicar(m.valor) } : m);
+function daVoz(m) {
+  if (m.tipo === 'ouvi') return paraTela(ensinado(m));
+  if (['escuta', 'chamou', 'pediu', 'desistiu', 'parou'].includes(m.tipo)) return doNome(m);
+  paraTela(m);
+  if (m.tipo === 'pronto' && escuta.ligada) vigiar(); // o Python abriu, ou voltou depois de cair
+  if (m.tipo === 'caiu') situar('falhou', 'A voz parou. Vou ligar de novo.');
+}
+
+// ---- "Ouvindo sempre" ----
+const verEscuta = () => ({ ligada: escuta.ligada, situacao: escuta.situacao, motivo: escuta.motivo });
+const vigiar = () => !!voz?.mandar('vigiar', 0, correcoes.dicas(), escuta.ligada);
+function situar(situacao, motivo = '') {
+  escuta.situacao = situacao; escuta.motivo = motivo;
+  montarMenu();
+  paraTela({ tipo: 'escuta', ...verEscuta() });
+}
+// O que veio de quem espera o nome. Desligado, o que ainda estava no caminho é jogado fora.
+function doNome(m) {
+  if (m.tipo === 'escuta') return situar(escuta.ligada ? String(m.valor) : 'desligada', typeof m.motivo === 'string' ? m.motivo : '');
+  if (!escuta.ligada) return;
+  const conversa = m.tipo === 'chamou' && m.conversa === true;
+  if (m.tipo !== 'chamou' || conversa) { if (estado !== 'escondido') paraTela(ensinado(m)); return; } // só o nome traz o Ultron de volta
+  chamados.contar('chamados');
+  const desceu = estado === 'escondido';
+  if (desceu) mudar('barra');
+  paraTela({ tipo: 'chamou', conversa: false, desceu });
+}
+// Liga ou desliga e guarda a escolha. Devolve a frase para a tela.
+function ouvirSempre(sim) {
+  if (sim && trava.travada()) return 'Ações travadas. Destrave na bandeja antes.';
+  if (sim && !voz) return 'Minha voz está desligada no config.json.';
+  escuta.ligada = sim;
+  try { if (sim) fs.writeFileSync(escuta.arquivo, ''); else fs.rmSync(escuta.arquivo, { force: true }); } catch (e) { console.warn('A escolha vale só até fechar o Ultron:', e.message); }
+  const foi = vigiar();
+  situar(sim ? (foi ? 'ligando' : 'falhou') : 'desligada', sim && !foi ? 'Minha voz ainda não está pronta.' : '');
+  return !sim ? 'Parei de ouvir.' : foi ? 'Ouvindo. É só chamar.' : 'Minha voz ainda não está pronta. Ligo assim que ela abrir.';
+}
 
 const alternar = () => mudar(estado === 'escondido' ? 'barra' : 'escondido');
 
-// Ícone da bandeja desenhado aqui mesmo: um anel azul com um ponto no meio.
-function icone() {
+// Ícone da bandeja desenhado aqui mesmo: um anel azul com um ponto no meio. Ouvindo sempre: o ponto cresce e fica vermelho.
+function icone(ouvindo) {
   const n = 32, b = Buffer.alloc(n * n * 4);
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
     const d = Math.hypot(x - 15.5, y - 15.5);
-    const a = Math.max(0, Math.min(1, 2.5 - Math.abs(d - 12)), Math.min(1, 5.5 - d)); // borda suave
-    b.set([255 * a, 140 * a, 124 * a, 255 * a].map(Math.round), (y * n + x) * 4); // azul, verde, vermelho, opacidade
+    const a = Math.max(0, Math.min(1, 2.5 - Math.abs(d - 12)), Math.min(1, (ouvindo ? 8 : 5.5) - d)); // borda suave
+    b.set([...(ouvindo && d < 9 ? [60 * a, 60 * a, 255 * a] : [255 * a, 140 * a, 124 * a]), 255 * a].map(Math.round), (y * n + x) * 4); // azul, verde, vermelho, opacidade
   }
   return nativeImage.createFromBitmap(b, { width: n, height: n, scaleFactor: 2 });
 }
 
 function criarBandeja() {
-  bandeja = new Tray(icone());
+  bandeja = new Tray(icone(false));
   bandeja.on('click', alternar);
   montarMenu();
 }
@@ -244,21 +288,24 @@ const modoReal = () => config.modoReal && panicoPronto;
 
 // Refeito a cada mudança, para o menu mostrar sempre a situação certa
 function montarMenu() {
-  const travada = trava.travada();
-  bandeja.setToolTip(travada ? 'Ultron: ações travadas' : 'Ultron');
+  const travada = trava.travada(), ouvindo = escuta.situacao === 'ligada', deOlho = ouvindo ? ', ouvindo sempre' : '';
+  bandeja.setImage(icone(ouvindo));
+  bandeja.setToolTip((travada ? 'Ultron: ações travadas' : 'Ultron') + deOlho);
   bandeja.setContextMenu(Menu.buildFromTemplate([
     { label: 'Abrir', click: () => mudar('barra') },
     { type: 'separator' },
     { label: modoReal() ? 'Modo real' : 'Modo simulado', enabled: false },
     travada ? { label: 'Destravar ações', click: destravar } : { label: 'Travar ações', click: panico },
+    { label: 'Ouvindo sempre', type: 'checkbox', checked: escuta.ligada, enabled: !!config.voz && !travada, click: () => { const frase = ouvirSempre(!escuta.ligada); if (estado !== 'escondido') paraTela({ tipo: 'frase', valor: frase }); } },
     { type: 'separator' },
     { label: 'Sair', click: () => app.quit() },
   ]));
 }
 
-// Pânico: só trava, nunca destrava. Apertar de novo não muda nada.
+// Pânico: só trava, nunca destrava. Apertar de novo não muda nada. Também desliga o "Ouvindo sempre".
 function panico() {
   paraTela({ tipo: 'silencio' });
+  if (escuta.ligada) ouvirSempre(false);
   if (trava.travada()) return;
   trava.travar();
   montarMenu();
@@ -294,7 +341,11 @@ ipcMain.on('estado', (e, nome) => { if (confiavel(e)) mudar(nome); });
 ipcMain.on('panico', (e) => { if (confiavel(e)) panico(); }); // só trava. Não existe pedido de destravar
 ipcMain.handle('acao', pedirAcao);
 function pedirAcao(e, nome, parametros) {
-  if (confiavel(e)) return acoes.pedir(nome, parametros);
+  if (confiavel(e)) {
+    const r = acoes.pedir(nome, parametros);
+    if (escuta.ligada && /correcao$/.test(String(nome))) Promise.resolve(r).then(vigiar, () => {}); // a palavra nova já vale como dica
+    return r;
+  }
   registrar('desconhecida', 'barrada');
   return { resultado: 'barrada', texto: 'Esse pedido não veio da minha tela.' };
 }
@@ -335,6 +386,10 @@ ipcMain.on('calar', (e, vez) => { if (confiavel(e)) voz?.mandar('calar', vez); }
 ipcMain.handle('ouvir', abrirMicrofone);
 function abrirMicrofone(e, vez) { return confiavel(e) && estado !== 'escondido' && !!voz?.mandar('ouvir', vez, correcoes.dicas()); }
 ipcMain.on('parar-de-ouvir', (e, vez) => { if (confiavel(e)) voz?.mandar('parar', vez); });
+ipcMain.handle('ouvir-sempre', trocarEscuta);
+function trocarEscuta(e, sim) { return confiavel(e) ? ouvirSempre(sim === true) : null; }
+ipcMain.handle('chamado-errado', chamadoErrado);
+function chamadoErrado(e, tipo) { return confiavel(e) && ['falsos', 'perdidos'].includes(tipo) ? chamados.contar(tipo) : null; }
 ipcMain.on('aviso-visto', dispensarAviso);
 function dispensarAviso(e, codigo) { if (confiavel(e)) avisos.dispensar(codigo); }
 ipcMain.on('noticia', abrirNoticia);
@@ -354,6 +409,9 @@ else {
     lembretes = criarLembretes({ vault: config.vault });
     preferencias = criarPreferencias({ vault: config.vault, copia: path.join(dados, 'Preferências do Ultron (anterior).md') });
     correcoes = criarCorrecoes({ arquivo: path.join(dados, 'correcoes.json') });
+    chamados = criarChamados({ arquivo: path.join(dados, 'chamados.json') });
+    escuta.arquivo = path.join(dados, 'ouvindo-sempre');
+    escuta.ligada = config.voz && !trava.travada() && fs.existsSync(escuta.arquivo);
     agenda = criarAgenda({ endereco: config.agenda });
     emails = criarEmails();
     avisos = criarAvisos({ lembretes, agenda, mostrar: mostrarAvisos });
@@ -396,4 +454,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };

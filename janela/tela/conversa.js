@@ -17,11 +17,15 @@
   - Falar "sim" confirma uma ação? Não. A confirmação é só por clique ou teclado.
   - Ele ouviu errado. E agora? Diga ou escreva "não falei X, falei Y", ou clique no lápis e conserte no campo. Ele refaz o pedido;
     o que já tinha feito não é desfeito. Na segunda correção igual, passa a trocar sozinho (ver corrigir.js e correcoes.js).
+  - E sem clicar? Ligue o "Ouvindo sempre" e diga "Ultron" em qualquer ponto da frase. Quem espera o nome é o voz/nome.py; aqui só chega
+    o texto. Depois da resposta, ele ouve mais 8 segundos sem o nome. "Ultron, para" cala. O ponto vermelho mostra que ele está ouvindo.
+  - Ele me chamou à toa, ou não veio? Diga "não te chamei" ou "te chamei e você não ouviu". Só soma os erros (ver chamados.js).
+  - Com uma pergunta de confirmação na tela, o que vale pela voz? Só "não" ou "cancela". O "sim" é no clique.
   - O que é "vez"? O número do pedido atual. Resposta com outro número é de um pedido antigo e é ignorada.
 */
 'use strict';
 const NAO_SEI = 'Ainda não sei fazer isso. Entendo de abrir o que está cadastrado, volume, mídia e print.';
-const voz = { pronta: false, ativa: false, vez: 0, texto: '', desde: 0, mic: '', ouvido: '', corrigindo: null }; // ouvido: o último pedido falado. corrigindo: { texto, campo }, com o lápis em uso. ativa: há resposta chegando, voz tocando ou microfone em uso. mic: '', 'abrindo', 'aberto' ou 'lendo'
+const voz = { pronta: false, ativa: false, vez: 0, texto: '', desde: 0, mic: '', ouvido: '', corrigindo: null, sempre: false, conversa: false, contexto: '' }; // sempre: "Ouvindo sempre" ligado. conversa: o último pedido veio pelo nome. contexto: o que você disse antes de chamar. ouvido: o último pedido falado. corrigindo: { texto, campo }, com o lápis em uso. ativa: há resposta chegando, voz tocando ou microfone em uso. mic: '', 'abrindo', 'aberto' ou 'lendo'
 const modoDaVoz = () => (ult.bruto ? 'bruto' : 'normal');
 
 function comecarVoz() { voz.vez++; voz.ativa = true; voz.texto = ''; voz.desde = Date.now(); ult.voz = 0; return voz.vez; }
@@ -69,6 +73,44 @@ async function cliqueNoMicrofone() {
   if (foi || vez !== voz.vez) return;
   terminarVoz();
   falar('Minha voz e meu ouvido não estão ligados. A instalação está no README.');
+}
+
+// ---- "Ouvindo sempre": o processo principal liga e desliga; aqui só aparece ----
+const CONVERSA = 9000; // ms que a barra espera antes de sumir: um pouco mais que os 8 segundos do voz/nome.py
+function mostrarSempre({ ligada, situacao, motivo }) {
+  const b = $('.sempre'), ouvindo = ligada && situacao === 'ligada';
+  voz.sempre = ligada;
+  corpo.classList.toggle('esperando', ouvindo);
+  b.setAttribute('aria-pressed', ligada); b.classList.toggle('falhou', ligada && !ouvindo);
+  b.title = !ligada ? 'Ouvindo sempre: desligado' : ouvindo ? 'Ouvindo sempre: diga Ultron' : situacao === 'pausada' ? 'Ouvindo sempre: pausado, há outro programa em tela cheia' : motivo || 'Ouvindo sempre: ligando';
+}
+async function cuidarDaEscuta(e) {
+  if (e.errou) {
+    const n = await window.ultron.chamadoErrado(e.errou).catch(() => null), quantos = n && n[e.errou];
+    voz.conversa = false;
+    return ir('falando', !n ? 'Não consegui anotar.' : e.errou === 'falsos' ? `Engano meu. ${quantos} hoje.` : `Anotado: não ouvi ${quantos} hoje.`); // só escrito: não puxa conversa
+  }
+  const frase = await window.ultron.ouvirSempre(e.ligar).catch(() => null);
+  ir('falando', frase || 'Não consegui mudar isso.');
+}
+// Dá para atender um chamado agora? No meio de outra coisa sua, como escrever um pedido, não.
+const escrevendo = () => { const c = document.activeElement; return !!c && c.tagName === 'INPUT' && c.type === 'text' && c.value !== ''; };
+const livre = () => !ocupado && !pendente && !voz.mic && !escrevendo();
+function chamado(m) {
+  if (!livre()) return;
+  if (m.desceu) desceuSozinha = true;
+  ir('ouvindo');
+}
+function pedidoPeloNome(m) {
+  if (pendente) { if (/^(?:nao|cancela|cancelar|deixa|deixa pra la)$/.test(semAcento(m.valor || '').replace(/[\s,.!?]+$/, ''))) responder(false); return; } // o "sim" é só no clique
+  if (!livre()) return;
+  if (m.erro) return ir('falando', m.erro);
+  if (!m.valor) return ir('ouvindo'); // só o nome: espera o resto
+  const desceu = desceuSozinha;
+  desceuSozinha = false; // senão o ouviu() já marcaria a hora de a barra sumir
+  voz.corrigindo = null; voz.contexto = typeof m.contexto === 'string' ? m.contexto : '';
+  ouviu({ valor: m.valor, certo: m.certo === true });
+  voz.contexto = ''; voz.conversa = true; desceuSozinha = desceu;
 }
 
 // ---- Correções. A conta e o arquivo ficam no processo principal ----
@@ -166,6 +208,7 @@ function ouviu(m) {
 }
 
 async function perguntarAoCerebro(texto) {
+  if (voz.contexto) texto = `${voz.contexto.slice(-600)} ${texto[0].toUpperCase()}${texto.slice(1)}`; // o assunto de antes entra como as primeiras frases
   ir('pensando');
   const vez = comecarVoz();
   const foi = await window.ultron.perguntar(vez, texto, modoDaVoz()).catch(() => false);
@@ -182,6 +225,12 @@ function mostrarResposta(mais) {
 
 window.ultron.aoVoz((m) => {
   if (m.tipo === 'pronto') { voz.pronta = true; return; }
+  if (m.tipo === 'escuta') return mostrarSempre(m);
+  if (m.tipo === 'frase') { if (!pendente) ir('falando', m.valor); return; }
+  if (m.tipo === 'chamou') return chamado(m);
+  if (m.tipo === 'pediu') return pedidoPeloNome(m);
+  if (m.tipo === 'desistiu') { if (ult.estado === 'ouvindo' && !voz.mic) ir('dormindo'); return; }
+  if (m.tipo === 'parou') { if (voz.ativa) ir('dormindo'); return; }
   if (m.tipo === 'silencio') { if (voz.ativa) ir('dormindo'); return; } // pânico
   if (m.tipo === 'caiu') {
     voz.pronta = false;

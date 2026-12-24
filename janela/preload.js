@@ -2,11 +2,11 @@
   Ponte entre a tela e o Electron. É a única porta que a página tem para fora.
 
   O que faz: oferece window.ultron com o mínimo: trocar o estado da janela, pedir o teclado, pedir uma
-  ação no PC, responder a uma confirmação, ler as medidas do PC, o clima, as notícias, a agenda, os e-mails, os lembretes, as preferências, as correções, os atalhos e o estilo de fala, abrir uma manchete, receber e dispensar avisos, saber quando o estado mudou e o que houve com um link clicado, perguntar ao cérebro, falar em voz alta, calar, e abrir e fechar o microfone.
+  ação no PC, responder a uma confirmação, ler as medidas do PC, o clima, as notícias, a agenda, os e-mails, os lembretes, as preferências, as correções, os atalhos e o estilo de fala, abrir uma manchete, receber e dispensar avisos, saber quando o estado mudou e o que houve com um link clicado, perguntar ao cérebro, falar em voz alta, calar, abrir e fechar o microfone, ligar o "Ouvindo sempre" e contar um chamado errado.
 
   Perguntas rápidas:
   - A tela consegue abrir programa ou ler arquivo por aqui? Não. Ela só pede, pelo nome da ação. O main.js
-    confere e decide. Só existem os vinte e quatro itens abaixo.
+    confere e decide. Só existem os vinte e oito itens abaixo.
   - E ouvir o som do microfone? Também não. Ela pede para abrir e recebe só o texto.
   - As áreas (segundo cérebro, escritório, dashboard) têm esta ponte? Não. Ela só existe na página principal.
   - Por que não entregar o ipcRenderer inteiro? Porque a página poderia mandar qualquer mensagem.
@@ -37,6 +37,8 @@ contextBridge.exposeInMainWorld('ultron', {
   calar: (vez) => ipcRenderer.send('calar', vez),
   ouvir: (vez) => ipcRenderer.invoke('ouvir', vez), // abre o microfone; devolve false se a voz não está ligada
   pararDeOuvir: (vez) => ipcRenderer.send('parar-de-ouvir', vez), // terminei de falar: fecha e transcreve. Para desistir, é o calar
+  ouvirSempre: (sim) => ipcRenderer.invoke('ouvir-sempre', sim), // espera o nome "Ultron"; devolve a frase para mostrar
+  chamadoErrado: (tipo) => ipcRenderer.invoke('chamado-errado', tipo), // 'falsos' ou 'perdidos'; só soma, sem guardar o que foi dito
   aoVoz: (fn) => { ipcRenderer.on('voz', (_e, m) => fn(m)); }, // texto, ação sugerida, volume e fim; o formato está em voz/servico.py
   // fn(nome, dados): dados traz o papel de parede, os nomes cadastrados, as rotinas (nome e frases) e onde a janela está dentro do monitor
   aoMudar: (fn) => { ipcRenderer.on('mudou', (_e, nome, dados) => fn(nome, dados)); },

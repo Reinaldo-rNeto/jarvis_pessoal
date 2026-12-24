@@ -63,7 +63,7 @@ pecasEmail.criarEmails = () => criarEmails({ anotar() {}, gmail: { buscar: async
 const vozFalsa = { ligada: false, mandadas: [], responder: null };
 require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada,
   mandar(tipo, id, texto, modo, comum, estilo) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum, estilo }); return vozFalsa.ligada; } }; };
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -81,7 +81,7 @@ async function perguntar(linha) { windows.stdin.write(linha + '\n'); return (awa
 const comTeclado = async (win) => (await perguntar('')) === String(win.getNativeWindowHandle().readInt32LE(0));
 let falhas = 0;
 // Normal: cerca de 1 minuto. Se algo travar, termina com falha em vez de esperar para sempre.
-setTimeout(() => { console.log('FALHA o teste passou de 180 s e foi encerrado'); app.exit(1); }, 180000);
+setTimeout(() => { console.log('FALHA o teste passou de 240 s e foi encerrado'); app.exit(1); }, 240000);
 function confere(nome, ok, extra = '') { if (!ok) falhas++; console.log(`${ok ? 'ok   ' : 'FALHA'} ${nome} ${extra}`); }
 async function foto(win, nome) {
   if (process.env.ULTRON_FOTOS) fs.writeFileSync(path.join(process.env.ULTRON_FOTOS, nome + '.png'), (await win.webContents.capturePage()).toPNG());
@@ -389,7 +389,7 @@ app.whenReady().then(async () => {
     }
     await lapis(true);
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,panico,teclado,acao,responder,saude,noticiasClima,agenda,emails,lembretes,preferencias,correcoes,atalhos,estilo,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,aoVoz,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,panico,teclado,acao,responder,saude,noticiasClima,agenda,emails,lembretes,preferencias,correcoes,atalhos,estilo,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,ouvirSempre,chamadoErrado,aoVoz,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.
@@ -548,6 +548,29 @@ app.whenReady().then(async () => {
     confere('uma área não lê o estilo', await lerEstilo({ sender: win.webContents, senderFrame: null }) === null);
     await js("document.querySelector('#sabe-fechar').click()"); mudar('barra'); await espera(400);
     await noMicrofone(); responde({ tipo: 'ouvi', erro: 'Não ouvi nada.' }); await espera(100); confere('erro do ouvido aparece escrito', await fala() === 'Não ouvi nada.');
+    // "Ouvindo sempre": começa desligado, liga pela tela, chama pelo nome, conversa, para e desliga com o pânico
+    const doNome = async (tipo, m = {}) => { vozFalsa.responder({ tipo, ...m }); await espera(150); }, sinal = () => js("getComputedStyle(document.querySelector('.barra .ouvir'),'::after').content"), guardada = () => fs.existsSync(path.join(dados, 'ouvindo-sempre'));
+    const numeros = () => Object.values(JSON.parse(fs.readFileSync(path.join(dados, 'chamados.json'), 'utf8')))[0];
+    confere('ouvindo sempre começa desligado', await js('voz.sempre') === false && !guardada() && await sinal() === 'none');
+    await doNome('chamou', { conversa: false }); confere('desligado, um chamado atrasado é ignorado', await estadoDele() !== 'ouvindo');
+    confere('uma área não liga a escuta nem conta chamado', await trocarEscuta({ sender: win.webContents, senderFrame: null }, true) === null && await chamadoErrado({ sender: win.webContents, senderFrame: null }, 'falsos') === null && !guardada());
+    confere('liga por pedido', /^Ouvindo/.test(await pedido('liga o ouvindo sempre')) && guardada() && vozFalsa.mandadas.some((m) => m.tipo === 'vigiar' && m.modo === true), await fala());
+    await doNome('escuta', { valor: 'ligada', motivo: '' }); confere('o ponto vermelho aparece na barra', await sinal() !== 'none'); await foto(win, 'barra-ouvindo-sempre');
+    mudar('escondido'); await espera(500); await doNome('chamou', { conversa: true }); confere('escondido, conversa sem o nome não o traz de volta', ver().estado === 'escondido');
+    await doNome('chamou', { conversa: false }); await espera(300); confere('o nome traz a barra de volta, sem pegar o teclado', ver().estado === 'barra' && await estadoDele() === 'ouvindo' && !await comTeclado(win));
+    await doNome('pediu', { valor: 'volume em 30', contexto: '', certo: true }); await espera(300); confere('pedido pelo nome segue como o escrito', /30%/.test(await fala()) && await js('voz.conversa') === true, await fala());
+    await js("ir('dormindo')"); await espera(1500); confere('a barra espera a conversa antes de sumir', ver().estado === 'barra');
+    await doNome('chamou', { conversa: true }); await doNome('pediu', { valor: 'E por que o céu é azul?', contexto: '', certo: true }); confere('depois da resposta, ouve sem o nome', ultima().tipo === 'pedir' && ultima().texto === 'E por que o céu é azul?', JSON.stringify(ultima()));
+    responde({ tipo: 'texto', valor: 'Por causa da luz.' }); await espera(100); await doNome('parou'); confere('"Ultron, para" cala', await js('voz.ativa') === false && await estadoDele() === 'dormindo');
+    await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: 'o que eu faço?', contexto: 'O deploy deu erro de novo.', certo: true }); confere('o assunto de antes vai junto para o cérebro', ultima().texto === 'O deploy deu erro de novo. O que eu faço?', ultima().texto); await esc();
+    await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: '', contexto: '', certo: true }); confere('só o nome: fica ouvindo, sem falar', await estadoDele() === 'ouvindo'); await doNome('desistiu'); confere('ninguém falou: volta a descansar', await estadoDele() === 'dormindo');
+    const antesDaDuvidaNome = vozFalsa.mandadas.length; await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: 'esse celular é ultra rápido', contexto: '', certo: false }); confere('sem certeza do nome, espera o Enter', vozFalsa.mandadas.length === antesDaDuvidaNome && await js("$('#cmd-barra').value") === 'esse celular é ultra rápido'); await js("$('#cmd-barra').value=''");
+    await js("perguntar({ texto: 'Bloquear a tela?', codigo: 'de-mentira', prazo: 15000 })"); await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: 'confirmo, sim', contexto: '', certo: true }); confere('a voz não confirma uma ação', await js('!!pendente') === true, await fala());
+    await doNome('pediu', { valor: 'cancela', contexto: '', certo: true }); confere('mas pode cancelar', await js('!!pendente') === false, await fala());
+    confere('"não te chamei" soma um engano', /1 hoje/.test(await pedido('não te chamei')) && numeros().falsos === 1 && numeros().chamados >= 5, JSON.stringify(numeros()));
+    mudar('cheia'); await espera(500); confere('na tela cheia, o botão fica aceso', await js("$('.sempre').getAttribute('aria-pressed')") === 'true'); await foto(win, 'cheia-ouvindo-sempre'); mudar('barra'); await espera(400);
+    panico(); await espera(200); confere('o pânico desliga a escuta', !guardada() && ultima().tipo !== 'pedir' && vozFalsa.mandadas.filter((m) => m.tipo === 'vigiar').at(-1).modo === false && await js('voz.sempre') === false && await sinal() === 'none');
+    confere('travado, não liga', /Destrave/.test(await pedido('liga o ouvindo sempre')) && !guardada()); destravar(); await espera(100); confere('destravar não liga sozinho', !guardada());
     await pedido('conta mais uma'); vozFalsa.ligada = false; vozFalsa.responder({ tipo: 'caiu' }); await espera(100);
     confere('se a voz cair, ele avisa e não fica preso', /^Perdi o fio/.test(await fala()) && await js('voz.pronta') === false);
     confere('a tela não teve erros com a voz', erros.length === 0, erros.join(' | '));

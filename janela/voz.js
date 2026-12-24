@@ -13,6 +13,7 @@
   - E se ele cair? Liga de novo sozinho. A espera cresce de 1 até 10 minutos.
   - Fechei o Ultron. Ele continua? Não. Sai junto, mesmo se o Ultron cair.
   - E o microfone? Quem abre é o Python, só com o "ouvir". A tela continua sem permissão de microfone (ver voz/ouvir.py).
+  - E o "Ouvindo sempre"? É o "vigiar": o Python passa a esperar o nome (ver voz/nome.py). Quem liga e desliga é o main.js.
   - Como desligo? "voz": false no config.json.
 */
 'use strict';
@@ -25,13 +26,15 @@ const estilos = require('./tela/estilos');
 const PASTA = path.join(__dirname, '..', 'voz');
 const MINUTO = 60000, ESPERA_MAX = 10 * MINUTO;
 const TEXTO_MAXIMO = 2000;
-const DO_SERVICO = ['pronto', 'origem', 'texto', 'acao', 'aviso', 'volume', 'acabou', 'ouvindo', 'transcrevendo', 'ouvi']; // o resto é ignorado
+const DO_SERVICO = ['pronto', 'origem', 'texto', 'acao', 'aviso', 'volume', 'acabou', 'ouvindo', 'transcrevendo', 'ouvi', 'escuta', 'chamou', 'pediu', 'desistiu', 'parou']; // o resto é ignorado
 
 // Monta a mensagem a partir do que a tela mandou, ou devolve null se algo não bater
 // No "ouvir", texto é a lista de palavras que você já corrigiu, ou nada
 // O estilo de fala só vai no "pedir", e só se estiver na lista
+// No "vigiar", texto também são as palavras corrigidas, e modo é true para ligar
 function montar(tipo, id, texto, modo, comum, estilo) {
   if (!Number.isSafeInteger(id)) return null;
+  if (tipo === 'vigiar') return { tipo, id, ligado: modo === true, ...(Array.isArray(texto) && texto.length && { dicas: texto.filter((d) => typeof d === 'string') }) };
   if (tipo === 'ouvir' && Array.isArray(texto) && texto.length) return { tipo, id, dicas: texto.filter((d) => typeof d === 'string') };
   if (['calar', 'ouvir', 'parar'].includes(tipo)) return { tipo, id };
   if (typeof texto !== 'string' || !texto.trim()) return null;
