@@ -31,6 +31,8 @@ PERGUNTAS RÁPIDAS
     Com --voz, o texto sai?    O da conversa comum vai para a Microsoft (voz William). O sensível usa o Faber, no PC.
     Uma nota pode dar ordens?  Não. Depois de ler um texto de fora, ação sugerida pelo modelo é descartada até
                                o /limpar. Pedidos diretos seus, pela regra local, continuam valendo.
+    E "fala mais curto"?        Quem entende e guarda é a janela, que manda só o nome do estilo. Aqui ele vira uma das
+                               instruções fixas de ESTILOS. No terminal, não há estilo.
     De onde vem o jeito de falar? De docs/personalidade-ultron.md.
 """
 import json
@@ -75,6 +77,20 @@ Use só os nomes e valores abaixo. Para conversa ou pergunta, não escreva ACAO.
 Se pedirem algo fora da lista, diga que não faz isso.
 {lista}
 Agora é {agora}."""
+
+
+# Estilos de fala que a janela pode pedir. Os nomes são os mesmos do janela/tela/estilos.js: um teste compara.
+# Vai no fim do prompt, porque o modelo pequeno do PC obedece mais ao que leu por último.
+ESTILOS = {
+    "curto": "Responda em uma frase só, curta e direta, sem comentário extra.",
+    "detalhado": "Explique mais: de cinco a oito frases, com o porquê e um exemplo.",
+    "simples": "Use palavras do dia a dia e frases curtas. Troque termo técnico por uma comparação simples.",
+    "sem_ironia": "Não use ironia, sarcasmo nem provocação. Seja direto e cordial.",
+}
+REGRA_DO_ESTILO = """
+
+ESTILO PEDIDO PELO USUÁRIO. Vale no lugar do tamanho e do tom descritos acima, e não muda nenhuma outra regra:
+{estilo}"""
 
 
 def ler_personalidade(arquivo=PERSONALIDADE):
@@ -211,6 +227,7 @@ class Cerebro:
         self.so_local = so_local
         self.personalidade = ler_personalidade()
         self.modo = "normal"
+        self.estilo = None       # um nome de ESTILOS, ou nada
         self.sigilo = True       # a resposta atual pode ter algo sensível? Na dúvida, sim
         self.fonte = None        # quem escreveu a resposta atual: regra, nuvem ou local
         self.sem_nuvem_ate = 0.0
@@ -227,6 +244,8 @@ class Cerebro:
             sistema = re.sub(r"\bReynas\b", "usuário", sistema)
         lista = acoes.lista_para_o_modelo(self.catalogo, nuvem)
         sistema += REGRAS_DE_ACAO.format(lista=lista, agora=datetime.now().strftime("%d/%m/%Y, %H:%M"))
+        if self.estilo:
+            sistema += REGRA_DO_ESTILO.format(estilo=ESTILOS[self.estilo])
         mensagens = [{"role": "system", "content": sistema}]
         for t in self.historico:
             if not (nuvem and t["sensivel"]):

@@ -370,11 +370,18 @@ class Acoes(unittest.TestCase):
         saida = subprocess.run(["node", "-e", codigo], cwd=pasta, capture_output=True, text=True, check=True, timeout=30)
         janela = json.loads(saida.stdout)
         for so_da_tela in ("concluir_lembrete", "adiar_lembrete", "guardar_correcao", "editar_correcao", "esquecer_correcao", "desfazer_correcao",
-                           "guardar_atalho", "esquecer_atalho", "desfazer_atalho"):
+                           "guardar_atalho", "esquecer_atalho", "desfazer_atalho", "guardar_estilo", "esquecer_estilo"):
             janela.pop(so_da_tela)
         daqui = {n: [["quando" if p == "em_minutos" else p for p in regras], confirma]
                  for n, (regras, confirma) in acoes.ACOES.items()}
         self.assertEqual(daqui, janela)
+
+    @unittest.skipUnless(shutil.which("node"), "sem Node")
+    def test_estilos_iguais_aos_da_janela(self):
+        pasta = Path(acoes.__file__).resolve().parent.parent / "janela"
+        saida = subprocess.run(["node", "-e", "console.log(JSON.stringify(Object.keys(require('./tela/estilos').ESTILOS)))"],
+                               cwd=pasta, capture_output=True, text=True, check=True, timeout=30)
+        self.assertEqual(sorted(cerebro.ESTILOS), sorted(json.loads(saida.stdout)))
 
 
 class Fala(unittest.TestCase):
@@ -415,6 +422,25 @@ class Fala(unittest.TestCase):
         corpo = rede.recebido["nuvem"][0][1]
         self.assertIn("MODO ATUAL: bruto", corpo["messages"][0]["content"])
         self.assertEqual(corpo["chat_template_kwargs"], {"enable_thinking": False})
+
+    def test_estilo_vai_para_a_nuvem_e_para_o_pc(self):
+        for estilo, instrucao in cerebro.ESTILOS.items():
+            with self.subTest(estilo):
+                rede = Rede()
+                c = criar(rede)
+                c.estilo = estilo
+                conversar(c, "por que o céu é azul")
+                conversar(c, "quanto eu devo no cartão")  # sensível: só o modelo do PC
+                for quem in ("nuvem", "local"):
+                    sistema = rede.recebido[quem][0][1]["messages"][0]["content"]
+                    self.assertEqual([i for i in cerebro.ESTILOS.values() if i in sistema], [instrucao])
+                    self.assertIn("MODO ATUAL: normal", sistema)  # o modo continua à parte
+
+    def test_sem_estilo_nada_muda_no_pedido(self):
+        rede = Rede()
+        conversar(criar(rede), "por que o céu é azul")
+        sistema = rede.recebido["nuvem"][0][1]["messages"][0]["content"]
+        self.assertNotIn("ESTILO", sistema)
 
     def test_conversa_lembra_so_as_ultimas_trocas(self):
         c = criar(Rede())

@@ -113,6 +113,16 @@ class Pedidos(unittest.TestCase):
         j.esperar(1)
         self.assertEqual(j.c.modo, "bruto")
 
+    def test_estilo_vem_da_janela_e_vale_so_para_aquele_pedido(self):
+        rede = Rede()
+        j = Janela(rede)
+        # o último de cada par é o que deve valer; nome fora da lista ou de outro tipo é ignorado
+        for id_, (mandado, vale) in enumerate([("curto", "curto"), (None, None), ("pirata", None), (["curto"], None), ("sem_ironia", "sem_ironia")], 1):
+            with self.subTest(mandado):
+                j.mandar("pedir", id_, "por que o céu é azul?", estilo=mandado)
+                j.esperar(id_)
+                self.assertEqual(j.c.estilo, vale)
+
     def test_erro_inesperado_avisa_e_o_servico_continua(self):
         j = Janela()
         certo, j.c.responder = j.c.responder, lambda texto: 1 / 0

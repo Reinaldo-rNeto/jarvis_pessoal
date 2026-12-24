@@ -4,7 +4,8 @@ Serviço de voz: liga o cérebro e a fala do Ultron à janela, por um canal dire
 O QUE FAZ
     A janela abre este programa e conversa com ele pela entrada e pela saída padrão, uma linha de JSON por vez.
     Recebe da janela:
-      {"tipo": "pedir", "id": 1, "texto": "...", "modo": "normal"}                  pergunta para o cérebro
+      {"tipo": "pedir", "id": 1, "texto": "...", "modo": "normal"}                  pergunta para o cérebro; pode ter
+                                                                                    "estilo": "curto" (ver cerebro.py)
       {"tipo": "falar", "id": 2, "texto": "...", "modo": "normal", "comum": false}  frase pronta da janela
       {"tipo": "calar", "id": 3}                                                    silêncio, e esquece a resposta
       {"tipo": "ouvir", "id": 4, "dicas": ["Docker"]}                               abre o microfone; dicas é opcional
@@ -143,7 +144,10 @@ class Servico:
             elif m["tipo"] == "ouvir":
                 self.ouvido.ouvir(self.id, limpar_dicas(m.get("dicas")))
             elif m["tipo"] == "pedir":
-                self.perguntas.put((self.id, texto[:TEXTO_MAXIMO], modo))
+                estilo = m.get("estilo")
+                if not isinstance(estilo, str) or estilo not in cerebro.ESTILOS:  # só nome da lista
+                    estilo = None
+                self.perguntas.put((self.id, texto[:TEXTO_MAXIMO], modo, estilo))
             else:
                 self._falar(texto[:TEXTO_MAXIMO], modo, m.get("comum") is True)
 
@@ -159,11 +163,11 @@ class Servico:
     def _pensar(self):
         """Um pedido por vez, em outra linha, para continuar ouvindo a janela enquanto o modelo responde."""
         while True:
-            id_, texto, modo = self.perguntas.get()
+            id_, texto, modo, estilo = self.perguntas.get()
             try:
                 if id_ != self.id:
                     continue
-                self.c.modo = modo
+                self.c.modo, self.c.estilo = modo, estilo
                 eventos = por_palavra(fala.acompanhar(self.c, self.c.responder(texto), VozDoPedido(self, id_)))
                 for tipo, valor in eventos:
                     extra = {"falado": valor in fala.AVISOS_FALADOS} if tipo == "aviso" else {}
