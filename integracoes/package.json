@@ -2,8 +2,8 @@
   "name": "ultron-integracoes",
   "version": "0.1.0",
   "private": true,
-  "description": "Contas externas do Ultron (Spotify), sem dependências",
+  "description": "Contas externas do Ultron (Spotify e Gmail), sem dependências",
   "scripts": {
-    "test": "node --test tests/test_cofre.js tests/test_rede.js tests/test_login.js tests/test_spotify.js"
+    "test": "node --test tests/test_cofre.js tests/test_rede.js tests/test_login.js tests/test_spotify.js tests/test_resumo.js tests/test_gmail.js"
   }
 }
