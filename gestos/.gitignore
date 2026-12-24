@@ -1,0 +1,11 @@
+# MediaPipe e modelo de mãos: baixados por "npm run baixar", nunca versionados
+vendor/
+
+# calibração da minha mão e medições: ficam só neste PC
+calibracao*.json
+resultados/
+
+# instruções de ferramentas de IA
+.claude/
+CLAUDE.md
+CLAUDE.local.md

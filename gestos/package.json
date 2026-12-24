@@ -1,0 +1,13 @@
+{
+  "name": "ultron-gestos",
+  "version": "0.1.0",
+  "description": "Controle do Ultron com as mãos pela webcam, tudo no PC",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "baixar": "node baixar.js",
+    "start": "node servidor.js",
+    "test": "node --test \"testes/*.test.js\""
+  },
+  "engines": { "node": ">=22" }
+}

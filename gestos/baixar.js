@@ -1,0 +1,85 @@
+/*
+  Baixa uma vez o MediaPipe e o modelo de mãos para a pasta vendor/. Depois disso, nada mais usa a internet.
+
+  Como usar, na pasta gestos:
+    npm run baixar
+
+  Perguntas rápidas:
+  - Por que a versão 0.10.35 e não a mais nova? Da 1.0.0 em diante o MediaPipe envia métricas de uso ao Google.
+    A 0.10.35 não tem esse código. Não atualizar sem conferir isso de novo.
+  - Como sei que o arquivo é o certo? O hash esperado está escrito aqui. Se vier diferente, nada é gravado.
+  - Licenças? Apache 2.0 nos dois.
+  - Rodar de novo faz mal? Não: arquivo já baixado e correto é mantido.
+*/
+import fs from 'node:fs';
+import path from 'node:path';
+import zlib from 'node:zlib';
+import { createHash } from 'node:crypto';
+import { pathToFileURL } from 'node:url';
+
+const VENDOR = path.join(import.meta.dirname, 'vendor');
+const PACOTE = {
+  nome: 'MediaPipe 0.10.35',
+  url: 'https://registry.npmjs.org/@mediapipe/tasks-vision/-/tasks-vision-0.10.35.tgz',
+  algoritmo: 'sha512',
+  hash: 'HOvadwVRE6JC+45nyYhmnywnr5h/J8KZvOeUNVOG9q/0875pZgItznFB9bRTvLc264YSJqiZ1NsIpCStJw/egg==',
+};
+const MODELO = {
+  nome: 'Modelo de mãos',
+  url: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+  algoritmo: 'sha256',
+  hash: Buffer.from('fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1', 'hex').toString('base64'),
+};
+// Do pacote, só o que a página usa
+const DO_PACOTE = {
+  'package/vision_bundle.mjs': 'vision_bundle.mjs',
+  'package/wasm/vision_wasm_internal.js': 'vision_wasm_internal.js',
+  'package/wasm/vision_wasm_internal.wasm': 'vision_wasm_internal.wasm',
+};
+
+export const confere = (dados, { algoritmo, hash }) => createHash(algoritmo).update(dados).digest('base64') === hash;
+
+async function baixar(item) {
+  console.log(`Baixando: ${item.nome}`);
+  const r = await fetch(item.url);
+  if (!r.ok) throw new Error(`${item.nome}: o servidor respondeu ${r.status}`);
+  const dados = Buffer.from(await r.arrayBuffer());
+  if (!confere(dados, item)) throw new Error(`${item.nome}: o hash não bate. Nada foi gravado.`);
+  return dados;
+}
+
+// Lê o .tar na memória. Cada arquivo é um cabeçalho de 512 bytes (nome no 0, tamanho em octal no 124) e o conteúdo.
+export function* arquivosDoTar(tar) {
+  for (let i = 0; i + 512 <= tar.length && tar[i]; ) {
+    const nome = tar.toString('utf8', i, i + 100).split('\0')[0];
+    const tamanho = parseInt(tar.toString('utf8', i + 124, i + 136), 8);
+    yield [nome, tar.subarray(i + 512, i + 512 + tamanho)];
+    i += 512 + Math.ceil(tamanho / 512) * 512;
+  }
+}
+
+// Grava com nome provisório e troca no fim: queda no meio não deixa arquivo pela metade
+function gravar(nome, dados) {
+  const destino = path.join(VENDOR, nome);
+  fs.writeFileSync(destino + '.tmp', dados);
+  fs.renameSync(destino + '.tmp', destino);
+  console.log(`  ${nome} (${(dados.length / 1e6).toFixed(1)} MB)`);
+}
+
+async function principal() {
+  fs.mkdirSync(VENDOR, { recursive: true });
+  const modelo = path.join(VENDOR, 'hand_landmarker.task');
+  if (fs.existsSync(modelo) && confere(fs.readFileSync(modelo), MODELO)) console.log('Modelo de mãos já baixado.');
+  else gravar('hand_landmarker.task', await baixar(MODELO));
+
+  if (Object.values(DO_PACOTE).every((n) => fs.existsSync(path.join(VENDOR, n)))) console.log('MediaPipe já baixado.');
+  else {
+    const tar = zlib.gunzipSync(await baixar(PACOTE));
+    for (const [nome, dados] of arquivosDoTar(tar)) if (Object.hasOwn(DO_PACOTE, nome)) gravar(DO_PACOTE[nome], dados);
+  }
+  console.log('Pronto. Agora: npm start');
+}
+
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
+  principal().catch((e) => { console.error(e.message); process.exitCode = 1; });
+}
