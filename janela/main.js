@@ -35,6 +35,8 @@
   - E os lembretes? Ficam numa nota do vault, pelo lembretes.js. Anotar é uma ação da lista, então o pânico também segura.
   - Ele aparece sozinho? Só para avisar de um lembrete na hora ou de um compromisso 10 minutos antes, pelo avisos.js. A barra
     desce sem pegar o teclado. Por causa disso, a agenda é lida também com o Ultron escondido; clima e notícias, não.
+  - E as rotinas? São vários passos numa ação só, cadastrados no config.json e rodados pelo acoes.js. A tela só sabe o nome e
+    as frases; o pânico para no meio.
   - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
     Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
@@ -177,7 +179,7 @@ function mudar(novo) {
   estado = novo;
   if (novo === 'escondido') { acoes.esquecer(); avisos.dispensarTodos(); } // ninguém confirma o que não está vendo; e esconder cala os avisos
   const m = medidas(novo, tela), b = tela.bounds;
-  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
+  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), rotinas: acoes.rotinas(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
   if (novo === 'escondido') { // espera a tela sair de cena; se mudar de ideia no meio, não some
     setTimeout(() => { if (estado === 'escondido' && !win.isDestroyed()) win.hide(); }, SAIDA);
     return;

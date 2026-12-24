@@ -32,7 +32,7 @@
   - E os lembretes? Ficam na nota pessoal/Lembretes.md do vault. No painel têm uma caixinha e saem no "Feito" do aviso ou quando você marca na nota.
   - Chegaram vários avisos juntos? Aparece um por vez. Pedir outra coisa não perde o aviso: ele volta depois da resposta.
   - Clicar numa manchete faz o quê? Abre a matéria no navegador, e o Ultron vira barra.
-  - O que fica guardado? O modo e a instabilidade, no armazenamento da própria janela.
+  - O que fica guardado? O modo, a instabilidade e a vez do comentário do bom dia, no armazenamento da própria janela.
 */
 'use strict';
 const $ = (s) => document.querySelector(s), corpo = document.body, raiz = document.documentElement;
@@ -46,6 +46,7 @@ const FRASES = {
   bruto: { dormindo: 'Estou aqui.', ouvindo: 'Fala.', pensando: 'Um segundo.', falando: 'Feito.', confirmar: 'Preciso da sua confirmação.', mudo: 'Não estou ouvindo.' },
 };
 let cadastro = []; // nomes e apelidos do que está no config.json, sem os caminhos
+let rotinas = []; // { id, nome, frases } de cada rotina, sem os passos
 let janela = 'escondido', papelAtual = null, temPapel = false, calar, sumir;
 let pendente = null; // a pergunta aberta: { codigo, relogio }
 let avisos = [], naTela = null, desceuSozinha = false; // avisos por responder, o que está à vista e se a barra só desceu por causa deles
@@ -65,7 +66,7 @@ function ir(estado, texto, aviso = null) {
   corpo.classList.toggle('quieto', estado === 'dormindo'); // com uma área aberta, a fala sai da frente
   raiz.style.setProperty('--cor', estado === 'confirmar' ? '#ffb03a' : estado === 'mudo' ? '#a5a7b3' : ult.bruto ? '#ff5a4b' : '#8c92ff');
   if (estado === 'dormindo' && desceuSozinha) { desceuSozinha = false; sumirDepois(300); } // respondeu tudo: a barra volta para onde estava
-  if (estado === 'falando') calar = setTimeout(() => ir('dormindo'), area ? 4500 : 6000);
+  if (estado === 'falando') calar = setTimeout(() => ir('dormindo'), area ? 4500 : Math.max(6000, (texto || '').length * 80)); // frase longa, como a do bom dia, fica mais tempo
 }
 const falar = (texto) => ir('falando', texto);
 
@@ -133,6 +134,26 @@ async function contarAgenda() {
   ir('pensando');
   const a = await lerAgenda();
   if (ult.estado === 'pensando') falar(fraseDaAgenda(a));
+}
+
+// ---- Rotinas e bom dia ----
+const rodarRotina = (rotina) => window.ultron.acao('rodar_rotina', { rotina }).catch(() => ({ resultado: 'falhou', texto: 'Não consegui rodar a rotina. Tente de novo.' }));
+async function contarRotina(id) {
+  ir('pensando');
+  const r = await rodarRotina(id);
+  if (!pendente) falar(r.texto); // se já há uma pergunta na tela, ela não é apagada
+}
+// Abre a tela cheia, onde estão os painéis, e resume o dia. id: rotina que usa a mesma frase, ou null.
+async function contarDia(cumprimento, id) {
+  ir('pensando');
+  if (area) fecharArea(true); // os painéis ficam atrás da área
+  if (janela !== 'cheia') window.ultron.estado('cheia');
+  const [fora, agenda, lembretes, rotina] = await Promise.all([lerFora(), lerAgenda(), lerLembretes(), id && rodarRotina(id)]);
+  escreverFora(fora); escreverAgenda(agenda, lembretes);
+  if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
+  const vez = Number(guardado('ultron-vez')) || 0;
+  gravar('ultron-vez', vez + 1);
+  falar(dia.fraseDoDia(cumprimento, { clima: fora && fora.clima, agenda, lembretes }, { bruto: ult.bruto, vez, rotina }));
 }
 
 // ---- Lembretes: aqui só se entende o pedido. Quem grava é o processo principal ----
@@ -215,6 +236,10 @@ function pedir(texto) {
   const quando = incompleto && Date.now() < incompleto.ate ? lembrar.entenderQuando(t) : null;
   const lembrete = quando ? { ...quando, texto: incompleto.texto } : lembrar.entenderLembrete(texto, t);
   if (lembrete) return cuidarDoLembrete(lembrete);
+  // A frase de uma rotina foi escolhida por você, então vale mais que os pedidos daqui para baixo
+  const cumprimento = dia.entenderCumprimento(t), rotina = entenderRotina(t, rotinas);
+  if (cumprimento) return contarDia(cumprimento, rotina);
+  if (rotina) return contarRotina(rotina);
   if (/\bmodo (normal|padrao)\b|\b(sai|sair|desativ\w*|deslig\w*|tira\w*)\b.*\bbrut/.test(t)) return trocarModo(false);
   if (/\bmodo brut/.test(t)) return trocarModo(true);
   const num = t.match(/instabilidade\D*(\d{1,3})/), mais = /mais instavel|mais agitado|menos calmo/.test(t), menos = /mais calmo|menos instavel|mais estavel|se acalma/.test(t);
@@ -254,7 +279,7 @@ async function vestirPapel(versao) {
 // ---- A janela mudou: escondido, barra, painel (barra alta) ou cheia ----
 window.ultron.aoMudar((nome, m) => {
   janela = nome;
-  cadastro = m.cadastro;
+  cadastro = m.cadastro; rotinas = m.rotinas;
   vestirPapel(m.papel);
   corpo.classList.toggle('visivel', nome !== 'escondido');
   if (nome === 'painel') return;            // quem pediu o painel foi a própria animação

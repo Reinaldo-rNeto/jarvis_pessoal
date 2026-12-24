@@ -25,7 +25,7 @@ contextBridge.exposeInMainWorld('ultron', {
   abrirNoticia: (link) => ipcRenderer.send('noticia', String(link)), // só vale link de manchete que veio daqui
   avisoVisto: (codigo) => ipcRenderer.send('aviso-visto', codigo), // o "Ok" de um compromisso. "Feito" e "Adiar" são ações
   aoAvisar: (fn) => { ipcRenderer.on('avisos', (_e, lista, desceu) => fn(lista, desceu)); }, // a lista inteira, a cada mudança; o formato está em avisos.js
-  // fn(nome, dados): dados traz o papel de parede, os nomes cadastrados e onde a janela está dentro do monitor
+  // fn(nome, dados): dados traz o papel de parede, os nomes cadastrados, as rotinas (nome e frases) e onde a janela está dentro do monitor
   aoMudar: (fn) => { ipcRenderer.on('mudou', (_e, nome, dados) => fn(nome, dados)); },
   aoLink: (fn) => { ipcRenderer.on('link', (_e, nome, abriu) => fn(nome, abriu)); }, // nome vazio: link barrado
 });

@@ -24,7 +24,9 @@ app.setPath('pictures', dados); // o print do teste vai para a pasta temporária
 // propósito em uma parte, para provar que o pânico segura. Precisa vir antes do main.js.
 const regras = require('../regras'), { medidas } = regras;
 const vault = path.join(dados, 'vault'), notaDosLembretes = path.join(vault, 'pessoal', 'Lembretes.md'); fs.mkdirSync(path.dirname(notaDosLembretes), { recursive: true }); // vault de mentira
-regras.lerConfig = () => ({ ...regras.PADRAO, aviso: '', observadores: false, vault, programas: { spotify: { nome: 'Spotify', apelidos: [], caminho: 'C:\\nao-existe\\Spotify.exe', argumentos: [] } } });
+regras.lerConfig = () => ({ ...regras.PADRAO, aviso: '', observadores: false, vault, programas: { spotify: { nome: 'Spotify', apelidos: [], caminho: 'C:\\nao-existe\\Spotify.exe', argumentos: [] } },
+  sites: { github: { nome: 'GitHub', apelidos: [], endereco: 'https://github.com/' } }, // o openExternal lá de cima só anota
+  rotinas: { foco: { nome: 'Modo foco', frases: ['modo foco'], passos: [{ acao: 'abrir_programa', programa: 'spotify' }, { acao: 'abrir_site', site: 'github' }] }, manha: { nome: 'Manhã', frases: ['bom dia'], passos: [{ acao: 'abrir_site', site: 'github' }] } } });
 // Um clique seu no "Sim" durante o teste não pode bloquear nem suspender o PC: aqui essas duas ações só fingem.
 const pecas = require('../executores'), { criarExecutores } = pecas;
 pecas.criarExecutores = (o) => ({ ...criarExecutores(o), bloquear_tela: async () => 'Bloqueio de mentira.', suspender: async () => 'Suspensão de mentira.' });
@@ -132,8 +134,9 @@ app.whenReady().then(async () => {
     const fala = () => js("document.querySelector('#txt').textContent"), pedido = async (t) => { await js(`void pedir(${JSON.stringify(t)})`); await espera(250); return fala(); };
     confere('desligar o PC é recusado', /não faço/.test(await pedido('desliga o pc')));
     confere('volume no modo simulado', /^Simulado: eu aumentaria/.test(await pedido('aumenta o volume')), await fala());
+    confere('rotina no modo simulado', await pedido('ultron, modo foco') === 'Simulado: eu rodaria Modo foco (2 passos).' && !abertos.length, await fala());
     confere('programa sem cadastro é avisado', /config\.json/.test(await pedido('abre o photoshop')));
-    confere('a tela não recebe caminhos', await js("cadastro.length===1&&!/exe|:/i.test(cadastro.map((c)=>Object.values(c).join()).join())"));
+    confere('a tela não recebe caminhos', await js("cadastro.length===2&&rotinas.length===2&&!rotinas.some((r)=>r.passos)&&!/exe|:/i.test(cadastro.map((c)=>Object.values(c).join()).join())"));
     confere('ação fora da lista é barrada', await js("window.ultron.acao('desligar',{}).then((r)=>r.resultado==='barrada')"));
     const area = win.webContents.mainFrame.frames.find((f) => f.url.startsWith('ultron://dashboard/'));
     confere('pedido vindo de uma área é barrado', !!area && pedirAcao({ sender: win.webContents, senderFrame: area }, 'tirar_print', {}).resultado === 'barrada');
@@ -172,6 +175,11 @@ app.whenReady().then(async () => {
     confere('responde da barra, sem abrir a tela cheia', await ate(async () => await fala() === 'Está chovendo agora.', 1500) && ver().estado === 'barra', await fala());
     await js("void pedir('o que tenho hoje?')");
     confere('responde a agenda da barra', await ate(async () => await fala() === '5 hoje. 23:59: Gravar vídeo.', 1500) && ver().estado === 'barra', await fala());
+    await js("void pedir('boa tarde')");
+    confere('boa tarde abre a tela cheia com o resumo', await ate(async () => /^Boa tarde\. Hoje: 5 compromissos e 1 lembrete\. 28 °C, .+\.$/.test(await fala()), 2000) && ver().estado === 'cheia' && await texto('#graus') === '28°', await fala());
+    await espera(500); await foto(win, 'cheia-boa-tarde');
+    confere('a frase do resumo não encosta no rodapé', await js("document.querySelector('#txt').getBoundingClientRect().bottom<=document.querySelector('.pe').getBoundingClientRect().top"));
+    mudar('barra'); await espera(400);
     await js("void pedir('quais as notícias?')");
     confere('as notícias abrem a tela cheia', await ate(() => ver().estado === 'cheia', 1500) && await ate(async () => await fala() === 'As notícias estão na tela.', 1500), await fala());
     const antes = buscas; caiu = true; horaFalsa = 40 * 60000; await js('Promise.all([mostrarFora(),mostrarAgenda()])');
@@ -182,6 +190,13 @@ app.whenReady().then(async () => {
     confere('com o pânico nada executa, nem no modo real', /travadas/.test(await pedido('abre o spotify')) && await js('!ocupado'), await fala());
     destravar(); // o Spotify de mentira não existe: a falha prova que o pedido chegou a quem abre de verdade
     confere('no modo real tenta abrir, e avisa que não conseguiu', /^Não consegui/.test(await pedido('abre o spotify')) && await js('!ocupado'), await fala());
+    abertos.length = 0;
+    confere('rotina: um passo falha, o outro segue', await ate(async () => { if (!abertos.length) await pedido('modo foco'); return await fala() === 'Modo foco: 1 de 2. Falhou: Spotify.'; }, 2000) && abertos.join() === 'https://github.com/', await fala());
+    abertos.length = 0; await js("void pedir('bom dia')");
+    confere('bom dia roda junto a rotina com essa frase', await ate(async () => /^Bom dia\. Hoje: /.test(await fala()), 2000) && abertos.join() === 'https://github.com/' && ver().estado === 'cheia', await fala());
+    panico(); await js("void pedir('bom dia')");
+    confere('com o pânico, o bom dia só informa', await ate(async () => /Ações travadas\. Destrave na bandeja\.$/.test(await fala()), 2000) && abertos.length === 1, await fala());
+    destravar(); abertos.length = 0;
     // Print de verdade: a tela do Ultron fica toda rosa e nenhum ponto rosa pode sair na imagem
     await js("(()=>{const d=document.createElement('div');d.id='rosa';d.style.cssText='position:fixed;inset:0;z-index:99999;background:#ff00ff';document.body.append(d)})()"); await espera(400);
     await js("void pedir('tira um print')");
