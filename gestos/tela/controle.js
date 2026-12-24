@@ -1,18 +1,21 @@
 /*
-  Liga os gestos à página: mostra a atenção, o que cada gesto pediria, o pânico e a calibração, e avisa o holograma.
+  Liga os gestos à página: mostra a atenção, o que cada gesto pediria, o pânico, a calibração e a medição, e avisa o holograma.
 
   Como usar:
-    const controle = criarControle({ objetos, holograma });   // holograma: função que devolve o desenho, ou undefined
+    const controle = criarControle({ objetos, holograma, aoGesto });   // holograma: função que devolve o desenho, ou undefined
+                                                                      // aoGesto: recebe cada gesto; é a saída para a janela do Ultron
     controle.mudar(true);                              // câmera ligou; false quando desligar
-    controle.quadro(maos, agora, largura / altura);    // a cada quadro da câmera
+    controle.quadro(maos, agora, largura / altura, ambiente);   // a cada quadro da câmera; ambiente: ver medicao.js
 
   Perguntas rápidas:
-  - Algum gesto executa algo no PC? Não. A página só escreve "Pediria ...".
+  - Algum gesto executa algo no PC? Não. A página só escreve "Pediria ...". Dentro da janela do Ultron, quem decide é ela.
   - Como destravar depois do pânico? Só no botão. Desligar a câmera não destrava.
-  - Os gestos valem durante a calibração? Não. Ela só mede a mão.
+  - Os gestos valem durante a calibração ou a medição? Não. Elas só medem, e nada sai pelo aoGesto.
+  - Parei a medição no meio. Perdi? Não. O que já foi medido aparece no resultado, também se a câmera desligar.
 */
 import { abrirAjuste, criarCalibracao, guardarAjuste } from './calibracao.js';
 import { criarGestos } from './gestos.js';
+import { criarMedicao, escreverResultado } from './medicao.js';
 import { criarPedidos } from './pedidos.js';
 
 const DICA = 'Abra uma mão e segure parada para começar';
@@ -22,9 +25,11 @@ const $ = (s) => document.querySelector(s);
 // Só mexe na página quando o texto muda, para o leitor de tela não repetir a cada quadro
 const escrever = (el, texto) => { if (el.textContent !== texto) el.textContent = texto; };
 
-export function criarControle({ objetos, holograma }) {
+export function criarControle({ objetos, holograma, aoGesto = () => {} }) {
   const pedido = $('#pedido'), barra = $('#atencao'), lista = $('#pedidos'), calibrar = $('#calibrar'), destravar = $('#destravar'), nota = $('#ajuste');
+  const medir = $('#medir'), quadroResultado = $('#resultado'), copiar = $('#copiar');
   const salvo = abrirAjuste(), gestos = criarGestos(salvo.ajuste, brincar), pedidos = criarPedidos();
+  let ajuste = salvo.ajuste, medicao = null;
   let ligada = false, calibracao = null, recado = { texto: '', ate: 0 }, anterior = null;
   escrever(nota, salvo.calibrado ? 'Calibrado para a sua mão' : 'Usando as medidas padrão. Calibre para acertar mais.');
 
@@ -41,19 +46,22 @@ export function criarControle({ objetos, holograma }) {
     document.body.classList.toggle('travado', travado);
     holograma()?.travar(travado);
     destravar.hidden = !travado;
-    calibrar.disabled = !ligada || travado;
+    calibrar.disabled = !ligada || travado || Boolean(medicao);
+    medir.disabled = !ligada || travado || Boolean(calibracao);
+    escrever(medir, medicao ? 'Parar medição' : 'Medir os gestos (12 minutos)');
     escrever(calibrar, calibracao ? 'Cancelar calibração' : 'Calibrar para a minha mão');
-    barra.value = calibracao ? 0 : atento;
+    barra.value = calibracao || medicao ? 0 : atento;
     if (travado) escrever(pedido, 'Pânico: tudo travado. Para voltar, clique em Destravar.');
     else if (!ligada) escrever(pedido, '');
     else if (agora < recado.ate) escrever(pedido, recado.texto);
-    else if (!calibracao) escrever(pedido, atento ? 'Atenção: pode fazer o gesto' : DICA);
+    else if (!calibracao && !medicao) escrever(pedido, atento ? 'Atenção: pode fazer o gesto' : DICA);
   }
 
   // Girar e zoom mandam vários avisos por gesto: na lista, os seguidos ocupam uma linha só
   function registrar(evento, agora) {
     const { acao, texto } = pedidos.traduzir(evento);
     holograma()?.evento(evento);
+    aoGesto(evento);
     if (evento.tipo === 'panico') objetos.soltar();
     recado = { texto, ate: agora + FICA };
     const continua = evento.tipo === anterior && (evento.tipo === 'girar' || evento.tipo === 'zoom');
@@ -65,24 +73,44 @@ export function criarControle({ objetos, holograma }) {
     while (lista.children.length > ULTIMOS) lista.lastElementChild.remove();
   }
 
-  function medir(maos, agora, proporcao) {
+  function calibrarQuadro(maos, agora, proporcao) {
     const r = calibracao.quadro(maos, agora, proporcao);
     if (!r.pronto && !r.erro) { recado = { texto: r.texto, ate: agora + FICA }; return; }
     calibracao = null;
     recado = { texto: r.erro ?? 'Calibração pronta', ate: agora + FICA_CALIBRACAO };
     if (r.erro) return;
-    gestos.ajustar(r.ajuste);
+    ajuste = r.ajuste;
+    gestos.ajustar(ajuste);
     escrever(nota, guardarAjuste(r.ajuste) ? 'Calibrado para a sua mão' : 'Calibrado, mas o navegador não deixou guardar. Vale até fechar a página.');
   }
 
-  function quadro(maos, agora, proporcao) {
-    if (calibracao) medir(maos, agora, proporcao);
+  function medirQuadro(maos, agora, proporcao, ambiente) {
+    const r = medicao.quadro(maos, agora, proporcao, ambiente);
+    recado = { texto: r.texto, ate: agora + FICA };
+    if (r.pronto) recomecar();
+  }
+  function mostrarResultado(resultado) {
+    quadroResultado.hidden = false;
+    quadroResultado.querySelector('ul').replaceChildren(...escreverResultado(resultado).map(({ texto, bom }) => {
+      const li = document.createElement('li');
+      li.textContent = texto;
+      if (bom !== null) li.className = bom ? 'bom' : 'ruim';
+      return li;
+    }));
+    escrever(copiar, 'Copiar resultado');
+  }
+
+  function quadro(maos, agora, proporcao, ambiente) {
+    if (medicao) medirQuadro(maos, agora, proporcao, ambiente);
+    else if (calibracao) calibrarQuadro(maos, agora, proporcao);
     else for (const evento of gestos.quadro(maos, agora, proporcao)) registrar(evento, agora);
     mostrar(agora);
   }
 
   // Começar, cancelar ou desligar a câmera sempre parte do zero; o pânico continua valendo
-  function recomecar(nova = null) {
+  function recomecar(nova = null, novaMedicao = null) {
+    if (medicao) mostrarResultado(medicao.resultado());
+    medicao = novaMedicao;
     calibracao = nova;
     recado = { texto: '', ate: 0 };
     anterior = null;
@@ -93,6 +121,11 @@ export function criarControle({ objetos, holograma }) {
   }
 
   calibrar.addEventListener('click', () => recomecar(calibracao ? null : criarCalibracao()));
+  medir.addEventListener('click', () => recomecar(null, medicao ? null : criarMedicao(ajuste)));
+  copiar.addEventListener('click', async () => {
+    const texto = [...quadroResultado.querySelectorAll('li')].map((li) => li.textContent).join('\n');
+    try { await navigator.clipboard.writeText(texto); escrever(copiar, 'Copiado'); } catch { escrever(copiar, 'Não deu para copiar. Selecione o texto.'); }
+  });
   destravar.addEventListener('click', () => { gestos.destravar(); recomecar(); });
   mostrar(performance.now());
   return { quadro, mudar(nova) { ligada = nova; recomecar(); } };

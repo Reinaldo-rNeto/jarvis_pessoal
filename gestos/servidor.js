@@ -33,6 +33,8 @@ const ARQUIVOS = {
   '/mao.js': ['tela/mao.js', JS],
   '/pedidos.js': ['tela/pedidos.js', JS],
   '/calibracao.js': ['tela/calibracao.js', JS],
+  '/medicao.js': ['tela/medicao.js', JS],
+  '/ponte.js': ['tela/ponte.js', JS],
   '/objetos.js': ['tela/objetos.js', JS],
   '/holograma.js': ['tela/holograma.js', JS],
   '/vendor/three.min.js': ['vendor/three.min.js', JS],

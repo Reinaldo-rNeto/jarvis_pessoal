@@ -38,7 +38,7 @@ main { display: grid; gap: 16px; }
 aside { display: grid; gap: 14px; align-content: start; }
 button { min-height: 48px; font: inherit; font-weight: 600; color: #0b0c24; background: var(--cor); border: 0; border-radius: 16px; cursor: pointer; }
 .ligada #botao { color: #fff; background: none; box-shadow: inset 0 0 0 1.5px var(--ligada); }
-#calibrar { color: var(--txt); background: none; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .3); }
+#calibrar, #medir, #copiar { color: var(--txt); background: none; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .3); }
 button:disabled { opacity: .5; cursor: default; }
 #ajuste, .nota { font-size: 13px; color: var(--txt2); }
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
@@ -51,6 +51,9 @@ input { width: 18px; height: 18px; accent-color: var(--cor); }
 summary { min-height: 24px; cursor: pointer; }
 .cartao ol, .cartao ul { padding: 0; margin: 8px 0; list-style: none; color: var(--txt2); }
 .cartao li { padding: 4px 0; }
+#resultado li.bom { color: var(--ok); }
+#resultado li.ruim { color: var(--atencao); }
+#copiar { width: 100%; margin: 4px 0 8px; }
 .cartao li b { color: var(--txt); font-weight: 600; }
 
 .painel { padding: 6px 18px; border-radius: 26px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(205, 214, 255, .07); }
@@ -66,4 +69,10 @@ small { grid-column: 1 / -1; min-height: 1.45em; font-size: 13px; color: var(--t
   body { padding: 26px 30px; }
   main { grid-template-columns: minmax(0, 1fr) 330px; }
   #palco { max-height: calc(100vh - 120px); max-width: 100%; justify-self: center; width: min(100%, calc((100vh - 120px) * var(--razao, 1.3333))); }
+}
+
+/* Dentro da janela do Ultron: folga embaixo para o núcleo e os botões dela */
+.embutido { padding-bottom: 150px; }
+@media (min-width: 860px) {
+  .embutido #palco { max-height: calc(100vh - 220px); width: min(100%, calc((100vh - 220px) * var(--razao, 1.3333))); }
 }

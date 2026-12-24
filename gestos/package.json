@@ -7,6 +7,7 @@
   "scripts": {
     "baixar": "node baixar.js",
     "start": "node servidor.js",
+    "medir-pc": "node medir_pc.js",
     "test": "node --test \"testes/*.test.js\""
   },
   "engines": { "node": ">=22" }

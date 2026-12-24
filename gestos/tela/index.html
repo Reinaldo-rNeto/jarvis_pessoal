@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Página de gestos do Ultron: câmera, pontos da mão, gestos, holograma, calibração e diagnóstico. Abra com "npm start" na pasta gestos. -->
+<!-- Página de gestos do Ultron: câmera, pontos da mão, gestos, holograma, calibração, medição e diagnóstico. Abra com "npm start" na pasta gestos. -->
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
@@ -28,13 +28,20 @@
       <button id="destravar" type="button" hidden>Destravar</button>
       <button id="calibrar" type="button" disabled>Calibrar para a minha mão</button>
       <p id="ajuste"></p>
+      <button id="medir" type="button" disabled>Medir os gestos (12 minutos)</button>
       <label><input id="fundo" type="checkbox" disabled> Mostrar a imagem da câmera ao fundo</label>
       <label><input id="bruto" type="checkbox"> Holograma no modo bruto (vermelho)</label>
       <p id="sem-holograma" class="nota" hidden>O holograma não abriu. Feche o servidor, rode "npm run baixar" e abra de novo. Os gestos continuam funcionando.</p>
+      <section id="resultado" class="cartao" aria-labelledby="t-resultado" hidden>
+        <h2 id="t-resultado">Resultado da medição</h2>
+        <ul></ul>
+        <button id="copiar" type="button">Copiar resultado</button>
+        <p class="nota">Só os números. Some quando a página fechar.</p>
+      </section>
       <section class="cartao" aria-labelledby="t-pedidos">
         <h2 id="t-pedidos">Últimos pedidos</h2>
         <ol id="pedidos"></ol>
-        <p class="nota">Nada é executado: a página só mostra o que pediria.</p>
+        <p class="nota" id="aviso-pedidos">Nada é executado: a página só mostra o que pediria.</p>
       </section>
       <details class="cartao">
         <summary>Os gestos</summary>
@@ -66,6 +73,7 @@
         <div id="m-distancia"><dt>Distância da mão</dt><dd>-</dd><small></small></div>
         <div id="m-maos"><dt>Mãos</dt><dd>-</dd><small></small></div>
         <div id="m-camera"><dt>Câmera</dt><dd>-</dd><small></small></div>
+        <div id="m-placa"><dt>Placa em uso</dt><dd>-</dd><small></small></div>
       </dl>
     </aside>
   </main>
