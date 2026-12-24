@@ -1,6 +1,6 @@
 # Ligar os gestos na janela do Ultron
 
-O que falta em cada arquivo de `janela/` para a página de gestos abrir dentro do Ultron e os gestos valerem lá. Nada disto foi aplicado ainda: a pasta `janela/` não foi alterada.
+O que mudou em cada arquivo de `janela/` para a página de gestos abrir dentro do Ultron e os gestos valerem lá. **Aplicado em 24/12/2026**, antes da medição com a webcam.
 
 **Testado em 24/12/2026** numa cópia do projeto, no Electron da própria janela, com câmera falsa e modo simulado: as trocas abaixo entraram exatamente como estão aqui, e os 222 testes da janela e o `npm run test:janela` passaram. **Falta testar** com a webcam e as mãos de verdade.
 
