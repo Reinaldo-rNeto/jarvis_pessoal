@@ -26,13 +26,32 @@ main { display: grid; gap: 16px; }
 #recado.erro { color: var(--atencao); }
 #recado:empty { display: none; }
 
+/* O que o gesto pediria, embaixo do palco, e a barra que esvazia nos 5 segundos de atenção */
+#pedido { position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px); padding: 9px 18px; border-radius: 18px; text-align: center; font-weight: 600; background: rgba(8, 9, 28, .8); }
+#pedido:empty { display: none; }
+.travado #pedido { color: #fff; background: #a32638; }
+#atencao { position: absolute; left: 0; bottom: 0; width: 100%; height: 6px; border: 0; appearance: none; background: none; }
+#atencao::-webkit-progress-bar { background: none; }
+#atencao::-webkit-progress-value { background: var(--cor); }
+#atencao::-moz-progress-bar { background: var(--cor); }
+
 aside { display: grid; gap: 14px; align-content: start; }
 button { min-height: 48px; font: inherit; font-weight: 600; color: #0b0c24; background: var(--cor); border: 0; border-radius: 16px; cursor: pointer; }
-.ligada button { color: #fff; background: none; box-shadow: inset 0 0 0 1.5px var(--ligada); }
+.ligada #botao { color: #fff; background: none; box-shadow: inset 0 0 0 1.5px var(--ligada); }
+#calibrar { color: var(--txt); background: none; box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .3); }
+button:disabled { opacity: .5; cursor: default; }
+#ajuste, .nota { font-size: 13px; color: var(--txt2); }
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
 label { display: flex; align-items: center; gap: 10px; min-height: 32px; color: var(--txt2); cursor: pointer; }
 label:has(:disabled) { opacity: .5; cursor: default; }
 input { width: 18px; height: 18px; accent-color: var(--cor); }
+
+.cartao { padding: 14px 18px; border-radius: 26px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(205, 214, 255, .07); }
+.cartao h2, summary { font-size: 15px; font-weight: 600; }
+summary { min-height: 24px; cursor: pointer; }
+.cartao ol, .cartao ul { padding: 0; margin: 8px 0; list-style: none; color: var(--txt2); }
+.cartao li { padding: 4px 0; }
+.cartao li b { color: var(--txt); font-weight: 600; }
 
 .painel { padding: 6px 18px; border-radius: 26px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(205, 214, 255, .07); }
 .painel div { display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 11px 0; border-top: 1px solid rgba(255, 255, 255, .12); }

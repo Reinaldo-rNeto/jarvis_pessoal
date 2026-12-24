@@ -1,5 +1,5 @@
 /*
-  Baixa uma vez o MediaPipe e o modelo de mãos para a pasta vendor/. Depois disso, nada mais usa a internet.
+  Baixa uma vez o MediaPipe e o modelo de mãos para a pasta vendor/, e copia o Three.js que o escritório já usa. Depois disso, nada mais usa a internet.
 
   Como usar, na pasta gestos:
     npm run baixar
@@ -8,7 +8,7 @@
   - Por que a versão 0.10.35 e não a mais nova? Da 1.0.0 em diante o MediaPipe envia métricas de uso ao Google.
     A 0.10.35 não tem esse código. Não atualizar sem conferir isso de novo.
   - Como sei que o arquivo é o certo? O hash esperado está escrito aqui. Se vier diferente, nada é gravado.
-  - Licenças? Apache 2.0 nos dois.
+  - Licenças? Apache 2.0 no MediaPipe e no modelo; MIT no Three.js.
   - Rodar de novo faz mal? Não: arquivo já baixado e correto é mantido.
 */
 import fs from 'node:fs';
@@ -29,6 +29,13 @@ const MODELO = {
   url: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
   algoritmo: 'sha256',
   hash: Buffer.from('fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1', 'hex').toString('base64'),
+};
+// Cópia da pasta escritorio, que já vem no git. A quebra de linha do Windows sai antes de conferir o hash.
+const THREE = {
+  nome: 'Three.js r147',
+  origem: path.join(import.meta.dirname, '..', 'escritorio', 'vendor', 'three', 'three.min.js'),
+  algoritmo: 'sha256',
+  hash: Buffer.from('f34446bf875b5fb0dcd93819ffe1d9e182d46634ee855f5d904c6c4ac7cdbc95', 'hex').toString('base64'),
 };
 // Do pacote, só o que a página usa
 const DO_PACOTE = {
@@ -77,6 +84,10 @@ async function principal() {
     const tar = zlib.gunzipSync(await baixar(PACOTE));
     for (const [nome, dados] of arquivosDoTar(tar)) if (Object.hasOwn(DO_PACOTE, nome)) gravar(DO_PACOTE[nome], dados);
   }
+
+  const three = Buffer.from(fs.readFileSync(THREE.origem, 'latin1').replaceAll('\r\n', '\n'), 'latin1');
+  if (!confere(three, THREE)) throw new Error(`${THREE.nome}: o hash não bate. Nada foi gravado.`);
+  gravar('three.min.js', three);
   console.log('Pronto. Agora: npm start');
 }
 

@@ -28,6 +28,14 @@ const ARQUIVOS = {
   '/detector.js': ['tela/detector.js', JS],
   '/desenho.js': ['tela/desenho.js', JS],
   '/medidas.js': ['tela/medidas.js', JS],
+  '/controle.js': ['tela/controle.js', JS],
+  '/gestos.js': ['tela/gestos.js', JS],
+  '/mao.js': ['tela/mao.js', JS],
+  '/pedidos.js': ['tela/pedidos.js', JS],
+  '/calibracao.js': ['tela/calibracao.js', JS],
+  '/objetos.js': ['tela/objetos.js', JS],
+  '/holograma.js': ['tela/holograma.js', JS],
+  '/vendor/three.min.js': ['vendor/three.min.js', JS],
   '/vendor/vision_bundle.mjs': ['vendor/vision_bundle.mjs', JS],
   '/vendor/vision_wasm_internal.js': ['vendor/vision_wasm_internal.js', JS],
   '/vendor/vision_wasm_internal.wasm': ['vendor/vision_wasm_internal.wasm', 'application/wasm'],
@@ -67,6 +75,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     })
     .listen(porta, '127.0.0.1', () => {
       console.log(`Gestos do Ultron em http://127.0.0.1:${porta}`);
-      if (!fs.existsSync(path.join(RAIZ, 'vendor', 'hand_landmarker.task'))) console.log('Falta baixar o MediaPipe: npm run baixar');
+      if (!['hand_landmarker.task', 'three.min.js'].every((n) => fs.existsSync(path.join(RAIZ, 'vendor', n)))) console.log('Faltam arquivos da pasta vendor: npm run baixar');
     });
 }

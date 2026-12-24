@@ -31,7 +31,8 @@ test('entrega a página, e todo arquivo que ela usa existe', async () => {
   const pagina = await pedir('/');
   assert.equal(pagina.codigo, 200);
   assert.match(pagina.texto, /Gestos do Ultron/);
-  for (const c of ['/tela.css', '/tela.js', '/camera.js', '/detector.js', '/desenho.js', '/medidas.js']) assert.equal((await pedir(c)).codigo, 200, c);
+  // Lê a pasta: arquivo novo da tela que faltar na lista do servidor reprova aqui
+  for (const c of fs.readdirSync(path.join(RAIZ, 'tela')).filter((n) => n !== 'index.html')) assert.equal((await pedir(`/${c}`)).codigo, 200, c);
 });
 
 test('a CSP não libera nenhum endereço de fora', async () => {
@@ -54,7 +55,9 @@ test('só leitura, e só para quem chama por este endereço', async () => {
 test('o código da página não cita endereço externo nem grava ou envia a imagem', () => {
   for (const nome of fs.readdirSync(path.join(RAIZ, 'tela'))) {
     const codigo = fs.readFileSync(path.join(RAIZ, 'tela', nome), 'utf8').replaceAll('http://127.0.0.1:8130', '');
-    assert.doesNotMatch(codigo, /https?:\/\/|toDataURL|toBlob|MediaRecorder|localStorage|indexedDB|sendBeacon|WebSocket|XMLHttpRequest|fetch\(|console\./, nome);
+    assert.doesNotMatch(codigo, /https?:\/\/|toDataURL|toBlob|MediaRecorder|indexedDB|sendBeacon|WebSocket|XMLHttpRequest|fetch\(|console\./, nome);
+    // Só a calibração guarda algo, e o teste dela confere que são apenas os oito números
+    if (nome !== 'calibracao.js') assert.doesNotMatch(codigo, /localStorage/, nome);
   }
 });
 

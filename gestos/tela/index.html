@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Página de gestos do Ultron, parte 1: câmera, pontos da mão e diagnóstico. Abra com "npm start" na pasta gestos. -->
+<!-- Página de gestos do Ultron: câmera, pontos da mão, gestos, holograma, calibração e diagnóstico. Abra com "npm start" na pasta gestos. -->
 <html lang="pt-BR">
 <head>
   <meta charset="utf-8">
@@ -15,14 +15,50 @@
     <p id="indicador" role="status"><i></i><span>Câmera desligada</span></p>
   </header>
   <main>
-    <section id="palco" aria-label="Pontos das mãos">
+    <section id="palco" aria-label="Holograma e pontos das mãos">
       <video id="video" muted playsinline></video>
+      <canvas id="holograma"></canvas>
       <canvas id="maos"></canvas>
       <p id="recado">A câmera só liga quando você clicar. A imagem não sai deste PC.</p>
+      <p id="pedido" role="status"></p>
+      <progress id="atencao" max="5000" value="0" aria-label="Tempo de atenção que falta"></progress>
     </section>
     <aside>
       <button id="botao" type="button">Ligar câmera</button>
+      <button id="destravar" type="button" hidden>Destravar</button>
+      <button id="calibrar" type="button" disabled>Calibrar para a minha mão</button>
+      <p id="ajuste"></p>
       <label><input id="fundo" type="checkbox" disabled> Mostrar a imagem da câmera ao fundo</label>
+      <label><input id="bruto" type="checkbox"> Holograma no modo bruto (vermelho)</label>
+      <p id="sem-holograma" class="nota" hidden>O holograma não abriu. Feche o servidor, rode "npm run baixar" e abra de novo. Os gestos continuam funcionando.</p>
+      <section class="cartao" aria-labelledby="t-pedidos">
+        <h2 id="t-pedidos">Últimos pedidos</h2>
+        <ol id="pedidos"></ol>
+        <p class="nota">Nada é executado: a página só mostra o que pediria.</p>
+      </section>
+      <details class="cartao">
+        <summary>Os gestos</summary>
+        <ul>
+          <li><b>Mão aberta e parada:</b> chama a atenção. Os outros valem nos 5 segundos seguintes.</li>
+          <li><b>Passar a mão aberta para o lado:</b> troca de área.</li>
+          <li><b>Punho fechado:</b> fecha a área ou volta.</li>
+          <li><b>Joia parada:</b> print.</li>
+          <li><b>Pinça para cima ou para baixo:</b> volume.</li>
+          <li><b>Pinça para o lado:</b> gira o holograma.</li>
+          <li><b>Pinça com as duas mãos:</b> aproxima e afasta.</li>
+          <li><b>Duas mãos abertas e paradas por 1 segundo:</b> pânico, trava tudo.</li>
+        </ul>
+      </details>
+      <details class="cartao">
+        <summary>Brincar com os objetos</summary>
+        <ul>
+          <li><b>Punho em cima:</b> pega. O objeto acende quando a mão está perto o bastante.</li>
+          <li><b>Abrir a mão:</b> solta. Abrir em movimento joga.</li>
+          <li><b>Pinça em cima por meio segundo:</b> amassa. Ele volta sozinho.</li>
+          <li><b>Garra parada, como quem segura uma bola, e depois punho:</b> puxa de longe o objeto mais próximo.</li>
+        </ul>
+        <p class="nota">Não precisa chamar a atenção antes, e nada disso vira pedido. O cristal é leve; o anel, pesado.</p>
+      </details>
       <dl class="painel">
         <div id="m-ritmo"><dt>Quadros por segundo</dt><dd>-</dd><small></small></div>
         <div id="m-resposta"><dt>Resposta</dt><dd>-</dd><small></small></div>

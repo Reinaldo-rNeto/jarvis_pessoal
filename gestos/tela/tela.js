@@ -1,7 +1,7 @@
 /*
   Junta tudo na página: botão, indicador, laço da câmera e diagnóstico.
 
-  O caminho de um quadro: câmera -> detector (pontos da mão) -> desenho. A imagem em si não é guardada,
+  O caminho de um quadro: câmera -> detector (pontos da mão) -> desenho, gestos e holograma. A imagem em si não é guardada,
   não vai para log e não é enviada. Só os números do diagnóstico ficam na tela.
 
   Perguntas rápidas:
@@ -10,9 +10,12 @@
   - O que é "Resposta"? O tempo entre a câmera captar o quadro e os pontos estarem prontos para aparecer.
 */
 import { criarCamera } from './camera.js';
+import { criarControle } from './controle.js';
 import { criarDetector } from './detector.js';
 import { desenharMaos } from './desenho.js';
+import { criarHolograma } from './holograma.js';
 import { avaliarRitmo, criarRitmo, LIMITES, medirDistancia, medirLuz } from './medidas.js';
+import { criarObjetos } from './objetos.js';
 
 const $ = (s) => document.querySelector(s);
 const video = $('#video'), tela = $('#maos'), ctx = tela.getContext('2d'), recado = $('#recado'), botao = $('#botao'), fundo = $('#fundo');
@@ -20,6 +23,9 @@ const mini = Object.assign(document.createElement('canvas'), { width: 32, height
 const ritmoCamera = criarRitmo(), ritmoPronto = criarRitmo();
 let detector = null, maos = [], resposta = 0, ultimoQuadro = 0, apresentados = 0, laco = 0, relogio = 0, preparo = 0;
 
+const objetos = criarObjetos();
+let holograma; // chega depois; sem ele, câmera e gestos continuam funcionando
+const controle = criarControle({ objetos, holograma: () => holograma });
 const camera = criarCamera({ midia: navigator.mediaDevices, aoMudar: mostrarEstado });
 
 const TEXTOS = {
@@ -38,6 +44,8 @@ function mostrarEstado({ estado, erro }) {
   recado.classList.toggle('erro', Boolean(erro));
   fundo.disabled = estado !== 'ligada';
   if (estado === 'desligada') limpar();
+  if (estado === 'ligada') holograma?.ligar(); else holograma?.desligar();
+  controle.mudar(estado === 'ligada');
 }
 
 // Solta tudo que ainda guarda o último quadro: vídeo, miniatura, pontos e memória da placa
@@ -82,9 +90,11 @@ function aoQuadro(agora, dados) {
       tela.width = video.videoWidth; tela.height = video.videoHeight;
       $('#palco').style.setProperty('--proporcao', `${tela.width} / ${tela.height}`);
       $('#palco').style.setProperty('--razao', tela.width / tela.height);
+      objetos.proporcao(tela.width / tela.height);
     }
     maos = detector.achar(video, agora);
     desenharMaos(ctx, maos);
+    controle.quadro(maos, agora, tela.width / tela.height);
     ultimoQuadro = performance.now();
     // presentedFrames conta também os quadros que a página perdeu: separa câmera lenta de PC lento
     const novos = apresentados ? dados.presentedFrames - apresentados : 1;
@@ -130,5 +140,12 @@ function diagnosticar() {
 
 botao.addEventListener('click', () => { if (camera.estado === 'desligada') ligar(); else camera.desligar(); });
 fundo.addEventListener('change', () => document.body.classList.toggle('com-fundo', fundo.checked));
+const bruto = $('#bruto');
+bruto.addEventListener('change', () => holograma?.bruto(bruto.checked));
+criarHolograma($('#holograma'), objetos).then((h) => {
+  holograma = h;
+  h.bruto(bruto.checked);
+  if (camera.estado === 'ligada') h.ligar();
+}).catch(() => { $('#sem-holograma').hidden = false; });
 document.addEventListener('visibilitychange', () => { if (document.hidden) camera.desligar('Desliguei a câmera porque a página ficou escondida.'); });
 window.addEventListener('pagehide', () => camera.desligar());
