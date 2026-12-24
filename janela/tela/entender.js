@@ -21,8 +21,10 @@
   entenderFora diz se perguntaram do tempo ('clima'), da chuva ('chuva') ou das notícias ('noticias'); fraseDoClima e
   fraseDaChuva respondem com os dados do noticias_clima.js.
   entenderAgenda diz se perguntaram dos compromissos de hoje; fraseDaAgenda responde com os dados do agenda.js.
+  entenderRotina devolve o id da rotina chamada pela frase cadastrada, ou null.
 
   Perguntas rápidas:
+  - Que frase chama uma rotina? A cadastrada ou o nome dela, inteira. "Sai do modo estudo" não chama o "modo estudo".
   - "dashboard do second brain" abre qual? O dashboard, falando do Second Brain. Por isso ele é testado primeiro.
   - Quem entende o assunto do dashboard? A própria página dele, que recebe a frase inteira.
   - Entender errado é perigoso? Não. Aqui só sai um nome de ação; quem confere e decide é o acoes.js.
@@ -83,11 +85,13 @@ const FRASES_DE_ACAO = [
   ['suspender', /^suspend\w*( o (pc|computador|notebook))?$/],
 ];
 const semAcento = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+// Tira o "ultron" do começo e as gentilezas do fim
+const limparPedido = (t) => t.replace(/^ultron[ ,]*/, '').replace(/[\s,.!?]*(?:\b(?:por favor|pra mim|para mim|agora)\b[\s,.!?]*)*$/, '');
 const ARTIGO = { programa: 'o programa', pasta: 'a pasta', site: 'o site' };
 
 function entenderAcao(t, lista) {
   if (/\b(deslig\w*|reinici\w*)\b.*\b(pc|computador|maquina|notebook)\b/.test(t)) return { recusa: true };
-  t = t.replace(/^ultron[ ,]*/, '').replace(/[\s,.!?]*(?:\b(?:por favor|pra mim|para mim|agora)\b[\s,.!?]*)*$/, '');
+  t = limparPedido(t);
   if (!t) return null;
   const v = t.match(/^(?:(?:coloc|bot|poe|deix|defin|aument|sob|abaix|baix|diminu)\w* )?(?:o )?(?:volume|som)\D{0,12}?(\d{1,4}) ?%?$/);
   if (v) return { acao: 'volume_definir', parametros: { nivel: +v[1] } };
@@ -106,6 +110,14 @@ function entenderAcao(t, lista) {
   }
   if (achados.length) return { acao: (fechar ? 'fechar_' : 'abrir_') + achados[0].tipo, parametros: { [achados[0].tipo]: achados[0].id } };
   return m && !fechar ? { semCadastro: alvo } : null; // "fecha" sem cadastro pode ser com uma área
+}
+
+// ---- Rotinas. lista: [{ id, nome, frases }], sem os passos ----
+const fraseDeRotina = (s) => limparPedido(semAcento(s)); // a mesma limpeza no cadastro e no pedido
+function entenderRotina(t, lista) {
+  t = limparPedido(t);
+  const semVerbo = t.replace(/^(?:rod|ativ|lig|inici|comec)\w* (?:[oa] )?(?:rotina )?(?:d[eoa] )?/, '');
+  return (t && lista.find((r) => [r.nome, ...r.frases].map(fraseDeRotina).some((f) => f === t || f === semVerbo))?.id) || null;
 }
 
 // ---- Saúde do PC ----
@@ -178,4 +190,4 @@ function fraseDaAgenda(a, agora = Date.now()) {
   return `${inicio}${hora}: ${encurtar(e.titulo, 36 - inicio.length)}.`.replace('….', '…');
 }
 
-if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao, entenderSaude, fraseDaSaude, entenderFora, fraseDoClima, fraseDaChuva, quandoFoi, entenderAgenda, aindaVale, fraseDaAgenda }; // só para o teste no Node
+if (typeof module !== 'undefined') module.exports = { entenderArea, entenderAcao, entenderRotina, fraseDeRotina, entenderSaude, fraseDaSaude, entenderFora, fraseDoClima, fraseDaChuva, quandoFoi, entenderAgenda, aindaVale, fraseDaAgenda }; // só para o teste no Node

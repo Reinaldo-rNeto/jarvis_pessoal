@@ -11,13 +11,14 @@ const CADASTRO = {
   programas: { spotify: { nome: 'Spotify', apelidos: [], caminho: 'C:\\Apps\\Spotify.exe', argumentos: [] } },
   pastas: { downloads: { nome: 'Downloads', apelidos: [], caminho: 'C:\\Downloads' } },
   sites: { github: { nome: 'GitHub', apelidos: [], endereco: 'https://github.com/' } },
+  rotinas: { foco: { nome: 'Foco', frases: ['foco'], passos: [{ acao: 'tirar_print' }] } },
 };
 // Um pedido certo de cada ação
 const CERTOS = {
   abrir_programa: { programa: 'spotify' }, abrir_pasta: { pasta: 'downloads' }, abrir_site: { site: 'github' },
   volume_aumentar: {}, volume_baixar: {}, volume_definir: { nivel: 40 }, volume_silenciar: {},
   midia_tocar: {}, midia_pausar: {}, midia_proxima: {}, midia_anterior: {}, tirar_print: {}, anotar_lembrete: { texto: 'Ligar pro banco', quando: 1798135200000 }, concluir_lembrete: { aviso: 3 }, adiar_lembrete: { aviso: 3 },
-  fechar_programa: { programa: 'spotify' }, bloquear_tela: {}, suspender: {},
+  rodar_rotina: { rotina: 'foco' }, fechar_programa: { programa: 'spotify' }, bloquear_tela: {}, suspender: {},
 };
 // Monta tudo com executores que só anotam. Se algo "rodar", aparece em feitos.
 function montar({ real = false, travada = false } = {}) {

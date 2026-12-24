@@ -28,7 +28,7 @@ async function esperarArquivo(arq) {
 }
 
 test('toda ação da lista tem executor, e não há executor sobrando', () => {
-  assert.deepEqual(Object.keys(criarExecutores({ shell: shellDeMentira() })).sort(), Object.keys(ACOES).sort());
+  assert.deepEqual(Object.keys(criarExecutores({ shell: shellDeMentira() })).sort(), Object.keys(ACOES).filter((n) => n !== 'rodar_rotina').sort()); // a rotina roda dentro do acoes.js, usando os outros
 });
 test('fechar usa só o cadastro e conta o que aconteceu de verdade', async () => {
   const programas = { spotify: { nome: 'Spotify', caminho: 'C:\\Apps\\Spotify.exe', janela: '' }, steam: { nome: 'Steam', caminho: 'C:\\Steam\\steam.exe', janela: 'C:\\Steam\\bin\\helper.exe' } };

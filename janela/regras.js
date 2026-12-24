@@ -8,14 +8,17 @@
   - Por que separado do main.js? O main.js depende do Electron; isto aqui roda no Node puro.
   - E se o config.json estiver quebrado? Vale o padrão, e o motivo volta em "aviso".
   - E se só um cadastro estiver errado? Ele fica de fora, os outros valem, e o aviso diz qual foi.
+  - E as rotinas? São lidas por último, porque cada passo só vale se o programa, a pasta ou o site dele estiver certo.
   - Como ligo o modo real? "modoReal": true, sem aspas no true. Qualquer outra coisa mantém o simulado.
 */
 'use strict';
 const fs = require('node:fs');
 const path = require('node:path');
+const { passoCerto } = require('./acoes');
+const { fraseDeRotina } = require('./tela/entender');
 
 // segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria. observadores: ver observadores.js. clima: ver noticias_clima.js. agenda: ver agenda.js. vault: ver lembretes.js.
-const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, clima: { cidade: 'Recife', latitude: -8.05, longitude: -34.88 }, agenda: '', vault: '', programas: {}, pastas: {}, sites: {} };
+const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, clima: { cidade: 'Recife', latitude: -8.05, longitude: -34.88 }, agenda: '', vault: '', programas: {}, pastas: {}, sites: {}, rotinas: {} };
 const BARRA = { largura: 720, altura: 96 }; // espaço reservado no topo; o que sobra fica transparente
 const PAINEL = 430; // altura da barra enquanto ela mostra os aplicativos
 
@@ -47,6 +50,7 @@ const CADASTROS = {
   },
 };
 
+const ID = /^[a-z0-9][a-z0-9_-]{0,39}$/; // a chave de cada item
 // Lê um grupo do config ("programas", por exemplo). O que estiver errado entra em "erros" e fica de fora.
 function lerCadastro(bruto, grupo, erros) {
   const certos = {};
@@ -54,11 +58,28 @@ function lerCadastro(bruto, grupo, erros) {
   if (bruto === null || typeof bruto !== 'object' || Array.isArray(bruto)) { erros.push(grupo); return certos; }
   for (const [id, item] of Object.entries(bruto)) {
     const { nome, apelidos = [] } = item || {};
-    const base = /^[a-z0-9][a-z0-9_-]{0,39}$/.test(id) && ehTexto(nome) && Array.isArray(apelidos) && apelidos.every(ehTexto);
+    const base = ID.test(id) && ehTexto(nome) && Array.isArray(apelidos) && apelidos.every(ehTexto);
     const resto = base ? CADASTROS[grupo](item) : null;
     if (resto) certos[id] = { nome: nome.trim(), apelidos, ...resto }; else erros.push(`${grupo}.${id}`);
   }
   return certos;
+}
+
+// Rotinas: { id: { nome, frases, passos } }. Um passo errado derruba a rotina inteira: melhor não rodar do que rodar pela metade.
+function lerRotinas(bruto, cadastro, erros) {
+  const certas = {}, usadas = new Set(); // usadas: frases que já chamam outra rotina
+  if (bruto === undefined) return certas;
+  if (bruto === null || typeof bruto !== 'object' || Array.isArray(bruto)) { erros.push('rotinas'); return certas; }
+  const lista = (v, certo) => Array.isArray(v) && v.length >= 1 && v.length <= 10 && v.every(certo);
+  for (const [id, item] of Object.entries(bruto)) {
+    const { nome, frases, passos } = item || {};
+    const certa = ID.test(id) && ehTexto(nome) && nome.trim().length <= 30 && lista(frases, (f) => ehTexto(f) && fraseDeRotina(f)) && lista(passos, (p) => passoCerto(p, cadastro));
+    const chamam = certa ? [nome, ...frases].map(fraseDeRotina) : [];
+    if (!certa || chamam.some((f) => usadas.has(f))) { erros.push(`rotinas.${id}`); continue; }
+    chamam.forEach((f) => usadas.add(f));
+    certas[id] = { nome: nome.trim(), frases, passos };
+  }
+  return certas;
 }
 
 // Cidade do clima. Ausente: vale o padrão. Errada: vale o padrão e entra em "erros".
@@ -103,6 +124,7 @@ function lerConfig(arquivo) {
     modoReal: bruto?.modoReal === true, observadores: bruto?.observadores !== false, clima: lerClima(bruto?.clima, erros), agenda: lerAgenda(bruto?.agenda, erros), vault: lerVault(bruto?.vault, erros),
     programas: cadastro('programas'), pastas: cadastro('pastas'), sites: cadastro('sites'),
   };
+  lido.rotinas = lerRotinas(bruto?.rotinas, lido, erros);
   return { ...lido, aviso: erros.length ? `Ignorei um cadastro errado no config.json: ${erros.join(', ')}.` : '' };
 }
 

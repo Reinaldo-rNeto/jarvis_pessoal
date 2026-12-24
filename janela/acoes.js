@@ -26,6 +26,9 @@
     Ultron ou o pânico cancelam. O prazo é conferido aqui, não na tela. No modo simulado ele nem pergunta.
   - Alguma ação vale no modo simulado? Só as de lembrete (anotar, concluir e adiar), que mexem na nota do vault e não no PC. O
     pânico segura essas também.
+  - O que é uma rotina? Vários passos numa ação só (rodar_rotina), cadastrados no config.json. Só entram as ações de
+    PODE_NA_ROTINA: nada que peça confirmação. Cada passo é conferido e registrado como um pedido comum. Se um falha, os
+    outros seguem; o pânico para no meio.
   - O modo bruto muda alguma coisa aqui? Não. Este arquivo nem sabe que ele existe.
 */
 'use strict';
@@ -36,7 +39,7 @@ const PRAZO = 15000; // ms para responder a uma confirmação
 
 // Cada parâmetro tem uma conferência. As chaves valem só se estiverem no cadastro (hasOwn ignora "constructor" e afins).
 const chaveDe = (grupo) => (v, cadastro) => typeof v === 'string' && Object.hasOwn(cadastro[grupo], v);
-const programa = chaveDe('programas'), pasta = chaveDe('pastas'), site = chaveDe('sites');
+const programa = chaveDe('programas'), pasta = chaveDe('pastas'), site = chaveDe('sites'), rotina = chaveDe('rotinas');
 const nivel = (v) => Number.isInteger(v) && v >= 0 && v <= 100;
 // Uma linha só, sem caractere de controle: o assunto não consegue criar outra linha na nota
 const assunto = (v) => typeof v === 'string' && v.trim() === v && v !== '' && v.length <= 120 && !/[\p{C}\u2028\u2029]/u.test(v);
@@ -61,6 +64,7 @@ const ACOES = {
   anotar_lembrete: { risco: 'livre', noSimulado: true, parametros: { texto: assunto, quando: instante } },
   concluir_lembrete: { risco: 'livre', noSimulado: true, parametros: { aviso } },
   adiar_lembrete: { risco: 'livre', noSimulado: true, parametros: { aviso } },
+  rodar_rotina: { risco: 'livre', parametros: { rotina }, faria: (p, c) => { const { nome, passos } = c.rotinas[p.rotina]; return `rodaria ${nome} (${passos.length} passo${passos.length > 1 ? 's' : ''})`; } },
   fechar_programa: { risco: 'confirmar', parametros: { programa }, faria: (p, c) => `pediria ok para fechar ${c.programas[p.programa].nome}`, pergunta: (p, c) => `Fechar ${c.programas[p.programa].nome}?` },
   bloquear_tela: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para bloquear a tela', pergunta: () => 'Bloquear a tela?' },
   suspender: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para suspender o PC', pergunta: () => 'Suspender o PC?' },
@@ -73,8 +77,21 @@ function parametrosCertos(acao, p, cadastro) {
   return Object.keys(p).length === esperados.length && esperados.every((k) => Object.hasOwn(p, k) && acao.parametros[k](p[k], cadastro));
 }
 
+// O que uma rotina pode ter como passo. Lista à parte: ação nova não entra aqui sozinha.
+const PODE_NA_ROTINA = ['abrir_programa', 'abrir_pasta', 'abrir_site', 'volume_aumentar', 'volume_baixar', 'volume_definir', 'volume_silenciar', 'midia_tocar', 'midia_pausar', 'midia_proxima', 'midia_anterior', 'tirar_print'];
+// Confere um passo do config.json: { acao, ...parametros }
+function passoCerto(passo, cadastro) {
+  const { acao, ...p } = passo || {};
+  return PODE_NA_ROTINA.includes(acao) && parametrosCertos(ACOES[acao], p, cadastro);
+}
+// Como o passo aparece na frase quando falha: o nome do cadastro, ou o tipo da ação
+function nomeDoPasso({ acao, programa, pasta, site }, c) {
+  const item = c.programas[programa] || c.pastas[pasta] || c.sites[site];
+  return item ? item.nome : { volume: 'volume', midia: 'mídia', tirar: 'print' }[acao.split('_')[0]];
+}
+
 /*
-  cadastro:   { programas, pastas, sites }, como o lerConfig devolve
+  cadastro:   { programas, pastas, sites, rotinas }, como o lerConfig devolve
   trava:      o que o criarTrava devolve
   executores: { nome_da_acao: async (parametros, cadastro) => frase para a tela, ou nada }
   modoReal:   função que responde true só quando o modo real está valendo
@@ -83,12 +100,13 @@ function parametrosCertos(acao, p, cadastro) {
 */
 function criarAcoes({ cadastro, trava, executores = {}, modoReal, registrar, agora = Date.now }) {
   let pendente = null; // a pergunta aberta: { codigo, nome, p, desde }. Só existe uma por vez.
+  let rodando = false; // uma rotina por vez
 
   // O que impede agora, ou null se está liberado. Conferido no pedido e de novo na hora do ok.
   function impedimento(nome, p) {
     if (trava.travada()) return ['travada', 'Ações travadas. Destrave na bandeja.'];
     if (!modoReal() && !ACOES[nome].noSimulado) return ['simulada', `Simulado: eu ${ACOES[nome].faria(p, cadastro)}.`];
-    return Object.hasOwn(executores, nome) ? null : ['indisponivel', 'Ainda não faço isso de verdade.'];
+    return nome === 'rodar_rotina' || Object.hasOwn(executores, nome) ? null : ['indisponivel', 'Ainda não faço isso de verdade.'];
   }
   async function executar(nome, p) {
     try {
@@ -99,12 +117,30 @@ function criarAcoes({ cadastro, trava, executores = {}, modoReal, registrar, ago
       return ['falhou', e.aviso || 'Não consegui fazer isso.']; // aviso: motivo escrito para a tela
     }
   }
+  // Roda os passos em ordem. A trava e o modo real são conferidos de novo a cada passo.
+  async function rodarRotina({ nome, passos }) {
+    if (rodando) return ['barrada', 'Já estou rodando uma rotina.'];
+    rodando = true;
+    try {
+      const falhas = [];
+      for (const [i, { acao, ...p }] of passos.entries()) {
+        if (trava.travada()) return ['travada', `${nome}: parei no ${i} de ${passos.length}. Ações travadas.`];
+        const [resultado] = impedimento(acao, p) || await executar(acao, p);
+        registrar(acao, resultado);
+        if (resultado !== 'feita') falhas.push(nomeDoPasso(passos[i], cadastro));
+      }
+      if (!falhas.length) return ['feita', `${nome}: pronto.`];
+      const quais = falhas.length > 2 ? `${falhas[0]} e mais ${falhas.length - 1}` : falhas.join(' e ');
+      return ['falhou', `${nome}: ${passos.length - falhas.length} de ${passos.length}. Falhou: ${quais}.`];
+    } finally { rodando = false; }
+  }
   async function decidir(nome, p) {
     if (typeof nome !== 'string' || !Object.hasOwn(ACOES, nome)) return ['barrada', 'Isso não está na minha lista de ações.'];
     const acao = ACOES[nome];
     if (!parametrosCertos(acao, p, cadastro)) return ['barrada', nome === 'volume_definir' ? 'O volume vai de 0 a 100.' : 'Pedido inválido. Não fiz nada.'];
     const nao = impedimento(nome, p);
     if (nao) return nao;
+    if (nome === 'rodar_rotina') return rodarRotina(cadastro.rotinas[p.rotina]);
     if (acao.risco === 'livre') return executar(nome, p);
     pendente = { codigo: randomUUID(), nome, p: { ...p }, desde: agora() };
     return ['confirmar', acao.pergunta(p, cadastro), { codigo: pendente.codigo, prazo: PRAZO }];
@@ -136,6 +172,7 @@ function criarAcoes({ cadastro, trava, executores = {}, modoReal, registrar, ago
     // O que a tela pode saber: nomes e apelidos. Caminhos e endereços ficam aqui.
     catalogo: () => [['programa', 'programas'], ['pasta', 'pastas'], ['site', 'sites']].flatMap(([tipo, grupo]) =>
       Object.entries(cadastro[grupo]).map(([id, { nome, apelidos }]) => ({ tipo, id, nome, apelidos }))),
+    rotinas: () => Object.entries(cadastro.rotinas).map(([id, { nome, frases }]) => ({ id, nome, frases })), // os passos ficam aqui
   };
 }
 
@@ -157,4 +194,4 @@ function criarTrava(arquivo) {
   };
 }
 
-module.exports = { ACOES, PRAZO, criarAcoes, criarTrava };
+module.exports = { ACOES, PRAZO, passoCerto, criarAcoes, criarTrava };

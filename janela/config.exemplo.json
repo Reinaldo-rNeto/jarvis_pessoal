@@ -32,5 +32,16 @@
       "apelidos": [],
       "endereco": "https://github.com"
     }
+  },
+  "rotinas": {
+    "codar": {
+      "nome": "Modo código",
+      "frases": ["modo código", "hora de codar"],
+      "passos": [
+        { "acao": "abrir_pasta", "pasta": "projetos" },
+        { "acao": "abrir_site", "site": "github" },
+        { "acao": "volume_definir", "nivel": 20 }
+      ]
+    }
   }
 }
