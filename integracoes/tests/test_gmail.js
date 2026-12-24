@@ -192,3 +192,24 @@ test('nenhuma chave aparece nos erros', async () => {
   const m = montar({ [TOKEN]: { status: 400, dados: { error: 'invalid_client', error_description: `${APP.chave} r1` } } });
   await assert.rejects(m.gmail.hoje(), (e) => !`${e.message} ${e.aviso} ${JSON.stringify(e)}`.includes(APP.chave));
 });
+
+// O que a janela usa: os mesmos e-mails, em campos separados
+test('buscar devolve os campos para a janela, sem o corpo do e-mail', async () => {
+  const m = montar(caixa([email()], { nextPageToken: 'x' }));
+  assert.deepEqual(await m.gmail.buscar('importantes'), { emails: [{ nome: 'Maria', remetente: 'Maria (maria@exemplo.com)', assunto: 'Reunião', frase: 'Resumo de Reunião', resumido: true }], mais: true, aviso: null });
+});
+test('buscar sem o modelo devolve o começo do e-mail e o motivo', async () => {
+  const m = montar(caixa([email(), email()]), { resumir: async () => { throw falhaClara('O Ollama não está aberto.'); } });
+  const r = await m.gmail.buscar('hoje');
+  assert.equal(r.aviso, 'O Ollama não está aberto.'); assert.equal(m.lidos.length, 1);
+  assert.deepEqual(r.emails.map((e) => [e.frase, e.resumido]), [['Começo do e-mail', false], ['Começo do e-mail', false]]);
+});
+test('buscar para de resumir quando o pedido deixa de valer', async () => {
+  const m = montar(caixa([email(), email(), email()]));
+  assert.equal(await m.gmail.buscar('importantes', '', () => m.lidos.length < 1), null);
+  assert.equal(m.lidos.length, 1);
+});
+test('sem login ou com ele vencido, o erro diz que falta conectar', async () => {
+  await assert.rejects(montar({}, { guardado: null }).gmail.buscar('hoje'), { conectar: true });
+  await assert.rejects(montar({}, { guardado: APP }).gmail.buscar('hoje'), { conectar: true });
+});

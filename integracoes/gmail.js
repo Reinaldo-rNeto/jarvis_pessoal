@@ -3,6 +3,7 @@
 
   O que faz: criarGmail() devolve conectar, testar, desconectar, importantes, de e hoje.
   Cada uma devolve a frase que o Ultron mostra. Falha com frase própria vem no campo "aviso" do erro.
+  A janela usa buscar(tipo, pessoa, vale), que devolve os mesmos e-mails em campos separados (ver janela/emails.js).
   Como usar, na pasta integracoes:
     node gmail.js conectar "C:\caminho\do\arquivo.json"   (só na primeira vez; depois, "conectar" basta)
     node gmail.js testar
@@ -43,6 +44,8 @@ const FOLGA = 60000; // ms antes do fim em que o acesso já é renovado
 const DESLIGADO = 'O Gmail não está conectado. Rode: node gmail.js conectar "C:\\caminho\\do\\arquivo.json"';
 const VENCIDO = 'O login do Gmail venceu ou foi retirado. Rode: node gmail.js conectar';
 
+const faltaConectar = (frase) => Object.assign(falhaClara(frase), { conectar: true }); // a janela mostra outra frase, mais curta
+
 function lerJson(texto) { try { return JSON.parse(texto); } catch { return null; } }
 // Texto vindo de fora vira uma linha simples, sem caracteres de controle nem invisíveis, que poderiam enganar no terminal
 const limpar = (t, limite = 120) => String(t ?? '').replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim().slice(0, limite);
@@ -55,6 +58,8 @@ function remetenteDe(valor) {
   const nome = semLinks(achado[1].replace(/"/g, ''), 60).trim(), endereco = semLinks(achado[2], 120);
   return nome ? `${nome} (${endereco})` : endereco;
 }
+// Só o nome, para a voz; sem nome, o que vem antes do @
+const nomeDe = (remetente) => remetente.replace(/ \([^()]*\)$/, '').replace(/@.*$/, '');
 
 const ENTIDADES = { nbsp: ' ', amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 function trocarEntidade(tudo, nome) {
@@ -113,15 +118,15 @@ function criarGmail({
 
   async function renovar() {
     const guardado = await cofre.ler(CONTA);
-    if (!guardado) throw falhaClara(DESLIGADO);
-    if (!guardado.renovar) throw falhaClara(VENCIDO);
+    if (!guardado) throw faltaConectar(DESLIGADO);
+    if (!guardado.renovar) throw faltaConectar(VENCIDO);
     try { lembrar(await pedirToken(guardado, { grant_type: 'refresh_token', refresh_token: guardado.renovar })); } catch (e) {
       if (e.motivo !== 'invalid_grant') throw e;
       // Outro processo (a janela e o terminal, por exemplo) pode ter refeito o login no meio
       const atual = await cofre.ler(CONTA);
       if (atual?.renovar && atual.renovar !== guardado.renovar) return renovar();
       if (atual) await cofre.guardar(CONTA, { cliente: guardado.cliente, chave: guardado.chave }); // o app continua valendo
-      throw falhaClara(VENCIDO);
+      throw faltaConectar(VENCIDO);
     }
   }
   async function token() {
@@ -147,7 +152,7 @@ function criarGmail({
     else if (motivo === 'dailyLimitExceeded') frase = 'O limite diário do Gmail acabou. Tente amanhã.';
     else if (r.status === 429 || /rateLimitExceeded/i.test(motivo)) frase = `Pedidos demais ao Gmail. Espere ${r.espera ?? 30} segundos.`;
     else if (r.status >= 500) frase = 'O Gmail está com problemas. Tente daqui a pouco.';
-    throw Object.assign(falhaClara(frase), { status: r.status });
+    throw Object.assign(falhaClara(frase), { status: r.status, conectar: r.status === 401 });
   }
 
   async function abrir(id) {
@@ -161,23 +166,43 @@ function criarGmail({
     return { remetente: remetenteDe(campo('from')), assunto: semLinks(campo('subject'), 120) || 'Sem assunto', texto: textoDe(m.payload) || trecho, trecho };
   }
 
-  async function listar(q, vazio) {
+  // Devolve { emails, mais, aviso }, ou null se o pedido deixou de valer no meio. aviso: por que faltou resumo, ou null.
+  async function juntar(q, vale = () => true) {
     const lista = await ler('/messages', { q, maxResults: MAXIMO });
     // O id entra num endereço, então só passa no formato do Gmail
     const ids = (lista.messages || []).map((m) => m?.id).filter((id) => typeof id === 'string' && /^[0-9a-z]{1,32}$/i.test(id)).slice(0, MAXIMO);
-    if (!ids.length) return vazio;
-    const emails = await Promise.all(ids.map(abrir));
-    const linhas = [];
+    const abertos = await Promise.all(ids.map(abrir)), emails = [];
     let problema = null; // se o modelo falhar uma vez, não insiste nos outros
-    for (const [i, { trecho, ...email }] of emails.entries()) {
+    for (const { trecho, ...email } of abertos) {
+      if (!vale()) return null;
       let frase = '';
       if (!problema) try { frase = semLinks(await resumo.resumir(email), 220); } catch (e) { problema = e.aviso || 'O resumo falhou.'; }
-      linhas.push(`${i + 1}. ${email.remetente}\n   ${email.assunto}\n   ${frase || trecho || 'Sem texto.'}`);
+      emails.push({ nome: nomeDe(email.remetente), remetente: email.remetente, assunto: email.assunto, frase: frase || trecho || 'Sem texto.', resumido: !!frase });
     }
-    if (lista.nextPageToken) linhas.push(`Há mais além destes ${ids.length}.`);
-    if (problema) linhas.push(`${problema} Mostrei o começo de cada e-mail.`);
+    return { emails, mais: !!lista.nextPageToken, aviso: problema };
+  }
+  // Os mesmos e-mails como texto, para o terminal
+  async function listar(q, vazio) {
+    const { emails, mais, aviso } = await juntar(q);
+    if (!emails.length) return vazio;
+    const linhas = emails.map((e, i) => `${i + 1}. ${e.remetente}\n   ${e.assunto}\n   ${e.frase}`);
+    if (mais) linhas.push(`Há mais além destes ${emails.length}.`);
+    if (aviso) linhas.push(`${aviso} Mostrei o começo de cada e-mail.`);
     return linhas.join('\n');
   }
+
+  // O que cada pedido procura no Gmail
+  function nomeLimpo(pessoa) {
+    // Só letras, números e o que existe em endereços: assim o nome não vira outro comando da busca
+    const nome = limpar(limpar(pessoa).replace(/[^\p{L}\p{M}\p{N}@._+-]/gu, ' ').replace(/(^|\s)-+/g, ' '));
+    if (!nome) throw falhaClara('De quem? Rode: node gmail.js de NOME');
+    return nome;
+  }
+  const BUSCAS = {
+    importantes: () => 'in:inbox is:unread is:important',
+    hoje: () => `in:inbox is:unread after:${new Date(agora()).setHours(0, 0, 0, 0) / 1000}`,
+    de: (pessoa) => `from:(${nomeLimpo(pessoa)})`,
+  };
 
   return {
     async conectar(arquivo, { avisar } = {}) {
@@ -221,14 +246,11 @@ function criarGmail({
         : 'Login apagado deste PC. Confira se a permissão saiu da conta: https://myaccount.google.com/connections';
     },
 
-    importantes: () => listar('in:inbox is:unread is:important', 'Nenhum e-mail importante por ler.'),
-    hoje: () => listar(`in:inbox is:unread after:${new Date(agora()).setHours(0, 0, 0, 0) / 1000}`, 'Nenhum e-mail por ler de hoje.'),
-    async de(pessoa) {
-      // Só letras, números e o que existe em endereços: assim o nome não vira outro comando da busca
-      const nome = limpar(limpar(pessoa).replace(/[^\p{L}\p{M}\p{N}@._+-]/gu, ' ').replace(/(^|\s)-+/g, ' '));
-      if (!nome) throw falhaClara('De quem? Rode: node gmail.js de NOME');
-      return listar(`from:(${nome})`, `Nenhum e-mail de ${nome}.`);
-    },
+    importantes: () => listar(BUSCAS.importantes(), 'Nenhum e-mail importante por ler.'),
+    hoje: () => listar(BUSCAS.hoje(), 'Nenhum e-mail por ler de hoje.'),
+    de: async (pessoa) => listar(BUSCAS.de(pessoa), `Nenhum e-mail de ${nomeLimpo(pessoa)}.`),
+    // Para a janela. vale(): responde false quando ninguém mais espera a resposta, e aí ele para de resumir.
+    buscar: async (tipo, pessoa, vale) => juntar(BUSCAS[tipo](pessoa), vale),
   };
 }
 
