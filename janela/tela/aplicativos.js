@@ -109,6 +109,6 @@ async function abrir(i, nome, titulo, fala) {
   }
   limparBusca();                                            // 5. volta para a barra e, sem novo pedido, some
   window.ultron.estado('barra');
-  ir('falando', fala);
+  falar(fala, true);
   sumirDepois(4500);
 }

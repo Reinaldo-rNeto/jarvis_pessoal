@@ -51,7 +51,11 @@ pecasAgenda.criarAgenda = () => comLogoMais(criarAgenda({ endereco: 'https://cal
   if (caiu) throw new Error('sem internet');
   return 'BEGIN:VCALENDAR\r\n' + compromisso('<img src=x onerror="window.furou=1">Folga') + compromisso('Um compromisso de título bem comprido para conferir se ele para no fim da linha') + compromisso('Três') + compromisso('Quatro') + compromisso('Gravar vídeo', 'T235900') + 'END:VCALENDAR';
 } }));
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
+// Voz de mentira: anota o que a tela manda, e o teste responde no lugar do Python. Começa desligada, para não mexer nos outros testes.
+const vozFalsa = { ligada: false, mandadas: [], responder: null };
+require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada,
+  mandar(tipo, id, texto, modo, comum) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum }); return vozFalsa.ligada; } }; };
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, perguntarAoCerebro, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -371,7 +375,7 @@ app.whenReady().then(async () => {
     await foto(win, 'barra-resposta');
 
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,abrirNoticia,avisoVisto,aoAvisar,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,aoVoz,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.
@@ -386,6 +390,38 @@ app.whenReady().then(async () => {
     confere('download é cancelado', await ate(() => baixou !== null, 2000) && baixou === false);
     confere('microfone negado', await js("navigator.mediaDevices.getUserMedia({audio:true}).then(()=>false,()=>true)"));
     mudar('invalido'); confere('estado inválido é ignorado', ver().estado === 'barra');
+    // Voz e cérebro
+    const ultima = () => vozFalsa.mandadas.at(-1), responde = (m) => vozFalsa.responder({ id: ultima().id, ...m }), estadoDele = () => js('ult.estado'), esc = () => js("dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
+    confere('sem a voz, diz que não sabe', /^Ainda não sei/.test(await pedido('por que o céu é azul?')), await fala());
+    confere('pergunta vinda de uma área é barrada', await perguntarAoCerebro({ sender: win.webContents, senderFrame: null }, 1, 'oi', 'normal') === false);
+    vozFalsa.ligada = true; vozFalsa.responder({ tipo: 'pronto' });
+    await pedido('por que o céu é azul?');
+    confere('o que ele não entende vai para o cérebro', ultima().tipo === 'pedir' && ultima().texto === 'por que o céu é azul?' && await estadoDele() === 'pensando');
+    responde({ tipo: 'origem', valor: 'nuvem' }); responde({ tipo: 'texto', valor: 'A luz azul ' }); responde({ tipo: 'texto', valor: 'se espalha mais.' }); responde({ tipo: 'volume', valor: 0.7 }); await espera(150);
+    confere('a resposta aparece e o núcleo usa o volume da voz', await fala() === 'A luz azul se espalha mais.' && await js('ult.voz') === 0.7 && await estadoDele() === 'falando');
+    await foto(win, 'barra-voz');
+    const antiga = ultima().id; await esc(); await espera(100);
+    confere('Esc cala, também na barra', ultima().tipo === 'calar' && await estadoDele() === 'dormindo' && await js('ult.voz') === null && ver().estado === 'barra');
+    vozFalsa.responder({ tipo: 'texto', id: antiga, valor: 'Atrasada.' }); await espera(100);
+    confere('resposta de pedido antigo é ignorada', !/Atrasada/.test(await fala()));
+    await pedido('quais meus lembretes?'); await ate(async () => ultima().tipo === 'falar', 2000);
+    confere('lembrete é falado sem autorizar a internet', ultima().tipo === 'falar' && ultima().comum === false, JSON.stringify(ultima()));
+    responde({ tipo: 'acabou' }); await espera(100); confere('acabou de falar: o texto ainda fica para ler', await estadoDele() === 'falando' && await js('ult.voz') === null);
+    config.modoReal = true; await pedido('tranca tudo aí pra mim'); responde({ tipo: 'texto', valor: 'Bloqueei.' }); responde({ tipo: 'acao', valor: { acao: 'bloquear_tela', parametros: {} } });
+    confere('ação do cérebro também pede o ok', await ate(() => js("ult.estado==='confirmar'&&!!pendente"), 2000) && /^Bloquear a tela/.test(await fala()), await fala());
+    confere('a pergunta é falada', ultima().tipo === 'falar' && /^Bloquear a tela/.test(ultima().texto));
+    await js('responder(false)'); config.modoReal = false;
+    await pedido('inventa uma coisa'); responde({ tipo: 'acao', valor: { acao: 'formatar', parametros: {} } });
+    confere('ação fora da lista é barrada', await ate(async () => /não está na minha lista/.test(await fala()), 2000), await fala());
+    await pedido('conta uma história'); responde({ tipo: 'texto', valor: 'Era uma vez.' }); panico(); await espera(150);
+    confere('pânico cala a voz', ultima().tipo === 'calar' && await estadoDele() === 'dormindo'); destravar();
+    await pedido('conta de novo'); responde({ tipo: 'texto', valor: 'De novo.' }); await espera(100); await pedido('volta pra barra');
+    confere('pedido que só troca a janela também cala', ultima().tipo === 'calar' && await js('voz.ativa') === false);
+    await pedido('conta outra'); responde({ tipo: 'texto', valor: 'Outra vez.' }); await espera(100); mudar('escondido'); await espera(150);
+    confere('esconder cala a voz', ultima().tipo === 'calar' && await js('voz.ativa') === false); mudar('barra'); await espera(300);
+    await pedido('conta mais uma'); vozFalsa.ligada = false; vozFalsa.responder({ tipo: 'caiu' }); await espera(100);
+    confere('se a voz cair, ele avisa e não fica preso', /^Perdi o fio/.test(await fala()) && await js('voz.pronta') === false);
+    confere('a tela não teve erros com a voz', erros.length === 0, erros.join(' | '));
   } catch (e) { falhas++; console.error(e); }
   console.log(falhas ? `${falhas} falha(s)` : 'Tudo certo');
   windows.kill();

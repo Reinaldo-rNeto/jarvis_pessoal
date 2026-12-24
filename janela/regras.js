@@ -17,8 +17,8 @@ const path = require('node:path');
 const { passoCerto } = require('./acoes');
 const { fraseDeRotina } = require('./tela/entender');
 
-// segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria. observadores: ver observadores.js. clima: ver noticias_clima.js. agenda: ver agenda.js. vault: ver lembretes.js.
-const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, clima: { cidade: 'Recife', latitude: -8.05, longitude: -34.88 }, agenda: '', vault: '', programas: {}, pastas: {}, sites: {}, rotinas: {} };
+// segundoCerebro vazio: pasta ao lado do projeto. modoReal false: só diz o que faria. observadores: ver observadores.js. voz: ver voz.js. clima: ver noticias_clima.js. agenda: ver agenda.js. vault: ver lembretes.js.
+const PADRAO = { atalho: 'Control+Alt+U', segundoCerebro: '', atalhoPanico: 'Control+Alt+Backspace', modoReal: false, observadores: true, voz: true, clima: { cidade: 'Recife', latitude: -8.05, longitude: -34.88 }, agenda: '', vault: '', programas: {}, pastas: {}, sites: {}, rotinas: {} };
 const BARRA = { largura: 720, altura: 96 }; // espaço reservado no topo; o que sobra fica transparente
 const PAINEL = 430; // altura da barra enquanto ela mostra os aplicativos
 
@@ -121,7 +121,7 @@ function lerConfig(arquivo) {
   const erros = [], cadastro = (grupo) => lerCadastro(bruto?.[grupo], grupo, erros);
   const lido = {
     atalho: texto('atalho'), segundoCerebro: texto('segundoCerebro'), atalhoPanico: texto('atalhoPanico'),
-    modoReal: bruto?.modoReal === true, observadores: bruto?.observadores !== false, clima: lerClima(bruto?.clima, erros), agenda: lerAgenda(bruto?.agenda, erros), vault: lerVault(bruto?.vault, erros),
+    modoReal: bruto?.modoReal === true, observadores: bruto?.observadores !== false, voz: bruto?.voz !== false, clima: lerClima(bruto?.clima, erros), agenda: lerAgenda(bruto?.agenda, erros), vault: lerVault(bruto?.vault, erros),
     programas: cadastro('programas'), pastas: cadastro('pastas'), sites: cadastro('sites'),
   };
   lido.rotinas = lerRotinas(bruto?.rotinas, lido, erros);

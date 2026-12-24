@@ -43,9 +43,12 @@ test('config: ausente, certo, vazio e quebrado', (t) => {
     fs.writeFileSync(arq, texto);
     assert.equal(lerConfig(arq).atalho, PADRAO.atalho);
     assert.equal(lerConfig(arq).observadores, true);
+    assert.equal(lerConfig(arq).voz, true);
   }
   fs.writeFileSync(arq, '{"observadores":false}');
   assert.equal(lerConfig(arq).observadores, false);
+  fs.writeFileSync(arq, '{"voz":false}');
+  assert.equal(lerConfig(arq).voz, false);
   fs.writeFileSync(arq, '{quebrado');
   assert.match(lerConfig(arq).aviso, /erro de escrita/);
 });

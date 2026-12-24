@@ -16,7 +16,7 @@
 */
 'use strict';
 const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches; // Windows com animações desligadas
-const ult = { estado: 'dormindo', mini: true, busca: false, canto: false, bruto: false, dose: 1.7 }; // canto: encolhido, com uma área aberta
+const ult = { estado: 'dormindo', mini: true, busca: false, canto: false, bruto: false, dose: 1.7, voz: null }; // canto: encolhido, com uma área aberta. voz: volume da fala, de 0 a 1, ou null sem voz
 // agitação, velocidade, brilho e cores próprias (só quando fogem do azul e roxo)
 const ES = {
   dormindo: [.03, .16, .42], ouvindo: [.12, .5, .95], pensando: [.2, 1.8, 1.05], falando: [.16, .75, 1.15],
@@ -127,8 +127,9 @@ function viver(dt) {
 // Onda de choque da troca de modo
 function chocar(forte) { onda = 0; pulso = forte ? 2.2 : 1; choque = forte ? .75 : .25; }
 
-// Volume da fala. Por enquanto é inventado; a etapa da voz troca pelo volume de verdade.
+// Volume da fala: o de verdade, quando há voz. Sem ela, um inventado, para o texto não aparecer com o núcleo parado.
 function volume(ms) {
+  if (ult.voz !== null) return ult.voz;
   if (ult.estado === 'falando') return Math.max(0, .42 + .4 * Math.sin(ms / 95) * Math.sin(ms / 310) + .22 * Math.sin(ms / 47));
   if (ult.estado === 'ouvindo') return .12 + .12 * Math.max(0, Math.sin(ms / 240) * Math.sin(ms / 900));
   return 0;

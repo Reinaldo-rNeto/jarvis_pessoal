@@ -38,6 +38,8 @@
     desce sem pegar o teclado. Por causa disso, a agenda é lida também com o Ultron escondido; clima e notícias, não.
   - E as rotinas? São vários passos numa ação só, cadastrados no config.json e rodados pelo acoes.js. A tela só sabe o nome e
     as frases; o pânico para no meio.
+  - E a voz? O voz.js liga o Python da pasta voz e conversa com ele por um canal direto, sem porta aberta. Ação sugerida pelo
+    cérebro passa pelo acoes.js como qualquer pedido. Esconder o Ultron ou o pânico calam a voz.
   - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
     Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
@@ -57,6 +59,7 @@ const { criarObservadores } = require('./observadores');
 const { criarPreferencias } = require('./preferencias');
 const { criarRegistro } = require('./registro');
 const { criarSaude } = require('./saude');
+const { criarVoz } = require('./voz');
 const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, linkLiberado, tipoDaImagem } = require('./regras');
 
 const TELA = path.join(__dirname, 'tela');
@@ -71,7 +74,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors ultron://app; base-uri 'none'; form-action 'none'";
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
-let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, lembretes = null, preferencias = null, avisos = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
+let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, lembretes = null, preferencias = null, avisos = null, voz = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
 protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true } }]);
@@ -181,7 +184,7 @@ function mudar(novo) {
   estado = novo;
   if (novo === 'escondido') { acoes.esquecer(); avisos.dispensarTodos(); } // ninguém confirma o que não está vendo; e esconder cala os avisos
   const m = medidas(novo, tela), b = tela.bounds;
-  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), rotinas: acoes.rotinas(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
+  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), rotinas: acoes.rotinas(), voz: !!voz?.pronta(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
   if (novo === 'escondido') { // espera a tela sair de cena; se mudar de ideia no meio, não some
     setTimeout(() => { if (estado === 'escondido' && !win.isDestroyed()) win.hide(); }, SAIDA);
     return;
@@ -201,6 +204,9 @@ function mostrarAvisos(lista, novo) {
 function conferirAvisos() {
   if (win && !win.isDestroyed()) avisos.conferir().catch((e) => console.warn('Não consegui conferir os avisos:', e.message));
 }
+
+// O que o serviço de voz respondeu
+function paraTela(mensagem) { if (win && !win.isDestroyed()) win.webContents.send('voz', mensagem); }
 
 const alternar = () => mudar(estado === 'escondido' ? 'barra' : 'escondido');
 
@@ -239,6 +245,7 @@ function montarMenu() {
 
 // Pânico: só trava, nunca destrava. Apertar de novo não muda nada.
 function panico() {
+  paraTela({ tipo: 'silencio' });
   if (trava.travada()) return;
   trava.travar();
   montarMenu();
@@ -294,6 +301,10 @@ ipcMain.handle('lembretes', lerLembretes);
 async function lerLembretes(e) { return confiavel(e) ? lembretes.ler() : null; }
 ipcMain.handle('preferencias', lerPreferencias);
 async function lerPreferencias(e) { return confiavel(e) ? preferencias.ler() : null; }
+ipcMain.handle('perguntar', perguntarAoCerebro);
+async function perguntarAoCerebro(e, vez, texto, modo) { return confiavel(e) && !!voz?.mandar('pedir', vez, texto, modo); }
+ipcMain.on('falar', (e, vez, texto, modo, comum) => { if (confiavel(e)) voz?.mandar('falar', vez, texto, modo, comum); });
+ipcMain.on('calar', (e, vez) => { if (confiavel(e)) voz?.mandar('calar', vez); });
 ipcMain.on('aviso-visto', dispensarAviso);
 function dispensarAviso(e, codigo) { if (confiavel(e)) avisos.dispensar(codigo); }
 ipcMain.on('noticia', abrirNoticia);
@@ -304,7 +315,7 @@ if (!app.requestSingleInstanceLock()) app.quit(); // já tem um aberto: ele apar
 else {
   app.on('second-instance', () => mudar('barra'));
   app.on('before-quit', () => { app.saindo = true; });
-  app.on('will-quit', () => { globalShortcut.unregisterAll(); observadores?.parar(); });
+  app.on('will-quit', () => { globalShortcut.unregisterAll(); observadores?.parar(); voz?.parar(); });
   app.whenReady().then(() => {
     config = lerConfig(path.join(__dirname, 'config.json'));
     const dados = app.getPath('userData'); // fora do projeto e do git
@@ -340,6 +351,7 @@ else {
       ] });
       observadores.comecar();
     }
+    if (config.voz) { voz = criarVoz({ receber: paraTela }); voz.ligar(); }
     screen.on('display-metrics-changed', () => { if (estado !== 'escondido') mudar(estado); }); // mudou a resolução
     screen.on('display-removed', () => { if (estado !== 'escondido') mudar(estado); });
     win.webContents.once('did-finish-load', () => { // ao abrir, mostra a barra para você ver que ligou, e o que venceu enquanto estava fechado
@@ -350,4 +362,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, perguntarAoCerebro, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };

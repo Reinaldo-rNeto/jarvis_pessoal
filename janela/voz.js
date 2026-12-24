@@ -1,0 +1,82 @@
+/*
+  Voz: liga o cérebro e a fala do Ultron (voz/servico.py) e conversa com eles por um canal direto.
+
+  O que faz: abre o Python da pasta voz, manda os pedidos e entrega o que ele responde, uma linha de JSON por vez.
+  O formato das mensagens está no topo do voz/servico.py.
+  Como testar:  npm test
+
+  Perguntas rápidas:
+  - Abre alguma porta no PC? Não. O canal é a entrada e a saída do próprio processo: nenhum outro programa entra nele.
+  - A resposta do cérebro executa alguma coisa? Não. Uma ação sugerida chega à tela e volta como um pedido comum,
+    conferido pelo acoes.js, com a mesma trava, o mesmo modo simulado e a mesma confirmação.
+  - E se a pasta voz não estiver instalada? O Ultron funciona sem voz, como antes. A instalação está no topo do voz/cerebro.py.
+  - E se ele cair? Liga de novo sozinho. A espera cresce de 1 até 10 minutos.
+  - Fechei o Ultron. Ele continua? Não. Sai junto, mesmo se o Ultron cair.
+  - Como desligo? "voz": false no config.json.
+*/
+'use strict';
+const fs = require('node:fs');
+const path = require('node:path');
+const readline = require('node:readline');
+const { spawn } = require('node:child_process');
+
+const PASTA = path.join(__dirname, '..', 'voz');
+const MINUTO = 60000, ESPERA_MAX = 10 * MINUTO;
+const TEXTO_MAXIMO = 2000;
+const DO_SERVICO = ['pronto', 'origem', 'texto', 'acao', 'aviso', 'volume', 'acabou']; // o resto é ignorado
+
+// Monta a mensagem a partir do que a tela mandou, ou devolve null se algo não bater
+function montar(tipo, id, texto, modo, comum) {
+  if (!Number.isSafeInteger(id)) return null;
+  if (tipo === 'calar') return { tipo, id };
+  if (typeof texto !== 'string' || !texto.trim()) return null;
+  return { tipo, id, texto: texto.slice(0, TEXTO_MAXIMO), modo: modo === 'bruto' ? 'bruto' : 'normal', ...(tipo === 'falar' && { comum: comum === true }) };
+}
+
+// receber: função (mensagem) chamada a cada resposta, e com { tipo: 'caiu' } se o processo parar.
+// python, script, iniciar e agendar só são trocados nos testes.
+function criarVoz({ receber, python = path.join(PASTA, '.venv', 'Scripts', 'python.exe'), script = path.join(PASTA, 'servico.py'), iniciar = spawn, agendar = setTimeout, agora = Date.now }) {
+  let filho = null, pronta = false, parado = false, espera = MINUTO, timer = null;
+
+  function ligar() {
+    if (parado || filho || !fs.existsSync(python) || !fs.existsSync(script)) return;
+    const inicio = agora();
+    const este = filho = iniciar(python, [script], { cwd: path.dirname(script), windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'] });
+    const caiu = (motivo) => {
+      if (filho !== este) return; // "error" e "exit" podem vir os dois
+      filho = null; pronta = false;
+      if (parado) return;
+      if (agora() - inicio > ESPERA_MAX) espera = MINUTO; // rodou bem por um tempo: não é falha repetida
+      console.warn(`A voz parou (${motivo}). Tento de novo depois.`);
+      timer = agendar(ligar, espera);
+      espera = Math.min(espera * 2, ESPERA_MAX);
+      receber({ tipo: 'caiu' });
+    };
+    este.on('error', (e) => caiu(e.message));
+    este.on('exit', (codigo) => caiu(`código ${codigo}`));
+    este.stdin.on('error', () => {}); // o canal fecha junto com o processo; não é problema
+    readline.createInterface({ input: este.stdout }).on('line', (linha) => {
+      if (filho !== este || parado) return;
+      let m;
+      try { m = JSON.parse(linha); } catch { return; }
+      if (!m || !DO_SERVICO.includes(m.tipo)) return;
+      if (m.tipo === 'pronto') pronta = true;
+      receber(m);
+    });
+  }
+
+  return {
+    ligar,
+    pronta: () => pronta,
+    // Devolve se havia para quem mandar. Enquanto o Python abre, a mensagem espera no canal.
+    mandar(tipo, id, texto, modo, comum) {
+      const m = montar(tipo, id, texto, modo, comum);
+      if (!m || !filho || parado) return false;
+      filho.stdin.write(JSON.stringify(m) + '\n');
+      return true;
+    },
+    parar() { parado = true; clearTimeout(timer); filho?.kill(); },
+  };
+}
+
+module.exports = { criarVoz };

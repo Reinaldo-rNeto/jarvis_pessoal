@@ -149,7 +149,13 @@ O `config.json` tem os caminhos do seu PC e fica fora do git.
 <details>
 <summary><b>Ele me ouve?</b></summary>
 <br>
-Ainda não. Por enquanto, os pedidos são escritos.
+Ainda não: você escreve e ele responde em voz alta. O microfone entra em outra etapa.
+</details>
+
+<details>
+<summary><b>Como ligo a voz?</b></summary>
+<br>
+Instale a pasta <code>voz</code>; os comandos estão no topo de <code>voz/cerebro.py</code> e de <code>voz/fala.py</code>. O Ultron liga e encerra a voz sozinho, por um canal direto, sem abrir porta no PC. O que a janela não entende vai para o cérebro, e a ação que ele sugerir passa pela mesma conferência e confirmação. <code>Esc</code> ou um pedido novo o calam. Para desligar, use <code>"voz": false</code> no <code>config.json</code>.
 </details>
 
 <details>
@@ -209,7 +215,7 @@ Só com o dia, 9h. Só com a hora, hoje, ou amanhã se já passou. "Às 3" é 15
 <details>
 <summary><b>As preferências já mudam o jeito de ele responder?</b></summary>
 <br>
-Ainda não. As frases dele são fixas; a lista só passa a influenciar quando o cérebro de IA for ligado na janela. Para corrigir uma preferência, edite a nota <code>Preferências do Ultron</code> no Obsidian: cada linha que começa com "- " é uma.
+Ainda não. A lista ainda não é enviada ao cérebro de IA. Para corrigir uma preferência, edite a nota <code>Preferências do Ultron</code> no Obsidian: cada linha que começa com "- " é uma.
 </details>
 
 <details>
@@ -277,6 +283,7 @@ janela/
 ├── preferencias.js  lê e grava a nota de preferências do vault
 ├── avisos.js        decide a hora de avisar de lembretes e compromissos
 ├── observadores.js  mantém os dados das áreas atualizados
+├── voz.js           liga o cérebro e a fala, da pasta voz
 ├── acompanhar.py    encerra os coletores junto com o Ultron
 ├── regras.js        tamanhos, configuração e arquivos permitidos
 ├── tela/            a página: núcleo, vidro, áreas e pedidos

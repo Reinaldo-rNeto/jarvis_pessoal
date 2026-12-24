@@ -3,6 +3,7 @@
   "segundoCerebro": "",
   "modoReal": false,
   "observadores": true,
+  "voz": true,
   "clima": {
     "cidade": "Recife",
     "latitude": -8.05,
