@@ -37,14 +37,17 @@ const THREE = {
   algoritmo: 'sha256',
   hash: Buffer.from('f34446bf875b5fb0dcd93819ffe1d9e182d46634ee855f5d904c6c4ac7cdbc95', 'hex').toString('base64'),
 };
-// Do pacote, só o que a página usa
+// Do pacote, só o que a página usa. O hash de cada um serve para conferir o que já está no disco, sem baixar de novo.
+const sha256 = (hex) => ({ algoritmo: 'sha256', hash: Buffer.from(hex, 'hex').toString('base64') });
 const DO_PACOTE = {
-  'package/vision_bundle.mjs': 'vision_bundle.mjs',
-  'package/wasm/vision_wasm_internal.js': 'vision_wasm_internal.js',
-  'package/wasm/vision_wasm_internal.wasm': 'vision_wasm_internal.wasm',
+  'package/vision_bundle.mjs': { nome: 'vision_bundle.mjs', ...sha256('55d7ab624fbb70dcc5adc4ae6d7ea9cfcb569139d3dbfbf2b1deafcb966bc0fe') },
+  'package/wasm/vision_wasm_internal.js': { nome: 'vision_wasm_internal.js', ...sha256('e7fd9858e8e8f221d9b96eddc11f8e077f263e0b7bbd79d3cbe882b134274f8c') },
+  'package/wasm/vision_wasm_internal.wasm': { nome: 'vision_wasm_internal.wasm', ...sha256('6a5c64584c2ab61c763b6e204afbdbc7ce1caf7f5216187322bca8df94f646bc') },
 };
 
 export const confere = (dados, { algoritmo, hash }) => createHash(algoritmo).update(dados).digest('base64') === hash;
+// O arquivo existe e é o certo? Faltando ou trocado, a resposta é não, e ele é baixado de novo.
+export function noDisco(arquivo, item) { try { return confere(fs.readFileSync(arquivo), item); } catch { return false; } }
 
 async function baixar(item) {
   console.log(`Baixando: ${item.nome}`);
@@ -75,14 +78,18 @@ function gravar(nome, dados) {
 
 async function principal() {
   fs.mkdirSync(VENDOR, { recursive: true });
-  const modelo = path.join(VENDOR, 'hand_landmarker.task');
-  if (fs.existsSync(modelo) && confere(fs.readFileSync(modelo), MODELO)) console.log('Modelo de mãos já baixado.');
+  if (noDisco(path.join(VENDOR, 'hand_landmarker.task'), MODELO)) console.log('Modelo de mãos já baixado.');
   else gravar('hand_landmarker.task', await baixar(MODELO));
 
-  if (Object.values(DO_PACOTE).every((n) => fs.existsSync(path.join(VENDOR, n)))) console.log('MediaPipe já baixado.');
+  if (Object.values(DO_PACOTE).every((a) => noDisco(path.join(VENDOR, a.nome), a))) console.log('MediaPipe já baixado.');
   else {
     const tar = zlib.gunzipSync(await baixar(PACOTE));
-    for (const [nome, dados] of arquivosDoTar(tar)) if (Object.hasOwn(DO_PACOTE, nome)) gravar(DO_PACOTE[nome], dados);
+    for (const [nome, dados] of arquivosDoTar(tar)) {
+      if (!Object.hasOwn(DO_PACOTE, nome)) continue;
+      const arquivo = DO_PACOTE[nome];
+      if (!confere(dados, arquivo)) throw new Error(`${arquivo.nome}: o hash não bate. Ele não foi gravado.`);
+      gravar(arquivo.nome, dados);
+    }
   }
 
   const three = Buffer.from(fs.readFileSync(THREE.origem, 'latin1').replaceAll('\r\n', '\n'), 'latin1');

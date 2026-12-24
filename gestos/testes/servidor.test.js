@@ -9,7 +9,8 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { arquivosDoTar, confere } from '../baixar.js';
+import { createHash } from 'node:crypto';
+import { arquivosDoTar, confere, noDisco } from '../baixar.js';
 import { criarServidor } from '../servidor.js';
 
 const RAIZ = path.join(import.meta.dirname, '..');
@@ -68,4 +69,11 @@ test('download: um byte trocado reprova o hash, e o .tar é lido certo', () => {
   const tar = Buffer.alloc(2048);
   tar.write('package/a.txt', 0); tar.write('00000000003\0', 124); tar.write('abc', 512);
   assert.deepEqual([...arquivosDoTar(tar)].map(([n, d]) => [n, d.toString()]), [['package/a.txt', 'abc']]);
+});
+
+test('download: arquivo trocado ou faltando no disco não passa por já baixado', () => {
+  const certo = { algoritmo: 'sha256', hash: createHash('sha256').update(fs.readFileSync(import.meta.filename)).digest('base64') };
+  assert.equal(noDisco(import.meta.filename, certo), true);
+  assert.equal(noDisco(path.join(RAIZ, 'package.json'), certo), false);
+  assert.equal(noDisco(path.join(RAIZ, 'nao-existe'), certo), false);
 });
