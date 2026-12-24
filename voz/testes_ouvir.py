@@ -11,9 +11,11 @@ PERGUNTAS RÁPIDAS
     Ele me ouve durante o teste? Não. O microfone daqui é de mentira.
     Como testo com a minha voz?  .venv\\Scripts\\python ouvir.py
 """
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -175,6 +177,16 @@ class Escritor(unittest.TestCase):
             usados.clear()
             self.assertEqual(ouvir.Escritor(carregar).escrever(np.zeros(10))[0], "Bom dia.")
             self.assertEqual(usados, ["cuda", "cpu"])
+
+    def test_modelo_grande_na_placa_e_pequeno_no_processador(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            pasta = Path(pasta)
+            self.assertIsNone(ouvir.achar_modelo("cuda", pasta))
+            for nome in ("small", "large-v3-turbo"):
+                (pasta / nome).mkdir()
+                (pasta / nome / "model.bin").touch()
+                self.assertEqual(ouvir.achar_modelo("cuda", pasta).name, nome)  # sem o grande, serve o pequeno
+            self.assertEqual(ouvir.achar_modelo("cpu", pasta).name, "small")
 
     def test_sai_da_memoria_sem_uso(self):
         e = ouvir.Escritor(lambda _aparelho: self.modelo(), descanso=0.1)

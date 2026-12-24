@@ -4,13 +4,14 @@ Ouvido do Ultron: abre o microfone por um pedido só, percebe quando você parou
 O QUE FAZ
     1. abre o microfone e guarda o som na memória RAM, no máximo 30 segundos;
     2. termina com 1,2 s de silêncio, com outro clique no botão ou nos 30 segundos;
-    3. FECHA o microfone e só então transcreve, com o Whisper "small", neste PC;
+    3. FECHA o microfone e só então transcreve, com o Whisper, neste PC: o "large-v3-turbo" na placa de vídeo
+       ou o "small" no processador;
     4. apaga o som.
     Devolve o texto e se dá para confiar nele. Quem decide o que fazer com o texto é a janela.
 
 INSTALAR (dentro da pasta voz)
     .venv\\Scripts\\python -m pip install -r requirements.txt
-    .venv\\Scripts\\python -c "from faster_whisper import download_model as d; d('small', output_dir='../teste_ultron/modelos/small')"
+    .venv\\Scripts\\python -c "from faster_whisper import download_model as d; [d(m, output_dir='../teste_ultron/modelos/' + m) for m in ('large-v3-turbo', 'small')]"
 
 COMO USAR (dentro da pasta voz)
     .venv\\Scripts\\python ouvir.py          abre o microfone uma vez e mostra o texto
@@ -22,7 +23,11 @@ PERGUNTAS RÁPIDAS
     Ele fica ouvindo o tempo todo? Não. Só entre o clique e o fim da fala. Cancelar fecha o microfone e apaga o som.
     Por que a primeira vez demora? O modelo é carregado no primeiro clique, enquanto você fala. Sai da memória após
                                  10 minutos sem uso.
-    E sem placa de vídeo?        Usa o processador, mais devagar.
+    E sem placa de vídeo?        Usa o processador com o modelo "small": o grande levaria uns 7 s por frase ali.
+    Por que o modelo grande?     Entende melhor de longe. Medido com voz sintética, eco e chiado: o small acertou 71% do
+                                 texto e o grande, 91%. Custa 0,2 s a mais e ocupa quase a mesma memória da placa.
+    Ainda não entende de longe?  Aumentar o volume não resolve: o que atrapalha é o eco da sala e o barulho. Chegue mais
+                                 perto ou use um microfone de mesa ou fone.
     Troquei de microfone e ele não achou? Feche e abra o Ultron: a lista de aparelhos é lida ao ligar.
     O que é texto duvidoso?      Quando a nota do Whisper é baixa. A janela mostra e espera o seu Enter. Uma palavra trocada
                                  com confiança ainda passa: as ações delicadas continuam pedindo o seu ok.
@@ -46,7 +51,9 @@ FOLGA = 0.3           # sobra deixada antes e depois da fala, para não cortar s
 VOLUME_CHEIO = 8      # a voz no microfone é bem mais baixa que a do Ultron; isto a leva para perto de 0,5
 DESCANSO = 600        # segundos sem uso até tirar o modelo da memória
 CERTEZA_MINIMA = -0.55  # nota média do Whisper no trecho (0 é certeza total). Medido com a voz Faber: as frases certas ficam acima
-MODELO = Path(__file__).resolve().parent.parent / "teste_ultron" / "modelos" / "small"
+MODELOS = Path(__file__).resolve().parent.parent / "teste_ultron" / "modelos"
+# Do preferido para o reserva. Com um só baixado, vale o que tiver.
+PREFERIDOS = {"cuda": ("large-v3-turbo", "small"), "cpu": ("small", "large-v3-turbo")}
 
 
 def abrir_microfone(receber):
@@ -68,6 +75,11 @@ def achar_fala(som):
     return [(t["start"], t["end"]) for t in get_speech_timestamps(som, VadOptions(min_silence_duration_ms=200, speech_pad_ms=0))]
 
 
+def achar_modelo(aparelho, pasta=MODELOS):
+    """A pasta do melhor modelo baixado para este aparelho, ou None."""
+    return next((pasta / nome for nome in PREFERIDOS[aparelho] if (pasta / nome / "model.bin").exists()), None)
+
+
 def carregar_whisper(aparelho):
     """aparelho: "cuda" (placa de vídeo) ou "cpu". Nunca usa a internet."""
     # As bibliotecas da placa vêm pelo pip e precisam estar no PATH antes de o modelo carregar
@@ -75,7 +87,7 @@ def carregar_whisper(aparelho):
         if str(pasta) not in os.environ["PATH"]:
             os.environ["PATH"] = f"{pasta}{os.pathsep}{os.environ['PATH']}"
     from faster_whisper import WhisperModel
-    modelo = WhisperModel(str(MODELO), device=aparelho, compute_type="int8_float16" if aparelho == "cuda" else "int8", local_files_only=True)
+    modelo = WhisperModel(str(achar_modelo(aparelho)), device=aparelho, compute_type="int8_float16" if aparelho == "cuda" else "int8", local_files_only=True)
     list(modelo.transcribe(np.zeros(TAXA, np.float32), language="pt")[0])  # a primeira transcrição é a mais lenta: gasta uma à toa
     return modelo
 
@@ -173,7 +185,7 @@ class Ouvido:
     def __init__(self, avisar, abrir=abrir_microfone, falas=achar_fala, escritor=None, tem_modelo=None):
         self.avisar, self.abrir, self.falas = avisar, abrir, falas
         self.escritor = escritor or Escritor()
-        self.tem_modelo = tem_modelo or (lambda: (MODELO / "model.bin").exists())
+        self.tem_modelo = tem_modelo or (lambda: achar_modelo("cuda") is not None)
         self.trava = threading.Lock()
         self.atual = None
 
