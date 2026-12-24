@@ -34,6 +34,8 @@
   - E a agenda? Do mesmo jeito, no agenda.js, e só leitura. O endereço secreto do config.json nunca vai para a tela.
   - E os lembretes? Ficam numa nota do vault, pelo lembretes.js. Anotar é uma ação da lista, então o pânico também segura.
   - E as preferências? Do mesmo jeito, em outra nota, pelo preferencias.js. Esquecer uma pede o seu ok.
+  - E as correções ("não falei X, falei Y")? Ficam no correcoes.js, só neste PC. A troca acontece aqui, assim que o texto chega do
+    microfone e antes de a tela ver. As palavras certas também vão como dica para o Whisper, que roda neste PC.
   - Ele aparece sozinho? Só para avisar de um lembrete na hora ou de um compromisso 10 minutos antes, pelo avisos.js. A barra
     desce sem pegar o teclado. Por causa disso, a agenda é lida também com o Ultron escondido; clima e notícias, não.
   - E as rotinas? São vários passos numa ação só, cadastrados no config.json e rodados pelo acoes.js. A tela só sabe o nome e
@@ -54,6 +56,7 @@ const { criarAcoes, criarTrava } = require('./acoes');
 const { criarAgenda } = require('./agenda');
 const { criarAvisos } = require('./avisos');
 const { capturarTela } = require('./captura');
+const { criarCorrecoes } = require('./correcoes');
 const { criarExecutores } = require('./executores');
 const { criarLembretes } = require('./lembretes');
 const { criarNoticiasClima } = require('./noticias_clima');
@@ -76,7 +79,7 @@ const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 's
 const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors ultron://app; base-uri 'none'; form-action 'none'";
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
-let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, lembretes = null, preferencias = null, avisos = null, voz = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
+let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, lembretes = null, preferencias = null, correcoes = null, avisos = null, voz = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
 protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true } }]);
@@ -209,6 +212,8 @@ function conferirAvisos() {
 
 // O que o serviço de voz respondeu
 function paraTela(mensagem) { if (win && !win.isDestroyed()) win.webContents.send('voz', mensagem); }
+// O texto do microfone já sai daqui com as palavras que você ensinou
+const daVoz = (m) => paraTela(m.tipo === 'ouvi' && typeof m.valor === 'string' ? { ...m, valor: correcoes.aplicar(m.valor) } : m);
 
 const alternar = () => mudar(estado === 'escondido' ? 'barra' : 'escondido');
 
@@ -303,12 +308,14 @@ ipcMain.handle('lembretes', lerLembretes);
 async function lerLembretes(e) { return confiavel(e) ? lembretes.ler() : null; }
 ipcMain.handle('preferencias', lerPreferencias);
 async function lerPreferencias(e) { return confiavel(e) ? preferencias.ler() : null; }
+ipcMain.handle('correcoes', lerCorrecoes);
+async function lerCorrecoes(e) { return confiavel(e) ? correcoes.ler() : null; }
 ipcMain.handle('perguntar', perguntarAoCerebro);
 async function perguntarAoCerebro(e, vez, texto, modo) { return confiavel(e) && !!voz?.mandar('pedir', vez, texto, modo); }
 ipcMain.on('falar', (e, vez, texto, modo, comum) => { if (confiavel(e)) voz?.mandar('falar', vez, texto, modo, comum); });
 ipcMain.on('calar', (e, vez) => { if (confiavel(e)) voz?.mandar('calar', vez); });
 ipcMain.handle('ouvir', abrirMicrofone);
-function abrirMicrofone(e, vez) { return confiavel(e) && estado !== 'escondido' && !!voz?.mandar('ouvir', vez); }
+function abrirMicrofone(e, vez) { return confiavel(e) && estado !== 'escondido' && !!voz?.mandar('ouvir', vez, correcoes.dicas()); }
 ipcMain.on('parar-de-ouvir', (e, vez) => { if (confiavel(e)) voz?.mandar('parar', vez); });
 ipcMain.on('aviso-visto', dispensarAviso);
 function dispensarAviso(e, codigo) { if (confiavel(e)) avisos.dispensar(codigo); }
@@ -328,9 +335,10 @@ else {
     registrar = criarRegistro(path.join(dados, 'acoes.jsonl'));
     lembretes = criarLembretes({ vault: config.vault });
     preferencias = criarPreferencias({ vault: config.vault, copia: path.join(dados, 'Preferências do Ultron (anterior).md') });
+    correcoes = criarCorrecoes({ arquivo: path.join(dados, 'correcoes.json') });
     agenda = criarAgenda({ endereco: config.agenda });
     avisos = criarAvisos({ lembretes, agenda, mostrar: mostrarAvisos });
-    const executores = criarExecutores({ shell, lembretes, preferencias, avisos, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
+    const executores = criarExecutores({ shell, lembretes, preferencias, correcoes, avisos, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
     acoes = criarAcoes({ cadastro: config, trava, modoReal, registrar, executores });
     fora = criarNoticiasClima(config.clima);
     pastas = {
@@ -356,7 +364,7 @@ else {
       ] });
       observadores.comecar();
     }
-    if (config.voz) { voz = criarVoz({ receber: paraTela }); voz.ligar(); }
+    if (config.voz) { voz = criarVoz({ receber: daVoz }); voz.ligar(); }
     screen.on('display-metrics-changed', () => { if (estado !== 'escondido') mudar(estado); }); // mudou a resolução
     screen.on('display-removed', () => { if (estado !== 'escondido') mudar(estado); });
     win.webContents.once('did-finish-load', () => { // ao abrir, mostra a barra para você ver que ligou, e o que venceu enquanto estava fechado
@@ -367,4 +375,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };

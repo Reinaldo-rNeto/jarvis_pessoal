@@ -15,7 +15,7 @@
 */
 :root {
   --txt: #eef0ff; --txt2: #dde2fa; --cor: #8c92ff; --tinta: 205, 214, 255; --noite: 8, 9, 28;
-  --desf: 1.6px; --noitev: .2; --luz: -50deg; --larg: min(686px, 94vw);
+  --desf: 1.6px; --noitev: .2; --luz: -50deg; --larg: min(732px, 94vw);
   /* Fundo usado quando o Windows está sem papel de parede; o tela.js troca pela imagem de verdade */
   --papel: linear-gradient(#0b1030, #3a3f9c 55%, #a77bd8);
 }
@@ -81,6 +81,8 @@ input { user-select: text; }
 #sabe-lista { overflow-y: auto; min-height: 0; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, .4) transparent; }
 #sabe-lista .item { justify-content: space-between; align-items: baseline; font-size: 14px; }
 #sabe-lista span { min-width: 0; overflow-wrap: anywhere; }
+#sabe-lista .correcao :is(span, input) { flex: 1; }
+#sabe-lista input { min-width: 0; padding: 4px 10px; border-radius: 12px; border: 1px solid rgba(255, 255, 255, .3); background: rgba(var(--noite), .38); color: #fff; font: inherit; }
 #sabe-nota { color: var(--txt2); font-size: 13px; margin-bottom: 8px; }
 #sabe button { flex: none; color: var(--txt2); font-size: 13px; text-decoration: underline; text-underline-offset: 2px; }
 #sabe button:hover { color: #fff; }
@@ -145,8 +147,9 @@ button.painel small { color: var(--txt2); font-size: 13px; }
 .mic:hover { background: rgba(255, 255, 255, .26); }
 .mic svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 /* Botão de falar: preenchido com a cor do Ultron só enquanto o microfone está aberto */
-.pe .ouvir { padding: 7px 12px; }
-.pe .ouvir svg { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pe :is(.ouvir, .corrigir) { padding: 7px 12px; }
+.corrigir[hidden] { display: none; } /* só aparece depois que ele ouviu algum pedido */
+.pe :is(.ouvir, .corrigir) svg { display: block; width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .ouvir[aria-pressed="true"], .pe .ouvir[aria-pressed="true"] { background: var(--cor); color: #080a18; }
 .mini.busca :is(.barra, .papel-barra) { height: 390px; }
 .mini.busca .barra { align-items: flex-start; padding: 22px 26px; text-align: center; }

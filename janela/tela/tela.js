@@ -18,6 +18,7 @@
     "me lembra de ligar pro banco amanhã às 15h", "me lembra em 20 minutos de tirar o bolo", "quais meus lembretes?"
     "lembra que eu prefiro café sem açúcar", "o que você sabe sobre mim?"
     "esquece isso", "esquece o café"   apaga uma preferência, e pede o seu ok
+    "não falei doquer, falei Docker"   corrige o último pedido falado e o refaz; "desfaz a última correção", "quais as correções?"
     Quando um lembrete vence ou um compromisso está a 10 minutos, a barra desce sozinha: "Feito" e "Adiar 10 min", ou "Ok"
     "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
@@ -34,6 +35,7 @@
   - E a agenda? Vem do Google Agenda, só leitura, pelo agenda.js. O painel tira o que já acabou.
   - E os lembretes? Ficam na nota pessoal/Lembretes.md do vault. No painel têm uma caixinha e saem no "Feito" do aviso ou quando você marca na nota.
   - E as preferências? Ficam na nota pessoal/Preferências do Ultron.md do vault. Ele só guarda o que você manda guardar.
+  - E as correções? Ficam só neste PC (ver correcoes.js) e aparecem no mesmo painel das preferências, com Editar e Apagar.
   - Chegaram vários avisos juntos? Aparece um por vez. Pedir outra coisa não perde o aviso: ele volta depois da resposta.
   - Clicar numa manchete faz o quê? Abre a matéria no navegador, e o Ultron vira barra.
   - O que fica guardado? O modo, a instabilidade e a vez do comentário do bom dia, no armazenamento da própria janela.
@@ -117,7 +119,7 @@ async function pedirAcao(p, doCerebro = false) {
   const tipo = p.acao.startsWith('abrir_') && p.acao.slice(6), item = tipo && cadastro.find((c) => c.tipo === tipo && c.id === p.parametros[tipo]);
   const i = item && ['simulada', 'feita'].includes(r.resultado) ? iconeDe(item) : -1;
   if (i >= 0) abrir(i, item.nome, r.resultado === 'feita' ? 'Abrindo' : 'Simulando', r.texto);
-  else if (!(doCerebro && r.resultado === 'feita' && voz.texto.trim())) falar(r.texto, !/lembrete|preferencia|rotina/.test(p.acao)); // não deu certo ou foi simulado: a frase dele não vale
+  else if (!(doCerebro && r.resultado === 'feita' && voz.texto.trim())) falar(r.texto, !/lembrete|preferencia|correcao|rotina/.test(p.acao)); // não deu certo ou foi simulado: a frase dele não vale
 }
 
 // ---- Saúde do PC: quem mede é o processo principal ----
@@ -191,6 +193,7 @@ async function cuidarDoLembrete(l) {
 
 // ---- Preferências: aqui só se entende o pedido. Quem confere e grava é o processo principal ----
 const lerPreferencias = () => window.ultron.preferencias().catch(() => null);
+const lerCorrecoes = () => window.ultron.correcoes().catch(() => null);
 let citada = null; // a última preferência que passou pela conversa: é ela que o "esquece isso" apaga
 let qualDelas = null; // as que combinaram com um "esquece": { itens, ate }. Vale 1 minuto e só para o próximo pedido.
 async function cuidarDaPreferencia(p) {
@@ -202,15 +205,16 @@ async function cuidarDaPreferencia(p) {
     return mostrarPreferencias();
   }
   ir('pensando');
-  const r = await lerPreferencias();
+  const [r, c] = await Promise.all([lerPreferencias(), p.lista ? lerCorrecoes() : null]);
   if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
   if (p.lista) {
-    if (r && r.itens && r.itens.length) {
+    const tem = !!(r && r.itens && r.itens.length), quantas = c ? c.length : 0;
+    if (tem || quantas) {
       if (area) fecharArea(true); // o painel fica atrás da área
-      $('#sabe').hidden = false; escreverPreferencias(r);
+      $('#sabe').hidden = false; escreverPreferencias(r, c);
       if (janela !== 'cheia') window.ultron.estado('cheia');
     }
-    return falar(preferir.fraseDasPreferencias(r));
+    return falar(corrigir.comCorrecoes(preferir.fraseDasPreferencias(r), quantas, tem));
   }
   if (!r || !r.itens || !r.itens.length) return falar(preferir.fraseDasPreferencias(r));
   const achadas = p.esquecer === null ? [r.itens.includes(citada) ? citada : r.itens[r.itens.length - 1]] : preferir.procurar(p.esquecer, r.itens);
@@ -223,10 +227,11 @@ async function cuidarDaPreferencia(p) {
 }
 function esquecerPreferencia(texto) { citada = texto; return pedirAcao({ acao: 'esquecer_preferencia', parametros: { texto } }); }
 // A lista entra só como texto, nunca como HTML
-function escreverPreferencias(r) {
-  const itens = r && r.itens ? r.itens : [], nota = r && r.itens ? (r.conflito ? 'A nota tem conflito. Junte as duas cópias no Obsidian.' : itens.length ? '' : 'Nada guardado.') : 'Não consegui ler a nota.';
+function escreverPreferencias(r, correcoes) {
+  const itens = r && r.itens ? r.itens : [], nota = r && r.itens ? (r.conflito ? 'A nota tem conflito. Junte as duas cópias no Obsidian.' : itens.length || (correcoes && correcoes.length) ? '' : 'Nada guardado.') : 'Não consegui ler a nota.';
   $('#sabe-nota').textContent = nota; $('#sabe-nota').hidden = !nota;
-  $('#sabe-lista').replaceChildren(...itens.map((texto) => {
+  // As correções vêm primeiro: a lista de preferências pode ser comprida
+  $('#sabe-lista').replaceChildren(...(correcoes || []).map(linhaDaCorrecao), ...itens.map((texto) => {
     const linha = document.createElement('div'), nome = document.createElement('span'), b = document.createElement('button');
     linha.className = 'item'; nome.textContent = texto;
     b.type = 'button'; b.textContent = 'Esquecer'; b.setAttribute('aria-label', `Esquecer: ${texto}`);
@@ -235,7 +240,28 @@ function escreverPreferencias(r) {
     return linha;
   }));
 }
-async function mostrarPreferencias() { if (!$('#sabe').hidden) escreverPreferencias(await lerPreferencias()); }
+// Uma correção no painel. "Editar" troca o texto por um campo: Enter grava, Esc desiste.
+function linhaDaCorrecao({ de, para, vezes }) {
+  const linha = document.createElement('div'), nome = document.createElement('span');
+  const botao = (texto, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = texto; b.setAttribute('aria-label', `${texto} a correção: ${de}`); b.onclick = () => { if (!ocupado) fn(); }; return b; };
+  linha.className = 'item correcao';
+  nome.textContent = `Ouvi "${de}", era "${para}"${vezes < corrigir.SOZINHA ? ' (ainda não troco sozinho)' : ''}`;
+  const editar = botao('Editar', () => {
+    const campo = document.createElement('input');
+    campo.type = 'text'; campo.maxLength = 60; campo.value = para; campo.setAttribute('aria-label', `O certo para: ${de}`);
+    campo.onkeydown = async (e) => {
+      if (!['Enter', 'Escape'].includes(e.key)) return;
+      e.preventDefault(); e.stopPropagation(); // aqui o Esc só desiste da edição, sem sair da tela cheia
+      const novo = campo.value.trim();
+      if (e.key === 'Enter' && novo && novo !== para) await pedirAcao({ acao: 'editar_correcao', parametros: { de, para: novo } });
+      mostrarPreferencias();
+    };
+    nome.replaceWith(campo); editar.remove(); campo.focus(); campo.select();
+  });
+  linha.append(nome, editar, botao('Apagar', () => esquecerCorrecao(de)));
+  return linha;
+}
+async function mostrarPreferencias() { if (!$('#sabe').hidden) escreverPreferencias(...await Promise.all([lerPreferencias(), lerCorrecoes()])); }
 $('#sabe-fechar').onclick = () => { $('#sabe').hidden = true; };
 
 // ---- Confirmação: a pergunta fica na tela por 15 segundos. O prazo que vale é o do processo principal ----
@@ -297,6 +323,8 @@ function pedir(texto) {
   const t = texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim(); // sem acento e em minúsculas
   if (!t) return;
   interromper();
+  const correcao = corrigir.entenderCorrecao(texto);
+  if (correcao) return cuidarDaCorrecao(correcao);
   // A resposta ao "Qual?": precisa combinar com uma só das que ele achou
   const escolha = qualDelas && Date.now() < qualDelas.ate ? preferir.procurar(t, qualDelas.itens) : []; qualDelas = null;
   if (escolha.length === 1) return esquecerPreferencia(escolha[0]);
@@ -369,10 +397,11 @@ window.ultron.aoMudar((nome, m) => {
 });
 
 // ---- Botões, campos e teclas ----
-document.querySelectorAll('.pedido').forEach((f) => { f.onsubmit = (e) => { e.preventDefault(); const c = f.querySelector('input'), t = c.value; if (!ocupado) c.value = ''; pedir(t); }; });
+document.querySelectorAll('.pedido').forEach((f) => { f.onsubmit = (e) => { e.preventDefault(); const c = f.querySelector('input'), t = c.value, lapis = voz.corrigindo; if (ocupado) return; c.value = ''; voz.corrigindo = null; if (lapis && lapis.campo === c && t.trim() && !corrigir.entenderCorrecao(t)) consertar(lapis.texto, t.trim()); else pedir(t); }; });
 // Clicar no campo é o único jeito de a barra receber o teclado
 $('#cmd-barra').addEventListener('pointerdown', () => { clearTimeout(sumir); desceuSozinha = false; if (janela === 'barra') window.ultron.teclado(); });
 document.querySelectorAll('.ouvir').forEach((b) => { b.onclick = cliqueNoMicrofone; });
+document.querySelectorAll('.corrigir').forEach((b) => { b.onclick = cliqueNoLapis; });
 $('#trocar').onclick = () => window.ultron.estado('cheia');
 $('#tela').onclick = () => window.ultron.estado('barra');
 document.querySelectorAll('.esconder').forEach((b) => { b.onclick = () => window.ultron.estado('escondido'); });

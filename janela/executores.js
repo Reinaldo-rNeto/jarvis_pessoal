@@ -1,9 +1,9 @@
 /*
   Executores do Ultron: a parte que mexe de verdade no PC. Abre programas, pastas e sites, controla volume e
-  mídia, tira print, cuida dos lembretes e das preferências, fecha programas, bloqueia a tela e suspende o PC.
+  mídia, tira print, cuida dos lembretes, das preferências e das correções, fecha programas, bloqueia a tela e suspende o PC.
 
   O que faz: recebe um pedido já conferido pelo acoes.js e executa. O que abrir sai do cadastro do config.json.
-  Só roda no modo real (menos os lembretes e as preferências, que valem sempre) e com o pânico desligado; quem garante isso é o acoes.js, antes de chamar aqui.
+  Só roda no modo real (menos os lembretes, as preferências e as correções, que valem sempre) e com o pânico desligado; quem garante isso é o acoes.js, antes de chamar aqui.
   Fechar, bloquear e suspender só chegam aqui depois do ok, também garantido por ele.
   Como testar:  npm test
 
@@ -56,11 +56,12 @@ function nomeDoPrint(d = new Date()) {
   pastaPrints: onde gravar os prints
   lembretes:   o que o criarLembretes devolve
   preferencias: o que o criarPreferencias devolve
+  correcoes:   o que o criarCorrecoes devolve
   avisos:      o que o criarAvisos devolve
   sistema:     quem chama o sistema.ps1
   Cada executor pode devolver a frase que o Ultron mostra. Sem frase, sai "Pronto."
 */
-function criarExecutores({ shell, capturar, pastaPrints, lembretes, preferencias, avisos, sistema = rodarSistema }) {
+function criarExecutores({ shell, capturar, pastaPrints, lembretes, preferencias, correcoes, avisos, sistema = rodarSistema }) {
   const volume = async (...pedido) => `Volume em ${await sistema(...pedido)}%.`;
   const midia = (nome) => async () => { await sistema(nome); };
   return {
@@ -106,6 +107,11 @@ function criarExecutores({ shell, capturar, pastaPrints, lembretes, preferencias
 
     async guardar_preferencia({ texto }) { return preferencias.guardar(texto); },
     async esquecer_preferencia({ texto }) { return preferencias.esquecer(texto); }, // só chega aqui depois do ok
+
+    async guardar_correcao({ de, para }) { return correcoes.guardar(de, para); },
+    async editar_correcao({ de, para }) { return correcoes.editar(de, para); },
+    async esquecer_correcao({ de }) { return correcoes.esquecer(de); },
+    async desfazer_correcao() { return correcoes.desfazer(); },
 
     async fechar_programa({ programa }, { programas }) {
       const { nome, caminho, janela } = programas[programa];

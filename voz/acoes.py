@@ -15,6 +15,7 @@ PERGUNTAS RÁPIDAS
                                 executa é o processo principal da janela, em janela/acoes.js.
     Por que repetir a lista?    Para barrar cedo. O testes.py acusa se ela ficar diferente da janela.
     E concluir ou adiar aviso?  Não entram: dependem do número de um aviso que está na tela.
+    E corrigir uma palavra?     Também não: o modelo não pode mudar o que o microfone aprendeu. Só você, pela janela.
 """
 import json
 import re

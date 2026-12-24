@@ -24,8 +24,9 @@
     print (executores.js). Fechar programa, bloquear e suspender só depois do meu ok.
   - Como funciona a confirmação? Vale 15 segundos e uma vez só, para o que foi perguntado. Outro pedido, esconder o
     Ultron ou o pânico cancelam. O prazo é conferido aqui, não na tela. No modo simulado ele nem pergunta.
-  - Alguma ação vale no modo simulado? Só as de lembrete (anotar, concluir e adiar) e as de preferência (guardar e esquecer), que
-    mexem numa nota do vault e não no PC. O pânico segura essas também. Esquecer pede o meu ok.
+  - Alguma ação vale no modo simulado? Só as de lembrete (anotar, concluir e adiar), as de preferência (guardar e esquecer) e as de
+    correção (guardar, editar, esquecer e desfazer), que mexem numa nota ou num arquivo do Ultron, e não no PC. O pânico segura essas também. Esquecer uma
+    preferência pede o meu ok; uma correção, não, porque dá para desfazer.
   - O que é uma rotina? Vários passos numa ação só (rodar_rotina), cadastrados no config.json. Só entram as ações de
     PODE_NA_ROTINA: nada que peça confirmação. Cada passo é conferido e registrado como um pedido comum. Se um falha, os
     outros seguem; o pânico para no meio.
@@ -67,6 +68,10 @@ const ACOES = {
   adiar_lembrete: { risco: 'livre', noSimulado: true, parametros: { aviso } },
   guardar_preferencia: { risco: 'livre', noSimulado: true, parametros: { texto: assunto } },
   esquecer_preferencia: { risco: 'confirmar', noSimulado: true, parametros: { texto: assunto }, pergunta: (p) => comTexto('Esquecer:', p.texto, '?') },
+  guardar_correcao: { risco: 'livre', noSimulado: true, parametros: { de: assunto, para: assunto } },
+  editar_correcao: { risco: 'livre', noSimulado: true, parametros: { de: assunto, para: assunto } },
+  esquecer_correcao: { risco: 'livre', noSimulado: true, parametros: { de: assunto } },
+  desfazer_correcao: { risco: 'livre', noSimulado: true, parametros: {} },
   rodar_rotina: { risco: 'livre', parametros: { rotina }, faria: (p, c) => { const { nome, passos } = c.rotinas[p.rotina]; return `rodaria ${nome} (${passos.length} passo${passos.length > 1 ? 's' : ''})`; } },
   fechar_programa: { risco: 'confirmar', parametros: { programa }, faria: (p, c) => `pediria ok para fechar ${c.programas[p.programa].nome}`, pergunta: (p, c) => `Fechar ${c.programas[p.programa].nome}?` },
   bloquear_tela: { risco: 'confirmar', parametros: {}, faria: () => 'pediria ok para bloquear a tela', pergunta: () => 'Bloquear a tela?' },

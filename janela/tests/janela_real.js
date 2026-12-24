@@ -55,7 +55,7 @@ pecasAgenda.criarAgenda = () => comLogoMais(criarAgenda({ endereco: 'https://cal
 const vozFalsa = { ligada: false, mandadas: [], responder: null };
 require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada,
   mandar(tipo, id, texto, modo, comum) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum }); return vozFalsa.ligada; } }; };
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -248,6 +248,7 @@ app.whenReady().then(async () => {
     await pedido('bloqueia a tela');
     confere('sem resposta, a pergunta expira', await ate(async () => /^O tempo acabou/.test(await fala()), 17000) && await js('!pendente'), await fala());
     mudar('barra'); await espera(400);
+    const lapis = (some) => js(`document.querySelectorAll('.corrigir').forEach((b)=>{b.hidden=${some}})`); await lapis(false); // com o lápis à vista sobra menos lugar para o texto
     for (const t of ['suspende o pc', 'bloqueia a tela', 'fecha o spotify']) {
       await js(`void pedir(${JSON.stringify(t)})`); await espera(300);
       confere(`pergunta cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2'),b=document.querySelector('.barra .bt.sim').getBoundingClientRect(),c=document.querySelector('.barra').getBoundingClientRect();return !!pendente&&p.scrollWidth<=p.clientWidth&&b.height>0&&b.bottom<=c.bottom})()"), await js("document.querySelector('#txt2').textContent"));
@@ -374,8 +375,13 @@ app.whenReady().then(async () => {
     }
     await foto(win, 'barra-resposta');
 
+    for (const t of ['Não ouvi essa palavra. Use o lápis.', 'Ouvi igual. Corrija pelo lápis.', 'Ainda não ouvi nada para corrigir.', 'Não aprendi. Aperte Enter para refazer.', 'Desfiz a última mudança nas correções.', 'Não há correção para desfazer.', 'Sei 12 coisas sobre você. E 12 correções.']) {
+      await js(`falar(${JSON.stringify(t)})`);
+      confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
+    }
+    await lapis(true);
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,aoVoz,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,correcoes,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,aoVoz,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.
@@ -443,6 +449,34 @@ app.whenReady().then(async () => {
     await noMicrofone(); responde({ tipo: 'ouvindo' }); await espera(100); mudar('escondido'); await espera(150);
     confere('esconder fecha o microfone', ultima().tipo === 'calar' && await js('voz.mic') === '');
     confere('escondido, não abre o microfone', abrirMicrofone({ sender: win.webContents, senderFrame: win.webContents.mainFrame }, 999) === false); mudar('barra'); await espera(400);
+    // Correções: pela voz, sozinho na terceira vez e pelo lápis
+    const ouve = async (valor) => { await esc(); await espera(100); await noMicrofone(); responde({ tipo: 'ouvi', valor, certo: true }); await espera(300); };
+    const aprendidas = () => JSON.parse(fs.readFileSync(path.join(dados, 'correcoes.json'), 'utf8')).itens, noLapis = () => js("document.querySelector('.barra .corrigir').click()");
+    await ouve('Por que o doquer é leve?');
+    confere('depois de ouvir, o lápis aparece', await js("getComputedStyle(document.querySelector('.barra .corrigir')).display") !== 'none' && ultima().texto === 'Por que o doquer é leve?');
+    await foto(win, 'barra-lapis');
+    await ouve('Não falei doquer, falei Docker.');
+    confere('"não falei X, falei Y" troca a palavra e refaz o pedido', ultima().tipo === 'pedir' && ultima().texto === 'Por que o Docker é leve?', JSON.stringify(ultima()));
+    confere('a correção foi guardada', JSON.stringify(aprendidas()) === '[{"de":"doquer","para":"Docker","vezes":1}]', JSON.stringify(aprendidas()));
+    await esc(); await espera(100); await noMicrofone(); confere('a palavra certa vai como dica para o Whisper', JSON.stringify(ultima().texto) === '["Docker"]', JSON.stringify(ultima()));
+    await ouve('Cadê o doquer?'); confere('com uma correção só, ainda não troca sozinho', ultima().texto === 'Cadê o doquer?', JSON.stringify(ultima()));
+    await esc(); await espera(100); await noLapis(); await espera(150);
+    confere('o lápis põe o último pedido no campo', await js("$('#cmd-barra').value") === 'Cadê o doquer?');
+    await js("$('#cmd-barra').value='Cadê o Docker?';$('#cmd-barra').form.requestSubmit()"); await espera(300);
+    confere('consertar no campo também ensina', ultima().texto === 'Cadê o Docker?' && aprendidas()[0].vezes === 2, JSON.stringify(aprendidas()));
+    await ouve('Fala do doquer agora'); confere('na segunda correção igual, passa a trocar sozinho', ultima().texto === 'Fala do Docker agora', JSON.stringify(ultima()));
+    await ouve('não falei jirra, falei Jira'); confere('palavra que ele não ouviu: avisa e não refaz', /^Não ouvi essa palavra/.test(await fala()) && aprendidas().length === 1, await fala());
+    const antesDoPanico = vozFalsa.mandadas.filter((m) => m.tipo === 'pedir').length; panico(); await ouve('não falei agora, falei depois');
+    confere('com o pânico, não aprende nem refaz sozinho', aprendidas().length === 1 && vozFalsa.mandadas.filter((m) => m.tipo === 'pedir').length === antesDoPanico && /Enter/.test(await fala()), await fala()); destravar();
+    await js("$('#cmd-barra').value=''"); await esc(); await js("pedir('o que você aprendeu?')"); await espera(900);
+    confere('o painel mostra as correções', await js("[...document.querySelectorAll('#sabe-lista .correcao span')].map((s)=>s.textContent).join('|')") === 'Ouvi "doquer", era "Docker"', await js("$('#sabe-lista').textContent"));
+    await foto(win, 'cheia-correcoes');
+    await js("document.querySelector('#sabe-lista .correcao button').click();document.querySelector('#sabe-lista input').value='<b>dock</b>';document.querySelector('#sabe-lista input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))"); await espera(400);
+    confere('editar pelo painel grava, e o texto nunca vira HTML', aprendidas()[0].para === '<b>dock</b>' && await js("!document.querySelector('#sabe-lista b')"), JSON.stringify(aprendidas()));
+    await js("pedir('desfaz a última correção')"); await espera(400); confere('desfazer volta a última mudança', aprendidas()[0].para === 'Docker');
+    await js("document.querySelectorAll('#sabe-lista .correcao button')[1].click()"); await espera(400); confere('apagar tira da lista', aprendidas().length === 0 && await js("!document.querySelector('.correcao')"));
+    confere('uma área não lê as correções', await lerCorrecoes({ sender: win.webContents, senderFrame: null }) === null);
+    await js("document.querySelector('#sabe-fechar').click()"); mudar('barra'); await espera(400);
     await noMicrofone(); responde({ tipo: 'ouvi', erro: 'Não ouvi nada.' }); await espera(100); confere('erro do ouvido aparece escrito', await fala() === 'Não ouvi nada.');
     await pedido('conta mais uma'); vozFalsa.ligada = false; vozFalsa.responder({ tipo: 'caiu' }); await espera(100);
     confere('se a voz cair, ele avisa e não fica preso', /^Perdi o fio/.test(await fala()) && await js('voz.pronta') === false);

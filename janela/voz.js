@@ -27,8 +27,10 @@ const TEXTO_MAXIMO = 2000;
 const DO_SERVICO = ['pronto', 'origem', 'texto', 'acao', 'aviso', 'volume', 'acabou', 'ouvindo', 'transcrevendo', 'ouvi']; // o resto é ignorado
 
 // Monta a mensagem a partir do que a tela mandou, ou devolve null se algo não bater
+// No "ouvir", texto é a lista de palavras que você já corrigiu, ou nada
 function montar(tipo, id, texto, modo, comum) {
   if (!Number.isSafeInteger(id)) return null;
+  if (tipo === 'ouvir' && Array.isArray(texto) && texto.length) return { tipo, id, dicas: texto.filter((d) => typeof d === 'string') };
   if (['calar', 'ouvir', 'parar'].includes(tipo)) return { tipo, id };
   if (typeof texto !== 'string' || !texto.trim()) return null;
   return { tipo, id, texto: texto.slice(0, TEXTO_MAXIMO), modo: modo === 'bruto' ? 'bruto' : 'normal', ...(tipo === 'falar' && { comum: comum === true }) };
