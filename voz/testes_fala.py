@@ -14,6 +14,7 @@ PERGUNTAS RÁPIDAS
     Faz barulho?                Não. O som vai para uma lista na memória.
     Manda texto pra Microsoft?  Não. Nenhum pedido sai deste PC.
 """
+import asyncio
 import threading
 import time
 import unittest
@@ -194,13 +195,64 @@ class Acompanhar(unittest.TestCase):
 class Som(unittest.TestCase):
     def test_sem_internet_troca_para_o_faber_e_nao_insiste(self):
         v = Vozes(william=OSError("sem internet"))
-        for frase in ("Uma.", "Duas."):
+        for frase in ("Uma.", "Duas."):      # as duas podem ter sido pedidas juntas, antes da falha
             v.locutor.falar(frase, False, "normal")
+        v.locutor.esperar()
+        v.locutor.falar("Três.", False, "normal")
         v.locutor.fim()
         v.locutor.esperar()
-        self.assertEqual(v.pedidos, [("william", "Uma."), ("faber", "Uma."), ("faber", "Duas.")])
+        self.assertEqual([t for nome, t in v.pedidos if nome == "faber"], ["Uma.", "Duas.", "Três."])
+        self.assertNotIn(("william", "Três."), v.pedidos)
         self.assertEqual(len(v.avisos), 1)
         self.assertTrue(v.som)
+
+    def test_pede_a_proxima_frase_sem_esperar_a_anterior(self):
+        juntas = threading.Barrier(2)        # só abre se as duas frases estiverem sendo baixadas ao mesmo tempo
+
+        def william(texto):
+            juntas.wait(5)
+            return tom(.5 if texto == "Uma." else 1)
+
+        avisos, som = [], []
+        locutor = fala.Locutor(william=william, faber=None, tocar=som.append, avisar=avisos.append)
+        for frase in ("Uma.", "Duas."):
+            locutor.falar(frase, False, "normal")
+        locutor.fim()
+        locutor.esperar()
+        self.assertEqual(avisos, [])
+        self.assertTrue(som)
+
+    def test_download_preso_ganha_uma_segunda_tentativa(self):
+        tentativas = []
+
+        async def baixar():
+            tentativas.append(1)
+            if len(tentativas) == 1:
+                await asyncio.sleep(30)
+            return b"som"
+
+        self.assertEqual(asyncio.run(fala.com_reforco(baixar, .05)), b"som")
+        self.assertEqual(len(tentativas), 2)
+
+    def test_download_rapido_nao_repete_e_erro_tenta_ate_o_limite(self):
+        tentativas = []
+
+        def baixar(certo_na):
+            async def um():
+                tentativas.append(1)
+                if len(tentativas) != certo_na:
+                    raise OSError("sem internet")
+                return b"som"
+            return um
+
+        for certo_na, usadas in ((1, 1), (2, 2), (fala.TENTATIVAS, fala.TENTATIVAS)):
+            tentativas.clear()
+            self.assertEqual(asyncio.run(fala.com_reforco(baixar(certo_na), 1)), b"som")
+            self.assertEqual(len(tentativas), usadas)
+        tentativas.clear()
+        with self.assertRaises(OSError):
+            asyncio.run(fala.com_reforco(baixar(0), 1))
+        self.assertEqual(len(tentativas), fala.TENTATIVAS)
 
     def test_pausa_entre_frases_e_eco_no_fim(self):
         v = Vozes()

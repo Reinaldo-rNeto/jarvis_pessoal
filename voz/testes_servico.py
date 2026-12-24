@@ -1,0 +1,200 @@
+"""
+Testes do serviço de voz, sem internet, sem caixa de som e sem baixar voz.
+
+O QUE FAZ
+    Manda mensagens como se fosse a janela e confere o que volta, qual voz fala e se um pedido novo cala o antigo.
+    O último grupo liga o servico.py de verdade, em outro processo, para provar o canal direto.
+
+COMO USAR (dentro da pasta voz)
+    .venv\\Scripts\\python testes_servico.py
+
+PERGUNTAS RÁPIDAS
+    Faz barulho ou usa a internet? Não. O processo de verdade só recebe linhas que não geram fala nem pergunta.
+"""
+import json
+import subprocess
+import sys
+import threading
+import time
+import unittest
+from pathlib import Path
+
+import fala
+from servico import Servico
+from testes import Rede, criar, sse
+from testes_fala import tom
+
+
+class Janela:
+    """Faz o papel da janela: manda, guarda o que volta e anota que voz recebeu cada frase."""
+
+    def __init__(self, rede=None, tocar=None, **extra):
+        self.recebido, self.pedidos = [], []
+        self.c = criar(rede or Rede(), **extra)
+
+        def voz(nome):
+            def falar(texto):
+                self.pedidos.append((nome, texto))
+                return tom()
+            return falar
+
+        def criar_locutor(**opcoes):
+            return fala.Locutor(william=voz("william"), faber=voz("faber"), **opcoes)
+
+        self.servico = Servico(self.c, self.recebido.append, criar_locutor, tocar or (lambda bloco: None))
+
+    def mandar(self, tipo, id_, texto=None, **extra):
+        self.servico.receber({"tipo": tipo, "id": id_, "texto": texto, **extra})
+
+    def esperar(self, id_, tipo="acabou"):
+        fim = time.monotonic() + 15
+        while time.monotonic() < fim:
+            if any(m["id"] == id_ and m["tipo"] == tipo for m in list(self.recebido)):
+                return
+            time.sleep(0.01)
+        raise AssertionError(f"não veio {tipo} do pedido {id_}: {self.tipos(id_)}")
+
+    def tipos(self, id_):
+        return [m["tipo"] for m in list(self.recebido) if m["id"] == id_]
+
+    def texto(self, id_):
+        return "".join(m["valor"] for m in list(self.recebido) if m["id"] == id_ and m["tipo"] == "texto")
+
+    def quem(self):
+        return {nome for nome, _ in self.pedidos}
+
+
+class Pedidos(unittest.TestCase):
+    def test_pergunta_volta_em_texto_voz_volume_e_fim(self):
+        j = Janela()
+        j.mandar("pedir", 1, "por que o céu é azul?")
+        j.esperar(1)
+        self.assertEqual(j.texto(1), "Da nuvem.")
+        self.assertEqual(j.tipos(1)[0], "origem")
+        self.assertEqual(j.tipos(1)[-1], "acabou")
+        volumes = [m["valor"] for m in j.recebido if m["tipo"] == "volume"]
+        self.assertGreater(max(volumes), 0.3)
+        self.assertLessEqual(max(volumes), 1)
+
+    def test_texto_vai_por_palavra_e_inteiro(self):
+        j = Janela(Rede(nuvem=lambda: sse(*"A luz azul se espalha mais.")))
+        j.mandar("pedir", 1, "por que o céu é azul?")
+        j.esperar(1)
+        self.assertEqual(j.texto(1), "A luz azul se espalha mais.")
+        self.assertEqual(j.tipos(1).count("texto"), 5)  # "A luz" vem junto: o cérebro segura o começo para ver se é ACAO
+
+    def test_acao_vai_para_a_janela_sem_executar(self):
+        j = Janela()
+        j.mandar("pedir", 1, "volume em 30")
+        j.esperar(1)
+        self.assertEqual([m["valor"]["acao"] for m in j.recebido if m["tipo"] == "acao"], ["volume_definir"])
+
+    def test_sensivel_fala_so_com_o_faber(self):
+        rede = Rede()
+        j = Janela(rede)
+        j.mandar("pedir", 1, "quanto eu devo no cartão")
+        j.esperar(1)
+        self.assertEqual(j.quem(), {"faber"})
+        self.assertEqual(rede.recebido["nuvem"], [])
+
+    def test_modo_vem_da_janela(self):
+        j = Janela()
+        j.mandar("pedir", 1, "por que o céu é azul?", modo="bruto")
+        j.esperar(1)
+        self.assertEqual(j.c.modo, "bruto")
+
+    def test_erro_inesperado_avisa_e_o_servico_continua(self):
+        j = Janela()
+        certo, j.c.responder = j.c.responder, lambda texto: 1 / 0
+        j.mandar("pedir", 1, "oi")
+        j.esperar(1)
+        self.assertTrue(any(m["tipo"] == "aviso" and m["falado"] for m in j.recebido))
+        j.c.responder = certo
+        j.mandar("pedir", 2, "por que o céu é azul?")
+        j.esperar(2)
+        self.assertEqual(j.texto(2), "Da nuvem.")
+
+
+class FrasesDaJanela(unittest.TestCase):
+    def test_sem_dizer_que_e_comum_fica_no_pc(self):
+        j = Janela()
+        j.mandar("falar", 1, "Hoje você tem dois eventos.")
+        j.esperar(1)
+        self.assertEqual(j.quem(), {"faber"})
+
+    def test_comum_vai_para_o_william(self):
+        j = Janela()
+        j.mandar("falar", 1, "Modo bruto ativado.", comum=True)
+        j.esperar(1)
+        self.assertEqual(j.quem(), {"william"})
+
+    def test_comum_com_nome_privado_ou_sem_lista_fica_no_pc(self):
+        for texto, extra in (("Abrindo a padaria estrela.", {}), ("Modo normal.", {"so_local": True})):
+            with self.subTest(texto):
+                j = Janela(**extra)
+                j.mandar("falar", 1, texto, comum=True)
+                j.esperar(1)
+                self.assertEqual(j.quem(), {"faber"})
+
+
+class Interromper(unittest.TestCase):
+    def test_calar_para_a_voz_e_avisa(self):
+        tocando, blocos = threading.Event(), []
+
+        def tocar(bloco):
+            blocos.append(bloco)
+            tocando.set()
+            time.sleep(0.02)
+
+        j = Janela(tocar=tocar)
+        j.mandar("falar", 1, "Uma frase. Outra frase. Mais uma frase.")
+        self.assertTrue(tocando.wait(15))
+        j.mandar("calar", 2)
+        self.assertEqual(j.tipos(2), ["acabou"])
+        antes = len(blocos)
+        time.sleep(0.4)
+        self.assertLessEqual(len(blocos) - antes, 1)
+        self.assertNotIn("acabou", j.tipos(1))
+
+    def test_pedido_novo_joga_fora_a_resposta_antiga(self):
+        chegou, soltar = threading.Event(), threading.Event()
+
+        def presa():
+            if not chegou.is_set():
+                chegou.set()
+                soltar.wait(15)
+                return sse("Resposta velha.")
+            return sse("Resposta nova.")
+
+        j = Janela(Rede(nuvem=presa))
+        j.mandar("pedir", 1, "por que o céu é azul?")
+        self.assertTrue(chegou.wait(15))
+        j.mandar("pedir", 2, "por que a grama é verde?")
+        soltar.set()
+        j.esperar(2)
+        self.assertEqual((j.texto(1), j.texto(2)), ("", "Resposta nova."))
+        self.assertFalse(any("velha" in texto for _, texto in j.pedidos))
+
+    def test_mensagem_torta_e_ignorada(self):
+        j = Janela()
+        for m in (None, [], {}, {"tipo": "pedir"}, {"tipo": "pedir", "id": "1", "texto": "oi"}, {"tipo": "pedir", "id": True, "texto": "oi"},
+                  {"tipo": "pedir", "id": 1}, {"tipo": "falar", "id": 1, "texto": "  "}, {"tipo": "rodar", "id": 1, "texto": "x"}):
+            j.servico.receber(m)
+        self.assertEqual((j.servico.id, j.recebido), (0, []))
+
+
+class CanalDeVerdade(unittest.TestCase):
+    def test_processo_responde_e_sai_junto_com_a_janela(self):
+        p = subprocess.Popen([sys.executable, str(Path(__file__).with_name("servico.py"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        self.addCleanup(p.kill)
+        self.assertEqual(json.loads(p.stdout.readline()), {"tipo": "pronto"})
+        p.stdin.write('isto não é JSON\n{"tipo": "calar", "id": 7}\n'.encode())
+        p.stdin.flush()
+        self.assertEqual(json.loads(p.stdout.readline()), {"tipo": "acabou", "id": 7})
+        p.stdin.close()
+        self.assertEqual(p.wait(10), 0)
+        p.stdout.close()
+
+
+if __name__ == "__main__":
+    unittest.main()

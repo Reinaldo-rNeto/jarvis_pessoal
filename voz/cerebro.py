@@ -176,10 +176,14 @@ class Cerebro:
         """Esta frase da resposta atual precisa ficar no PC? A fala usa isto para escolher a voz."""
         if not self.sigilo and self.fonte != "nuvem":
             # a nuvem nunca soube os nomes de pastas, sites e rotinas; a regra e o modelo local sabem
-            privados = (n for g in ("pastas", "sites", "rotinas") for nomes in self.catalogo[g].values() for n in nomes)
             # achou um: o resto da resposta também fica, para a voz não ir e voltar
-            self.sigilo = any(privacidade.simples(n) in privacidade.simples(frase) for n in privados)
+            self.sigilo = self.cita_cadastro(frase)
         return self.sigilo
+
+    def cita_cadastro(self, frase):
+        """A frase tem o nome de uma pasta, site ou rotina do config.json?"""
+        privados = (n for g in ("pastas", "sites", "rotinas") for nomes in self.catalogo[g].values() for n in nomes)
+        return any(privacidade.simples(n) in privacidade.simples(frase) for n in privados)
 
     def responder(self, texto, externo=None, do_vault=False):
         """Entrega eventos: ("aviso", frase), ("origem", quem), ("texto", pedaço), ("acao", pedido)."""
@@ -266,13 +270,18 @@ class Cerebro:
         return acoes.conferir(d["acao"], d["parametros"], self.catalogo)
 
 
+def montar_cerebro(so_local=False):
+    """O cérebro com a chave e os nomes deste PC. Sem o privado.txt, nunca usa a nuvem."""
+    env, nomes = modelos.ler_env(), privacidade.ler_nomes()
+    return Cerebro(chave=env.get("NVIDIA_API_KEY"), modelo_nuvem=env.get("MODELO_NUVEM"),
+                   modelo_local=env.get("MODELO_LOCAL"), nomes=nomes or (), so_local=so_local or nomes is None)
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
-    env, nomes = modelos.ler_env(), privacidade.ler_nomes()
-    if nomes is None:
+    c = montar_cerebro("--local" in sys.argv)
+    if privacidade.ler_nomes() is None:
         print("[aviso] Sem privado.txt: copie o privado.exemplo.txt. Até lá, só uso o modelo do PC.")
-    c = Cerebro(chave=env.get("NVIDIA_API_KEY"), modelo_nuvem=env.get("MODELO_NUVEM"),
-                modelo_local=env.get("MODELO_LOCAL"), nomes=nomes or (), so_local=nomes is None or "--local" in sys.argv)
     locutor = None
     if "--voz" in sys.argv:
         import fala  # só aqui: as bibliotecas de som demoram a abrir

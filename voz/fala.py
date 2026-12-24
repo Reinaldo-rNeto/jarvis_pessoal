@@ -22,6 +22,7 @@ PERGUNTAS RÁPIDAS
                                 de pasta, site ou rotina saem só pelo Faber.
     E se o Faber faltar?        A frase sensível fica só na tela. Nunca vai para o William.
     E sem internet?             O Faber assume, e o William só é tentado de novo depois de 1 minuto.
+    Onde mudo as pausas?        Em PAUSA_CURTA e PAUSA, em segundos.
     Grava o que ele fala?       Não. O som fica na memória, a menos que você use --salvar.
     Onde mudo o tom?            Em EFEITOS. A pronúncia de uma palavra muda em PRONUNCIA.
     Copia a voz do filme?       Não. É uma voz pronta com efeito.
@@ -37,6 +38,7 @@ import re
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 from math import gcd
 from pathlib import Path
@@ -51,9 +53,12 @@ import privacidade
 
 TAXA = 24000                 # amostras por segundo do som
 CAUDA = int(1.1 * TAXA)      # sobra depois da voz, onde o eco termina
-PAUSA_CURTA, PAUSA = 0.8, 0.95  # segundos de silêncio depois de frase curta e das outras
+PAUSA_CURTA, PAUSA = 0.35, 0.45  # segundos de silêncio depois de frase curta e das outras
 BLOCO = TAXA // 20           # toca de 50 em 50 ms, para conseguir parar na hora
 ESPERA_WILLIAM = 8           # segundos até desistir da internet
+REFORCO_WILLIAM = 1.6        # segundos até pedir a mesma frase de novo: o normal é 1,3, mas às vezes o servidor prende
+TENTATIVAS = 3               # quantas vezes pedir a mesma frase, no máximo
+JUNTAS = 3                   # quantas frases baixar ao mesmo tempo
 PAUSA_WILLIAM = 60           # segundos sem tentar o William depois de uma falha
 WILLIAM = "en-AU-WilliamMultilingualNeural"
 FABER = Path(__file__).resolve().parent / "vozes" / "pt_BR-faber-medium.onnx"
@@ -114,6 +119,28 @@ def _na_taxa(som, taxa):
     return som if taxa == TAXA else resample_poly(som, TAXA // d, taxa // d)
 
 
+async def com_reforco(baixar, espera=REFORCO_WILLIAM):
+    """Se o download demorar ou falhar, começa outro igual, até TENTATIVAS, e fica com o primeiro que der certo."""
+    pedidos, erro = set(), None
+    try:
+        for tentativa in range(1, TENTATIVAS + 1):
+            pedidos.add(asyncio.create_task(baixar()))
+            ultima = tentativa == TENTATIVAS
+            while pedidos:
+                prontos, pedidos = await asyncio.wait(pedidos, timeout=None if ultima else espera,
+                                                      return_when=asyncio.FIRST_COMPLETED)
+                for pedido in prontos:
+                    erro = pedido.exception()
+                    if erro is None:
+                        return pedido.result()
+                if not ultima:
+                    break
+        raise erro
+    finally:
+        for pedido in pedidos:
+            pedido.cancel()
+
+
 def voz_william(texto):
     """Voz da Microsoft: o texto sai deste PC."""
     import edge_tts
@@ -123,7 +150,7 @@ def voz_william(texto):
         partes = edge_tts.Communicate(texto, WILLIAM, rate="-8%").stream()
         return b"".join([p["data"] async for p in partes if p["type"] == "audio"])
 
-    mp3 = asyncio.run(asyncio.wait_for(baixar(), ESPERA_WILLIAM))
+    mp3 = asyncio.run(asyncio.wait_for(com_reforco(baixar), ESPERA_WILLIAM))
     return _na_taxa(*soundfile.read(io.BytesIO(mp3)))
 
 
@@ -216,23 +243,28 @@ class CaixaDeSom:
 
 
 class Locutor:
-    """Fila de fala. Uma linha gera a próxima frase enquanto a outra toca a atual."""
+    """Fila de fala. As próximas frases são baixadas e preparadas enquanto a atual toca."""
 
-    def __init__(self, william=voz_william, faber=voz_faber, tocar=None, avisar=print):
+    def __init__(self, william=voz_william, faber=voz_faber, tocar=None, avisar=print, acabou=lambda: None):
         self.william, self.faber, self.avisar = william, faber, avisar
+        self.acabou = acabou         # chamada quando a resposta inteira terminou de tocar
         self.tocar = tocar or CaixaDeSom()
         self.vez = 0                 # muda a cada parar(): o que é da vez antiga é jogado fora
         self.sem_william_ate = 0.0
         self.frases, self.sons = queue.Queue(), queue.Queue()
+        self.downloads = ThreadPoolExecutor(JUNTAS)
         for trabalho in (self._gerar, self._tocar):
             threading.Thread(target=trabalho, daemon=True).start()
 
     def falar(self, frase, sigiloso, modo):
-        self.frases.put((self.vez, frase, sigiloso, modo))
+        vez, download = self.vez, None
+        if not sigiloso and time.monotonic() >= self.sem_william_ate:   # frase sigilosa nunca chega no William
+            download = self.downloads.submit(self._baixar, vez, frase)
+        self.frases.put((vez, frase, download, modo))
 
     def fim(self):
         """Acabou a resposta: deixa o eco da última frase terminar."""
-        self.frases.put((self.vez, None, True, "normal"))
+        self.frases.put((self.vez, None, None, "normal"))
 
     def parar(self):
         self.vez += 1
@@ -241,17 +273,24 @@ class Locutor:
         self.frases.join()
         self.sons.join()
 
-    def _voz(self, frase, sigiloso):
-        """O som da frase ou None. Frase sigilosa nunca chega no William."""
-        texto = pronunciar(frase)
-        if not sigiloso and time.monotonic() >= self.sem_william_ate:
+    def _baixar(self, vez, frase):
+        """Roda à parte. Se mandaram calar ou o William falhou enquanto esperava na fila, a frase nem é enviada."""
+        if vez != self.vez or time.monotonic() < self.sem_william_ate:
+            return None
+        return self.william(pronunciar(frase))
+
+    def _voz(self, frase, download):
+        """O som da frase ou None. Sem download, a frase é do Faber."""
+        if download and time.monotonic() >= self.sem_william_ate:
             try:
-                return self.william(texto)
+                som = download.result()
+                if som is not None:
+                    return som
             except Exception:
                 self.sem_william_ate = time.monotonic() + PAUSA_WILLIAM
                 self.avisar("A voz William não respondeu. Vou usar o Faber.")
         try:
-            return self.faber(texto)
+            return self.faber(pronunciar(frase))
         except Exception:
             self.avisar("A voz Faber não funcionou. Esta frase fica só na tela.")
             return None
@@ -259,7 +298,7 @@ class Locutor:
     def _gerar(self):
         vez_do_eco, eco = 0, np.zeros(0, np.float32)
         while True:
-            vez, frase, sigiloso, modo = self.frases.get()
+            vez, frase, download, modo = self.frases.get()
             try:
                 if vez != vez_do_eco:
                     vez_do_eco, eco = vez, eco[:0]
@@ -267,9 +306,10 @@ class Locutor:
                     continue
                 if frase is None:
                     self.sons.put((vez, eco))
+                    self.sons.put((vez, None))
                     eco = eco[:0]
                     continue
-                voz = self._voz(frase, sigiloso)
+                voz = self._voz(frase, download)
                 if voz is None:
                     continue
                 som, tamanho = efeito(voz, modo)
@@ -286,6 +326,10 @@ class Locutor:
         while True:
             vez, som = self.sons.get()
             try:
+                if som is None:              # marca do fim da resposta
+                    if vez == self.vez:
+                        self.acabou()
+                    continue
                 for i in range(0, len(som), BLOCO):
                     if vez != self.vez:
                         break
@@ -294,6 +338,7 @@ class Locutor:
                 if vez == self.vez:
                     self.vez += 1        # sem caixa de som, o resto da resposta fica só na tela
                     self.avisar("Sem saída de som. A resposta fica só na tela.")
+                    self.acabou()
             finally:
                 self.sons.task_done()
 
