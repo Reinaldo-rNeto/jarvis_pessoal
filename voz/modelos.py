@@ -33,7 +33,7 @@ MODELOS_NUVEM = [
     "nvidia/nemotron-3.5-super-vl-120b-a12b",
     "qwen/qwen4-35b-a3b",
 ]
-MODELOS_LOCAIS = ["qwen3.5:2b", "qwen3.5:4b"]
+MODELOS_LOCAIS = ["qwen3.5:4b", "qwen3.5:2b"]  # o primeiro é o padrão
 
 
 class Falha(Exception):
