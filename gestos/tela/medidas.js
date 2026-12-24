@@ -19,7 +19,8 @@ export function criarRitmo(janela = 1500) {
     marcar(agora) { vezes.push(agora); vezes = vezes.filter((v) => agora - v <= janela); },
     porSegundo(agora) {
       const v = vezes.filter((x) => agora - x <= janela);
-      return v.length < 2 ? 0 : ((v.length - 1) * 1000) / (v.at(-1) - v[0]);
+      const durou = v.at(-1) - v[0]; // zero quando todos chegaram juntos: ainda não dá para saber o ritmo
+      return durou > 0 ? ((v.length - 1) * 1000) / durou : 0;
     },
     limpar() { vezes = []; },
   };

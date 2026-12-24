@@ -16,6 +16,13 @@ test('ritmo: 30 quadros por segundo dão 30, e parar zera', () => {
   assert.equal(r.porSegundo(9000), 0);
 });
 
+test('ritmo: quadros que chegam todos juntos não dão número infinito', () => {
+  const r = criarRitmo();
+  assert.equal(r.porSegundo(0), 0);
+  for (let i = 0; i < 5; i++) r.marcar(100);
+  assert.equal(r.porSegundo(100), 0);
+});
+
 const cinza = (v, n = 100) => Array.from({ length: n }, () => [v, v, v, 255]).flat();
 test('luz: escuro, boa e claro demais', () => {
   assert.match(medirLuz(cinza(20)).texto, /Escuro/);
