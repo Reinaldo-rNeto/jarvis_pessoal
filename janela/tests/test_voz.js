@@ -54,6 +54,8 @@ test('manda só o formato combinado', (t) => {
   assert.deepEqual(escrito(), [{ tipo: 'ouvir', id: 5 }, { tipo: 'parar', id: 5 }]);
   voz.mandar('ouvir', 6, ['Docker', 5, 'Jira']); voz.mandar('ouvir', 7, []); // as palavras corrigidas vão como dica
   assert.deepEqual(escrito(), [{ tipo: 'ouvir', id: 6, dicas: ['Docker', 'Jira'] }, { tipo: 'ouvir', id: 7 }]);
+  voz.mandar('pedir', 8, 'oi', 'normal', false, 'curto'); voz.mandar('pedir', 9, 'oi', 'normal', false, 'pirata'); voz.mandar('falar', 10, 'Oi.', 'normal', true, 'curto'); // só estilo da lista, e só na pergunta
+  assert.deepEqual(escrito(), [{ tipo: 'pedir', id: 8, texto: 'oi', modo: 'normal', estilo: 'curto' }, { tipo: 'pedir', id: 9, texto: 'oi', modo: 'normal' }, { tipo: 'falar', id: 10, texto: 'Oi.', modo: 'normal', comum: true }]);
   assert.equal(voz.mandar('ouvir', '5'), false);
   for (const [id, texto] of [['1', 'oi'], [1.5, 'oi'], [1, ''], [1, '  '], [1, { a: 1 }], [1, undefined]]) assert.equal(voz.mandar('pedir', id, texto), false);
   voz.mandar('pedir', 4, 'a'.repeat(9000));

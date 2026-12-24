@@ -20,6 +20,7 @@
     "esquece isso", "esquece o café"   apaga uma preferência, e pede o seu ok
     "não falei doquer, falei Docker"   corrige o último pedido falado e o refaz; "desfaz a última correção", "quais as correções?"
     "quando eu disser hora do jogo, faz abre o spotify"   liga uma frase sua a um pedido; "apaga o atalho hora do jogo", "quais os atalhos?"
+    "fala mais curto", "explica mais", "fala mais simples", "sem ironia"   muda as respostas do cérebro; "volta ao normal" desfaz
     Quando um lembrete vence ou um compromisso está a 10 minutos, a barra desce sozinha: "Feito" e "Adiar 10 min", ou "Ok"
     "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
@@ -38,6 +39,7 @@
   - E as preferências? Ficam na nota pessoal/Preferências do Ultron.md do vault. Ele só guarda o que você manda guardar.
   - E as correções? Ficam só neste PC (ver correcoes.js) e aparecem no mesmo painel das preferências, com Editar e Apagar.
   - E os atalhos? Também só neste PC, no mesmo arquivo e no mesmo painel. Só vale para um pedido que está na lista acima.
+  - E o estilo de fala? Também só neste PC, um por vez, no mesmo painel, com o botão Tirar. Não mexe no modo bruto (ver estilos.js).
   - Chegaram vários avisos juntos? Aparece um por vez. Pedir outra coisa não perde o aviso: ele volta depois da resposta.
   - Clicar numa manchete faz o quê? Abre a matéria no navegador, e o Ultron vira barra.
   - O que fica guardado? O modo, a instabilidade e a vez do comentário do bom dia, no armazenamento da própria janela.
@@ -198,6 +200,7 @@ const lerPreferencias = () => window.ultron.preferencias().catch(() => null);
 const lerCorrecoes = () => window.ultron.correcoes().catch(() => null);
 let atalhos = []; // [{ frase, pedido }]: relidos quando a janela aparece e depois de cada mudança
 const lerAtalhos = async () => (atalhos = await window.ultron.atalhos().catch(() => null) || []);
+const lerEstilo = () => window.ultron.estilo().catch(() => null);
 let citada = null; // a última preferência que passou pela conversa: é ela que o "esquece isso" apaga
 let qualDelas = null; // as que combinaram com um "esquece": { itens, ate }. Vale 1 minuto e só para o próximo pedido.
 async function cuidarDaPreferencia(p) {
@@ -209,15 +212,16 @@ async function cuidarDaPreferencia(p) {
     return mostrarPreferencias();
   }
   ir('pensando');
-  const [r, c, at] = await Promise.all([lerPreferencias(), p.lista ? lerCorrecoes() : null, p.lista ? lerAtalhos() : []]);
+  const [r, c, at, estilo] = await Promise.all([lerPreferencias(), p.lista ? lerCorrecoes() : null, p.lista ? lerAtalhos() : [], p.lista ? lerEstilo() : null]);
   if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
   if (p.lista) {
     const tem = !!(r && r.itens && r.itens.length), quantas = c ? c.length : 0;
-    if (tem || quantas || at.length) {
+    if (tem || quantas || at.length || estilo) {
       if (area) fecharArea(true); // o painel fica atrás da área
-      $('#sabe').hidden = false; escreverPreferencias(r, c, at);
+      $('#sabe').hidden = false; escreverPreferencias(r, c, at, estilo);
       if (janela !== 'cheia') window.ultron.estado('cheia');
     }
+    if (estilo && !tem && !quantas && !at.length && r && r.itens) return falar(`${estilos.linha(estilos.ESTILOS[estilo].nome)}.`); // só há o estilo para contar
     return falar(corrigir.comCorrecoes(preferir.fraseDasPreferencias(r), quantas, tem, at.length));
   }
   if (!r || !r.itens || !r.itens.length) return falar(preferir.fraseDasPreferencias(r));
@@ -231,11 +235,11 @@ async function cuidarDaPreferencia(p) {
 }
 function esquecerPreferencia(texto) { citada = texto; return pedirAcao({ acao: 'esquecer_preferencia', parametros: { texto } }); }
 // A lista entra só como texto, nunca como HTML
-function escreverPreferencias(r, correcoes, atalhos) {
-  const itens = r && r.itens ? r.itens : [], nota = r && r.itens ? (r.conflito ? 'A nota tem conflito. Junte as duas cópias no Obsidian.' : itens.length || (correcoes && correcoes.length) || atalhos.length ? '' : 'Nada guardado.') : 'Não consegui ler a nota.';
+function escreverPreferencias(r, correcoes, atalhos, estilo) {
+  const itens = r && r.itens ? r.itens : [], nota = r && r.itens ? (r.conflito ? 'A nota tem conflito. Junte as duas cópias no Obsidian.' : itens.length || (correcoes && correcoes.length) || atalhos.length || estilo ? '' : 'Nada guardado.') : 'Não consegui ler a nota.';
   $('#sabe-nota').textContent = nota; $('#sabe-nota').hidden = !nota;
-  // As correções e os atalhos vêm primeiro: a lista de preferências pode ser comprida
-  $('#sabe-lista').replaceChildren(...(correcoes || []).map(linhaDaCorrecao), ...atalhos.map(linhaDoAtalho), ...itens.map((texto) => {
+  // O estilo, as correções e os atalhos vêm primeiro: a lista de preferências pode ser comprida
+  $('#sabe-lista').replaceChildren(...(estilo ? [linhaDoEstilo(estilo)] : []), ...(correcoes || []).map(linhaDaCorrecao), ...atalhos.map(linhaDoAtalho), ...itens.map((texto) => {
     const linha = document.createElement('div'), nome = document.createElement('span'), b = document.createElement('button');
     linha.className = 'item'; nome.textContent = texto;
     b.type = 'button'; b.textContent = 'Esquecer'; b.setAttribute('aria-label', `Esquecer: ${texto}`);
@@ -243,6 +247,14 @@ function escreverPreferencias(r, correcoes, atalhos) {
     linha.append(nome, b);
     return linha;
   }));
+}
+function linhaDoEstilo(estilo) {
+  const linha = document.createElement('div'), nome = document.createElement('span'), b = document.createElement('button');
+  linha.className = 'item estilo'; nome.textContent = estilos.linha(estilos.ESTILOS[estilo].nome);
+  b.type = 'button'; b.textContent = 'Tirar'; b.setAttribute('aria-label', 'Tirar o estilo e voltar ao normal');
+  b.onclick = () => { if (!ocupado) cuidarDoEstilo({ normal: true }); };
+  linha.append(nome, b);
+  return linha;
 }
 function linhaDaCorrecao({ de, para, vezes }) {
   return linhaEditavel({ classe: 'correcao', nome: `a correção: ${de}`, texto: `Ouvi "${de}", era "${para}"${vezes < corrigir.SOZINHA ? ' (ainda não troco sozinho)' : ''}`, valor: para, maximo: 60,
@@ -275,7 +287,10 @@ function linhaEditavel({ classe, nome: qual, texto: escrito, valor, maximo, muda
 }
 async function mostrarPreferencias() {
   const at = await lerAtalhos(); // mesmo com o painel fechado, o próximo pedido precisa da lista nova
-  if (!$('#sabe').hidden) escreverPreferencias(...await Promise.all([lerPreferencias(), lerCorrecoes()]), at);
+  if (!$('#sabe').hidden) {
+    const [r, c, estilo] = await Promise.all([lerPreferencias(), lerCorrecoes(), lerEstilo()]);
+    escreverPreferencias(r, c, at, estilo);
+  }
 }
 $('#sabe-fechar').onclick = () => { $('#sabe').hidden = true; };
 
@@ -369,6 +384,8 @@ function caminho(texto, t, aberta) {
   if (rotina) return faz(() => contarRotina(rotina));
   if (/\bmodo (normal|padrao)\b|\b(sai|sair|desativ\w*|deslig\w*|tira\w*)\b.*\bbrut/.test(t)) return faz(() => trocarModo(false));
   if (/\bmodo brut/.test(t)) return faz(() => trocarModo(true));
+  const estilo = estilos.entenderEstilo(texto);
+  if (estilo) return faz(() => cuidarDoEstilo(estilo), !!estilo.outro);
   const num = t.match(/instabilidade\D*(\d{1,3})/), mais = /mais instavel|mais agitado|menos calmo/.test(t), menos = /mais calmo|menos instavel|mais estavel|se acalma/.test(t);
   if (num || mais || menos) return faz(() => {
     const v = instabilidade(num ? +num[1] : +$('#inst').value + (mais ? 20 : -20));

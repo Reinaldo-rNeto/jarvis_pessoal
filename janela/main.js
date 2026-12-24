@@ -36,6 +36,7 @@
   - E as preferências? Do mesmo jeito, em outra nota, pelo preferencias.js. Esquecer uma pede o seu ok.
   - E as correções ("não falei X, falei Y")? Ficam no correcoes.js, só neste PC. A troca acontece aqui, assim que o texto chega do
     microfone e antes de a tela ver. As palavras certas também vão como dica para o Whisper, que roda neste PC.
+  - E o estilo ("fala mais curto")? Fica no mesmo arquivo. Este processo põe o nome dele em cada pergunta ao cérebro.
   - Ele aparece sozinho? Só para avisar de um lembrete na hora ou de um compromisso 10 minutos antes, pelo avisos.js. A barra
     desce sem pegar o teclado. Por causa disso, a agenda é lida também com o Ultron escondido; clima e notícias, não.
   - E as rotinas? São vários passos numa ação só, cadastrados no config.json e rodados pelo acoes.js. A tela só sabe o nome e
@@ -312,8 +313,10 @@ ipcMain.handle('correcoes', lerCorrecoes);
 async function lerCorrecoes(e) { return confiavel(e) ? correcoes.ler() : null; }
 ipcMain.handle('atalhos', lerAtalhos);
 async function lerAtalhos(e) { return confiavel(e) ? correcoes.atalhos() : null; }
+ipcMain.handle('estilo', lerEstilo);
+async function lerEstilo(e) { return confiavel(e) ? correcoes.estilo() : null; }
 ipcMain.handle('perguntar', perguntarAoCerebro);
-async function perguntarAoCerebro(e, vez, texto, modo) { return confiavel(e) && !!voz?.mandar('pedir', vez, texto, modo); }
+async function perguntarAoCerebro(e, vez, texto, modo) { return confiavel(e) && !!voz?.mandar('pedir', vez, texto, modo, false, correcoes.estilo()); }
 ipcMain.on('falar', (e, vez, texto, modo, comum) => { if (confiavel(e)) voz?.mandar('falar', vez, texto, modo, comum); });
 ipcMain.on('calar', (e, vez) => { if (confiavel(e)) voz?.mandar('calar', vez); });
 ipcMain.handle('ouvir', abrirMicrofone);
@@ -377,4 +380,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };

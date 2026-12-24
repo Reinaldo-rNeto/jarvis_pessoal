@@ -2,11 +2,11 @@
   Ponte entre a tela e o Electron. É a única porta que a página tem para fora.
 
   O que faz: oferece window.ultron com o mínimo: trocar o estado da janela, pedir o teclado, pedir uma
-  ação no PC, responder a uma confirmação, ler as medidas do PC, o clima, as notícias, a agenda, os lembretes, as preferências, as correções e os atalhos, abrir uma manchete, receber e dispensar avisos, saber quando o estado mudou e o que houve com um link clicado, perguntar ao cérebro, falar em voz alta, calar, e abrir e fechar o microfone.
+  ação no PC, responder a uma confirmação, ler as medidas do PC, o clima, as notícias, a agenda, os lembretes, as preferências, as correções, os atalhos e o estilo de fala, abrir uma manchete, receber e dispensar avisos, saber quando o estado mudou e o que houve com um link clicado, perguntar ao cérebro, falar em voz alta, calar, e abrir e fechar o microfone.
 
   Perguntas rápidas:
   - A tela consegue abrir programa ou ler arquivo por aqui? Não. Ela só pede, pelo nome da ação. O main.js
-    confere e decide. Só existem os vinte e dois itens abaixo.
+    confere e decide. Só existem os vinte e três itens abaixo.
   - E ouvir o som do microfone? Também não. Ela pede para abrir e recebe só o texto.
   - As áreas (segundo cérebro, escritório, dashboard) têm esta ponte? Não. Ela só existe na página principal.
   - Por que não entregar o ipcRenderer inteiro? Porque a página poderia mandar qualquer mensagem.
@@ -26,6 +26,7 @@ contextBridge.exposeInMainWorld('ultron', {
   preferencias: () => ipcRenderer.invoke('preferencias'), // os textos da nota; para guardar e esquecer, é pela acao
   correcoes: () => ipcRenderer.invoke('correcoes'), // [{ de, para, vezes }]; para guardar, editar e apagar, é pela acao
   atalhos: () => ipcRenderer.invoke('atalhos'), // [{ frase, pedido }]; para guardar e apagar, é pela acao
+  estilo: () => ipcRenderer.invoke('estilo'), // o nome do estilo de fala, ou null; para trocar, é pela acao
   abrirNoticia: (link) => ipcRenderer.send('noticia', String(link)), // só vale link de manchete que veio daqui
   avisoVisto: (codigo) => ipcRenderer.send('aviso-visto', codigo), // o "Ok" de um compromisso. "Feito" e "Adiar" são ações
   aoAvisar: (fn) => { ipcRenderer.on('avisos', (_e, lista, desceu) => fn(lista, desceu)); }, // a lista inteira, a cada mudança; o formato está em avisos.js

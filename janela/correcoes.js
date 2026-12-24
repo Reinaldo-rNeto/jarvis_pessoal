@@ -1,5 +1,5 @@
 /*
-  Correções e atalhos: guarda as palavras que o Ultron ouviu errado e as frases suas que levam a um pedido.
+  Correções, atalhos e estilo: guarda as palavras que o Ultron ouviu errado, as frases suas que levam a um pedido e o jeito de falar.
 
   O que faz: criarCorrecoes({ arquivo }) devolve
     ler()               [{ de, para, vezes }], da mais antiga para a mais nova; null se não deu para ler
@@ -13,6 +13,9 @@
     guardarAtalho(frase, pedido)  anota um atalho, ou troca o pedido se a frase já existe
     esquecerAtalho(frase)         apaga um
     desfazerAtalho()              volta a última mudança nos atalhos, uma vez só
+    estilo()                      o nome do estilo de fala em uso (ver tela/estilos.js), ou null
+    guardarEstilo(nome)           passa a usar esse estilo, no lugar do anterior
+    esquecerEstilo()              volta ao jeito normal
   Quando não dá, falha com o motivo em "aviso".
 
   Onde fica:    %APPDATA%\Ultron\correcoes.json, fora do git e do Syncthing. Cada notebook aprende o seu.
@@ -26,6 +29,7 @@
     apagar no painel "O que sei sobre você" ou dizer "desfaz a última correção".
   - O atalho guarda uma ação? Não. Guarda só as duas frases. O pedido é conferido de novo toda vez, com confirmação e pânico.
   - "Desfaz a última correção" mexe nos atalhos? Não. Cada lista tem a própria volta.
+  - O que fica guardado do estilo? Só o nome dele, como "curto". Nome que não está na lista é ignorado.
   - Posso editar o arquivo à mão? Sim, com o Ultron aberto ou fechado. Se ele ficar inválido, nada é trocado nem gravado.
 */
 'use strict';
@@ -33,6 +37,7 @@ const fs = require('node:fs');
 const { ehSensivel, comTexto } = require('./tela/preferir');
 const corrigir = require('./tela/corrigir');
 const atalhar = require('./tela/atalhar');
+const estilos = require('./tela/estilos');
 
 const CABEM = 200, DICAS = 20; // itens guardados em cada lista, e quantas correções viram dica: o Whisper aceita uma lista curta
 const falhaClara = (aviso) => Object.assign(new Error(aviso), { aviso });
@@ -44,11 +49,12 @@ function criarCorrecoes({ arquivo }) {
   // Lê do disco a cada chamada: o arquivo é pequeno e pode ter sido editado à mão
   function abrir() {
     let bruto;
-    try { bruto = fs.readFileSync(arquivo, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { itens: [], antes: null, atalhos: [], atalhosAntes: null }; throw e; }
+    try { bruto = fs.readFileSync(arquivo, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { itens: [], antes: null, atalhos: [], atalhosAntes: null, estilo: null }; throw e; }
     const d = JSON.parse(bruto.replace(/^\uFEFF/, ''));
     if (!d || !Array.isArray(d.itens)) throw new Error('formato inesperado');
     return { itens: d.itens.filter(certa).map(({ de, para, vezes }) => ({ de, para, vezes })), antes: Array.isArray(d.antes) ? d.antes.filter(certa) : null,
-      atalhos: soCertos(d.atalhos) || [], atalhosAntes: soCertos(d.atalhosAntes) }; // arquivo de antes dos atalhos: lista vazia
+      atalhos: soCertos(d.atalhos) || [], atalhosAntes: soCertos(d.atalhosAntes), // arquivo de antes dos atalhos: lista vazia
+      estilo: estilos.existe(d.estilo) ? d.estilo : null };
   }
   function abrirParaMudar() {
     try { return abrir(); } catch (e) {
@@ -62,9 +68,10 @@ function criarCorrecoes({ arquivo }) {
     fs.writeFileSync(novo, JSON.stringify({ ...d, itens: d.itens.slice(-CABEM), atalhos: d.atalhos.slice(-CABEM) }, null, 2));
     fs.renameSync(novo, arquivo);
   }
-  // Cada uma muda só a sua lista; a outra volta para o arquivo como estava
+  // Cada uma muda só a sua parte; o resto volta para o arquivo como estava
   const gravar = (itens, antes) => gravarTudo({ ...abrirParaMudar(), itens, antes });
   const gravarAtalhos = (atalhos, atalhosAntes) => gravarTudo({ ...abrirParaMudar(), atalhos, atalhosAntes });
+  const gravarEstilo = (estilo) => gravarTudo({ ...abrirParaMudar(), estilo });
   function conferir(de, para) {
     if (ehSensivel(de) || ehSensivel(para)) throw falhaClara('Isso parece dado sensível. Não guardei.');
     if (!corrigir.aprendivel(de, para)) throw falhaClara('Essa troca eu não consigo aprender.');
@@ -128,6 +135,18 @@ function criarCorrecoes({ arquivo }) {
       if (!atalhosAntes) throw falhaClara('Não há atalho para desfazer.');
       gravarAtalhos(atalhosAntes, null);
       return 'Desfiz a última mudança nos atalhos.';
+    },
+    estilo() {
+      try { return abrir().estilo; } catch (e) { console.warn('Não consegui ler o estilo:', e.message); return null; }
+    },
+    guardarEstilo(nome) {
+      if (!estilos.existe(nome)) throw falhaClara('Esse estilo eu não tenho.');
+      gravarEstilo(nome);
+      return estilos.ESTILOS[nome].feito;
+    },
+    esquecerEstilo() {
+      gravarEstilo(null);
+      return estilos.NORMAL;
     },
     aplicar: (texto) => corrigir.aplicar(texto, ler() || []),
     dicas: () => [...new Set((ler() || []).map((i) => i.para).reverse())].slice(0, DICAS),

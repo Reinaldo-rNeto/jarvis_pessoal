@@ -115,6 +115,8 @@ function criarExecutores({ shell, capturar, pastaPrints, lembretes, preferencias
     async guardar_atalho({ frase, pedido }) { return correcoes.guardarAtalho(frase, pedido); },
     async esquecer_atalho({ frase }) { return correcoes.esquecerAtalho(frase); },
     async desfazer_atalho() { return correcoes.desfazerAtalho(); },
+    async guardar_estilo({ estilo }) { return correcoes.guardarEstilo(estilo); },
+    async esquecer_estilo() { return correcoes.esquecerEstilo(); },
 
     async fechar_programa({ programa }, { programas }) {
       const { nome, caminho, janela } = programas[programa];

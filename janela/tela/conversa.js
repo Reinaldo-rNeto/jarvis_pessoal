@@ -132,6 +132,13 @@ async function guardarAtalho(frase, pedido) {
 }
 async function esquecerAtalho(frase) { await pedirAcao({ acao: 'esquecer_atalho', parametros: { frase } }); mostrarPreferencias(); }
 
+// ---- Estilo de fala: vale para as respostas do cérebro. Quem guarda e manda junto da pergunta é o processo principal ----
+async function cuidarDoEstilo(e) {
+  if (e.outro) return falar(estilos.QUAIS, true);
+  await pedirAcao(e.normal ? { acao: 'esquecer_estilo', parametros: {} } : { acao: 'guardar_estilo', parametros: { estilo: e.estilo } });
+  return mostrarPreferencias();
+}
+
 // Aprende a troca, se der, e faz o pedido de novo. O que o pedido errado já fez não é desfeito.
 async function refazer(texto, troca) {
   lembrarOuvido(texto);

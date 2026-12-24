@@ -54,8 +54,8 @@ pecasAgenda.criarAgenda = () => comLogoMais(criarAgenda({ endereco: 'https://cal
 // Voz de mentira: anota o que a tela manda, e o teste responde no lugar do Python. Começa desligada, para não mexer nos outros testes.
 const vozFalsa = { ligada: false, mandadas: [], responder: null };
 require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada,
-  mandar(tipo, id, texto, modo, comum) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum }); return vozFalsa.ligada; } }; };
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
+  mandar(tipo, id, texto, modo, comum, estilo) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum, estilo }); return vozFalsa.ligada; } }; };
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -375,13 +375,13 @@ app.whenReady().then(async () => {
     }
     await foto(win, 'barra-resposta');
 
-    for (const t of ['Não ouvi essa palavra. Use o lápis.', 'Ouvi igual. Corrija pelo lápis.', 'Ainda não ouvi nada para corrigir.', 'Não aprendi. Aperte Enter para refazer.', 'Desfiz a última mudança nas correções.', 'Não há correção para desfazer.', 'Sei 12 coisas sobre você. E 12 correções.', 'Sei 12 coisas sobre você. E mais 24.', 'Aprendi 12 correções e 12 atalhos.', 'Diga: quando eu disser X, faz Y.', 'Esse pedido eu não conheço. Não guardei.', 'Ainda não ouvi nada para ligar a isso.', 'Atalho guardado: hora de jogar com os am…', 'Desfiz a última mudança nos atalhos.', 'Esse atalho não está mais na lista.', 'Esse atalho eu não consigo guardar.']) {
+    for (const t of ['Não ouvi essa palavra. Use o lápis.', 'Ouvi igual. Corrija pelo lápis.', 'Ainda não ouvi nada para corrigir.', 'Não aprendi. Aperte Enter para refazer.', 'Desfiz a última mudança nas correções.', 'Não há correção para desfazer.', 'Sei 12 coisas sobre você. E 12 correções.', 'Sei 12 coisas sobre você. E mais 24.', 'Aprendi 12 correções e 12 atalhos.', 'Diga: quando eu disser X, faz Y.', 'Esse pedido eu não conheço. Não guardei.', 'Ainda não ouvi nada para ligar a isso.', 'Atalho guardado: hora de jogar com os am…', 'Desfiz a última mudança nos atalhos.', 'Esse atalho não está mais na lista.', 'Esse atalho eu não consigo guardar.', ...await js('[estilos.QUAIS,estilos.NORMAL,...Object.values(estilos.ESTILOS).flatMap((e)=>[e.feito,estilos.linha(e.nome)])]')]) {
       await js(`falar(${JSON.stringify(t)})`);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
     }
     await lapis(true);
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,correcoes,atalhos,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,aoVoz,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,correcoes,atalhos,estilo,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,aoVoz,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.
@@ -497,6 +497,22 @@ app.whenReady().then(async () => {
     await js("pedir('desfaz o último atalho')"); await espera(400); confere('desfazer volta o atalho', osAtalhos()[0].pedido === 'ativa o modo bruto', JSON.stringify(osAtalhos()));
     await js("pedir('apaga o atalho hora da fúria')"); await espera(400); confere('apagar pela frase', osAtalhos().length === 1 && await js("document.querySelectorAll('#sabe-lista .atalho').length") === 1);
     confere('uma área não lê os atalhos', await lerAtalhos({ sender: win.webContents, senderFrame: null }) === null);
+    await js("document.querySelector('#sabe-fechar').click()"); mudar('barra'); await espera(400);
+    // Estilos: a frase inteira muda o jeito de responder, não vai para o cérebro e não mexe no modo bruto
+    const oEstilo = () => JSON.parse(fs.readFileSync(path.join(dados, 'correcoes.json'), 'utf8')).estilo, noCerebroAntes = aoCerebro();
+    await js("pedir('ativa o modo bruto')"); await espera(200); await ouve('Fala mais curto.');
+    confere('"fala mais curto" é guardado sem ir ao cérebro', oEstilo() === 'curto' && aoCerebro() === noCerebroAntes, `${oEstilo()} ${await fala()}`);
+    await ouve('por que o céu é azul?'); confere('o próximo pedido leva o estilo', ultima().tipo === 'pedir' && ultima().estilo === 'curto', JSON.stringify(ultima()));
+    await ouve('explica mais sobre buracos negros'); confere('pergunta parecida continua pergunta', ultima().texto === 'explica mais sobre buracos negros' && oEstilo() === 'curto', JSON.stringify(ultima()));
+    await ouve('fala como um pirata'); confere('estilo que não existe: diz quais tem e não guarda', oEstilo() === 'curto' && await fala() === await js('estilos.QUAIS'), await fala());
+    await js("pedir('modo normal')"); await espera(200); confere('"modo normal" não tira o estilo', oEstilo() === 'curto' && await js('ult.bruto') === false);
+    await js("pedir('ativa o modo bruto')"); await espera(200); await ouve('volta ao normal'); confere('"volta ao normal" tira o estilo e não o modo bruto', oEstilo() === null && await js('ult.bruto') === true, `${oEstilo()} ${await fala()}`);
+    await js("pedir('modo normal')"); await espera(200); panico(); await ouve('fala mais simples'); confere('com o pânico, não guarda o estilo', oEstilo() === null && /travadas/.test(await fala()), await fala()); destravar();
+    await ouve('sem ironia'); await esc(); await js("pedir('o que você sabe sobre mim?')"); await espera(900);
+    confere('o painel mostra o estilo', await js("document.querySelector('#sabe-lista .estilo span')?.textContent") === 'Estilo de fala: sem ironia', await js("$('#sabe-lista').textContent"));
+    await foto(win, 'cheia-estilo');
+    await js("document.querySelector('#sabe-lista .estilo button').click()"); await espera(400); confere('o botão tira o estilo', oEstilo() === null && await js("!document.querySelector('#sabe-lista .estilo')"));
+    confere('uma área não lê o estilo', await lerEstilo({ sender: win.webContents, senderFrame: null }) === null);
     await js("document.querySelector('#sabe-fechar').click()"); mudar('barra'); await espera(400);
     await noMicrofone(); responde({ tipo: 'ouvi', erro: 'Não ouvi nada.' }); await espera(100); confere('erro do ouvido aparece escrito', await fala() === 'Não ouvi nada.');
     await pedido('conta mais uma'); vozFalsa.ligada = false; vozFalsa.responder({ tipo: 'caiu' }); await espera(100);
