@@ -12,6 +12,7 @@ O QUE FAZ
 COMO USAR (dentro da pasta voz)
     .venv\\Scripts\\python cerebro.py
     .venv\\Scripts\\python cerebro.py --local     nunca usa a nuvem
+    .venv\\Scripts\\python cerebro.py --voz       também fala a resposta (veja fala.py)
     Dentro da conversa: /nota <arquivo> lê um texto, /limpar esquece a conversa, /sair encerra.
     "ativa o modo bruto" e "modo normal" trocam o jeito de falar.
 
@@ -26,6 +27,7 @@ PERGUNTAS RÁPIDAS
     Ele abre programas?        Ainda não. Mostra o pedido que mandaria para a janela.
     A conversa é gravada?      Não. Fica na memória RAM e some ao fechar.
     O que foi sensível volta?  Só para o modelo local. Para a nuvem, esses trechos são tirados do histórico.
+    Com --voz, o texto sai?    O da conversa comum vai para a Microsoft (voz William). O sensível usa o Faber, no PC.
     Uma nota pode dar ordens?  Não. Depois de ler um texto de fora, ação sugerida pelo modelo é descartada até
                                o /limpar. Pedidos diretos seus, pela regra local, continuam valendo.
     De onde vem o jeito de falar? De docs/personalidade-ultron.md.
@@ -61,6 +63,7 @@ AVISOS = {
     "sem_modelo": "O modelo do PC não está baixado. Confira com: ollama list",
 }
 
+ACAO_DESCARTADA = "O modelo sugeriu uma ação que não vale. Descartei."
 NADA_FEITO = "Nada foi feito: o modelo não mandou o pedido. Tente dizer de outro jeito."
 
 REGRAS_DE_ACAO = """
@@ -133,6 +136,8 @@ class Cerebro:
         self.so_local = so_local
         self.personalidade = ler_personalidade()
         self.modo = "normal"
+        self.sigilo = True       # a resposta atual pode ter algo sensível? Na dúvida, sim
+        self.fonte = None        # quem escreveu a resposta atual: regra, nuvem ou local
         self.sem_nuvem_ate = 0.0
         self.limpar()
 
@@ -167,8 +172,18 @@ class Cerebro:
             return "continuação de assunto sensível"
         return None
 
+    def sigiloso(self, frase):
+        """Esta frase da resposta atual precisa ficar no PC? A fala usa isto para escolher a voz."""
+        if not self.sigilo and self.fonte != "nuvem":
+            # a nuvem nunca soube os nomes de pastas, sites e rotinas; a regra e o modelo local sabem
+            privados = (n for g in ("pastas", "sites", "rotinas") for nomes in self.catalogo[g].values() for n in nomes)
+            # achou um: o resto da resposta também fica, para a voz não ir e voltar
+            self.sigilo = any(privacidade.simples(n) in privacidade.simples(frase) for n in privados)
+        return self.sigilo
+
     def responder(self, texto, externo=None, do_vault=False):
         """Entrega eventos: ("aviso", frase), ("origem", quem), ("texto", pedaço), ("acao", pedido)."""
+        self.sigilo, self.fonte = True, None
         texto = " ".join(texto.split())[:2000]
         if not texto:
             return
@@ -177,13 +192,14 @@ class Cerebro:
             novo = "bruto" if t.endswith("bruto") else "normal"
             # O bruto só liga com a frase completa
             if novo == "normal" or "o modo" in t:
-                self.modo = novo
+                self.modo, self.sigilo, self.fonte = novo, self.so_local, "regra"
                 yield "origem", "regra"
                 yield "texto", f"Modo {novo}."
                 return
         if externo is None:
             pronta = acoes.regra_local(texto, self.catalogo)
             if pronta:
+                self.sigilo, self.fonte = self.so_local or bool(privacidade.motivo(texto, self.nomes)), "regra"
                 yield "origem", "regra"
                 yield "texto", pronta[0]
                 if pronta[1]:
@@ -199,6 +215,9 @@ class Cerebro:
         if not motivo and not self.so_local and time.monotonic() >= self.sem_nuvem_ate:
             fontes.insert(0, "nuvem")
         for fonte in fontes:
+            # o modelo local vê o histórico inteiro e pode repetir o que era sensível
+            self.fonte = fonte
+            self.sigilo = fonte == "local" and (self.so_local or bool(motivo) or any(t["sensivel"] for t in self.historico))
             mensagens = self.montar(texto, fonte == "nuvem", externo)
             if fonte == "nuvem":
                 pedacos = modelos.nuvem(self.cliente, self.chave, self.modelo_nuvem, mensagens)
@@ -229,7 +248,7 @@ class Cerebro:
                 if pronto:
                     yield "acao", pronto
                 else:
-                    yield "aviso", "O modelo sugeriu uma ação que não vale. Descartei."
+                    yield "aviso", ACAO_DESCARTADA
             elif acoes.faltou_pedido(texto, fala, self.catalogo):
                 yield "aviso", NADA_FEITO
                 fala = NADA_FEITO  # a confirmação falsa não entra no histórico, para o modelo não repetir
@@ -254,12 +273,18 @@ def main():
         print("[aviso] Sem privado.txt: copie o privado.exemplo.txt. Até lá, só uso o modelo do PC.")
     c = Cerebro(chave=env.get("NVIDIA_API_KEY"), modelo_nuvem=env.get("MODELO_NUVEM"),
                 modelo_local=env.get("MODELO_LOCAL"), nomes=nomes or (), so_local=nomes is None or "--local" in sys.argv)
+    locutor = None
+    if "--voz" in sys.argv:
+        import fala  # só aqui: as bibliotecas de som demoram a abrir
+        locutor = fala.Locutor(avisar=lambda frase: print(f"\n[aviso] {frase}"))
     print("Ultron por texto. /nota <arquivo>, /limpar ou /sair.")
     while True:
         try:
             frase = input("\nVocê: ").strip()
         except (EOFError, KeyboardInterrupt):
             break
+        if locutor:
+            locutor.parar()  # você falou: ele se cala
         if frase == "/sair":
             break
         if frase == "/limpar":
@@ -275,8 +300,11 @@ def main():
                 continue
             frase = "Resuma este texto em até três frases."
         inicio, primeira = time.monotonic(), None
+        eventos = c.responder(frase, externo, do_vault=externo is not None)
+        if locutor:
+            eventos = fala.acompanhar(c, eventos, locutor)
         try:
-            for tipo, valor in c.responder(frase, externo, do_vault=externo is not None):
+            for tipo, valor in eventos:
                 if tipo == "texto":
                     primeira = primeira or time.monotonic() - inicio
                     print(valor, end="", flush=True)
@@ -288,6 +316,8 @@ def main():
                 else:
                     print(f"\n[aviso] {valor}")
         except KeyboardInterrupt:
+            if locutor:
+                locutor.parar()
             print("\n[interrompido]")
         if primeira is not None:
             print(f"\n[{primeira:.1f} s até a primeira palavra]")
