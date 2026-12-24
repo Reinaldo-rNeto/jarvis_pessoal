@@ -1,0 +1,2 @@
+# Recebe a resposta dos modelos aos poucos. Licença BSD.
+httpx==0.28.1
