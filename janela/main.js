@@ -66,7 +66,7 @@ const { criarPreferencias } = require('./preferencias');
 const { criarRegistro } = require('./registro');
 const { criarSaude } = require('./saude');
 const { criarVoz } = require('./voz');
-const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, linkLiberado, tipoDaImagem } = require('./regras');
+const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, soCamera, linkLiberado, tipoDaImagem } = require('./regras');
 
 const TELA = path.join(__dirname, 'tela');
 const INICIO = 'ultron://app/index.html';
@@ -75,15 +75,17 @@ const PAPEL = path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Them
 const CONFERIR = 10000; // ms entre uma conferida e outra nos avisos
 const SAIDA = 260; // ms para a barra subir antes de a janela sumir
 // A página só carrega o que é dela. Nada de internet. O obsidian: só deixa o clique chegar ao abrirLink.
-const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src ultron://cerebro ultron://escritorio ultron://dashboard obsidian:; base-uri 'none'; form-action 'none'";
+const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src ultron://cerebro ultron://escritorio ultron://dashboard ultron://gestos obsidian:; base-uri 'none'; form-action 'none'";
 // As áreas: só os próprios arquivos, sem conexão nenhuma, e só dentro da tela do Ultron
 const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; frame-ancestors ultron://app; base-uri 'none'; form-action 'none'";
+// Os gestos precisam de WebAssembly e de ler o modelo de mãos, que também é arquivo deles. Internet, não.
+const CSP_GESTOS = CSP_AREA.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
 let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, lembretes = null, preferencias = null, correcoes = null, avisos = null, voz = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
 
 // Endereço próprio (ultron://) no lugar de file://, para a tela enxergar só a pasta dela.
-protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true } }]);
+protocol.registerSchemesAsPrivileged([{ scheme: 'ultron', privileges: { standard: true, secure: true, supportFetchAPI: true } }]);
 
 // O WebRTC (chamada de vídeo) não passa pelo onBeforeRequest. Sem encontrar servidor nenhum, ele não conecta por TCP;
 // a parte de UDP é fechada no criarJanela. As duas são necessárias: cada uma sozinha deixa a outra passar.
@@ -113,7 +115,7 @@ async function servir(pedido) {
   try {
     const r = await net.fetch(pathToFileURL(arquivo).href);
     const cabecalhos = new Headers(r.headers);
-    cabecalhos.set('Content-Security-Policy', daTela ? CSP : CSP_AREA);
+    cabecalhos.set('Content-Security-Policy', daTela ? CSP : pedido.url.startsWith('ultron://gestos/') ? CSP_GESTOS : CSP_AREA);
     cabecalhos.set('Cache-Control', 'no-store'); // os dados do vault e dos projetos não ficam em cache no disco
     cabecalhos.set('X-Content-Type-Options', 'nosniff');
     return new Response(r.body, { status: r.status, headers: cabecalhos });
@@ -286,6 +288,7 @@ function ligarPanico() {
 // Só a página do Ultron, no quadro principal, pode pedir alguma coisa.
 const confiavel = (e) => win && e.sender === win.webContents && e.senderFrame === win.webContents.mainFrame && e.senderFrame.url.startsWith('ultron://app/');
 ipcMain.on('estado', (e, nome) => { if (confiavel(e)) mudar(nome); });
+ipcMain.on('panico', (e) => { if (confiavel(e)) panico(); }); // só trava. Não existe pedido de destravar
 ipcMain.handle('acao', pedirAcao);
 function pedirAcao(e, nome, parametros) {
   if (confiavel(e)) return acoes.pedir(nome, parametros);
@@ -350,11 +353,13 @@ else {
       cerebro: config.segundoCerebro || path.join(__dirname, '..', '..', 'Projeto_SecondBrain3D'),
       escritorio: path.join(__dirname, '..', 'escritorio'),
       dashboard: path.join(__dirname, '..', 'dashboard'),
+      gestos: path.join(__dirname, '..', 'gestos'),
     };
     const s = session.defaultSession;
     s.protocol.handle('ultron', servir);
-    s.setPermissionRequestHandler((_w, _p, responder) => responder(false)); // microfone, câmera, local: tudo negado
-    s.setPermissionCheckHandler(() => false);
+    // Microfone, local e o resto: negados. Câmera: só a página dos gestos, e só na tela cheia.
+    s.setPermissionRequestHandler((_w, p, responder, d) => responder(estado === 'cheia' && soCamera(p, d.requestingUrl, d.mediaTypes)));
+    s.setPermissionCheckHandler((_w, p, origem, d) => estado === 'cheia' && soCamera(p, origem, [d.mediaType]));
     s.webRequest.onBeforeRequest({ urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }, (_d, responder) => responder({ cancel: true }));
     s.on('will-download', (e) => e.preventDefault()); // nenhuma página daqui baixa arquivo
     criarJanela();

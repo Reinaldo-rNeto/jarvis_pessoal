@@ -22,6 +22,7 @@ const AREAS = {
   dashboard: { rotulo: 'Dashboard', falta: 'Não encontrei o dashboard. A pasta dashboard precisa estar dentro do meu projeto.', fala: ['O dashboard está na tela.', 'Os números. Eles não mentem por educação.'] },
   cerebro: { rotulo: 'Segundo cérebro', falta: 'Não encontrei o segundo cérebro. Confira a pasta no config.json.', fala: ['Seu segundo cérebro está na tela.', 'Seu segundo cérebro. O primeiro é por sua conta.'] },
   escritorio: { rotulo: 'Escritório', falta: 'Não encontrei o escritório. A pasta escritorio precisa estar dentro do meu projeto.', fala: ['O escritório está na tela.', 'O escritório. Alguém aqui precisa trabalhar.'] },
+  gestos: { rotulo: 'Gestos', falta: 'Não encontrei os gestos. Na pasta gestos, rode npm run baixar.', fala: ['Os gestos estão na tela. A câmera só liga no seu clique.', 'Ligue a câmera e mande com a mão.'] },
 };
 const PRAZO = 20000; // ms para a página responder que está pronta
 let area = null;         // nome da área aberta
@@ -29,11 +30,12 @@ let esperando = null;    // pedido que aguarda a página carregar ou a janela vi
 let veioDaBarra = false; // ao fechar, volta para onde a pessoa estava
 
 const manda = (k, tipo, texto) => AREAS[k].f.contentWindow.postMessage({ sb3d: tipo, texto }, 'ultron://' + k);
-const situacao = (k, texto) => { document.querySelector(`.dir [data-area=${k}] small`).textContent = texto; };
+const situacao = (k, texto) => { const s = document.querySelector(`.dir [data-area=${k}] small`); if (s) s.textContent = texto; else document.querySelector(`.pe [data-area=${k}]`).title = texto; };
 
 function carregarArea(k) {
   const a = AREAS[k], f = a.f = document.createElement('iframe');
   f.className = 'area'; f.title = a.rotulo; f.tabIndex = -1;
+  if (k === 'gestos') f.allow = 'camera'; // sem isso o navegador nega, mesmo com o main.js deixando
   f.setAttribute('aria-hidden', 'true');
   f.src = `ultron://${k}/index.html?embutido=1`;
   document.body.append(f);
@@ -105,6 +107,7 @@ function marcarBotoes() {
 
 // O tela.js chama quando a janela troca de estado. Área só existe na tela cheia.
 function janelaMudou(nome) {
+  if (nome !== 'cheia' && AREAS.gestos.pronta) manda('gestos', 'desligar');
   if (nome !== 'cheia') { 
     if (area && ult.estado === 'falando') ir('dormindo'); // a frase era sobre a área que está fechando
     if (area || nome === 'escondido') fecharArea(true);
@@ -126,6 +129,19 @@ function pedirArea(texto, t) {
   return true;
 }
 
+// Gestos da página ultron://gestos. A lista é esta: nada que peça confirmação, e nenhum gesto responde a uma pergunta.
+const ORDEM = ['cerebro', 'escritorio', 'dashboard'];
+function fazerGesto(tipo, sentido) {
+  if (tipo === 'panico') { window.ultron.panico(); return; }
+  if (janela !== 'cheia' || pendente) return; // com uma pergunta aberta, só o pânico vale
+  const lado = sentido > 0 ? 1 : -1, i = ORDEM.indexOf(area);
+  if (tipo === 'trocar') alternarArea(ORDEM[i < 0 ? (lado > 0 ? 0 : ORDEM.length - 1) : (i + lado + ORDEM.length) % ORDEM.length]);
+  if (tipo === 'fechar') { veioDaBarra = false; fecharArea(); } // fica na tela cheia, senão a câmera desligaria
+  const acao = tipo === 'volume' ? (lado > 0 ? 'volume_aumentar' : 'volume_baixar') : tipo === 'print' ? 'tirar_print' : null;
+  // O volume manda vários passos seguidos: só fala quando não deu certo
+  if (acao) window.ultron.acao(acao, {}).then((r) => { if (r.resultado !== 'feita' || tipo === 'print') falar(r.texto); }).catch(() => {});
+}
+
 // Mensagens das páginas. Só vale a que vem de uma das três, do endereço dela.
 addEventListener('message', (e) => {
   const k = Object.keys(AREAS).find((n) => AREAS[n].f && e.source === AREAS[n].f.contentWindow && e.origin === 'ultron://' + n);
@@ -136,6 +152,8 @@ addEventListener('message', (e) => {
     situacao(k, 'Pronto, abre na hora');
     if (esperando && esperando.k === k) abrirArea(k, esperando.extra);
   }
+  if (k === 'gestos' && m === 'camera') document.querySelector('#camera').hidden = e.data.ligada !== true;
+  if (k === 'gestos' && m === 'gesto') fazerGesto(e.data.tipo, e.data.sentido);
   if (area !== k) return;
   if (m === 'fechar') fecharArea();
   if (m === 'achou') falar(e.data.sim ? 'Achei. Está no centro da tela.' : 'Não achei nenhuma nota com isso.');
@@ -151,3 +169,4 @@ document.addEventListener('securitypolicyviolation', (e) => { if (e.effectiveDir
 setTimeout(carregarArea, 150, 'dashboard');
 setTimeout(carregarArea, 500, 'cerebro');
 setTimeout(carregarArea, 2500, 'escritorio');
+setTimeout(carregarArea, 4000, 'gestos');

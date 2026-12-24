@@ -145,7 +145,11 @@ function arquivoDaTela(url, pasta) {
 
 // O que cada área pode entregar: a página, os dados que ela lê e as pastas de código e imagem.
 // O resto da pasta (config.json, .git, scripts em Python) fica de fora, mesmo estando ao lado.
-const DADOS = { cerebro: ['data.js', 'vivo.js'], escritorio: [], dashboard: ['dados.js'] };
+// gestos: lista fechada, sem pasta liberada. Arquivo novo na página entra aqui também.
+const DADOS = { cerebro: ['data.js', 'vivo.js'], escritorio: [], dashboard: ['dados.js'], gestos: [
+  ...['tela.css', 'tela.js', 'camera.js', 'detector.js', 'desenho.js', 'medidas.js', 'controle.js', 'gestos.js', 'mao.js', 'pedidos.js', 'calibracao.js', 'medicao.js', 'ponte.js', 'objetos.js', 'holograma.js'],
+  ...['three.min.js', 'vision_bundle.mjs', 'vision_wasm_internal.js', 'vision_wasm_internal.wasm', 'hand_landmarker.task'].map((n) => 'vendor/' + n),
+] };
 const PASTAS = /^(css|js|vendor|icones|exemplo)(\/[\w-][\w.-]*)+\.(js|css|png|svg|woff2)$/;
 
 // Transforma ultron://cerebro/js/app.js no caminho real. pastas: { cerebro, escritorio, dashboard }.
@@ -158,12 +162,16 @@ function arquivoDaArea(url, pastas) {
     return null;
   }
   if (u.protocol !== 'ultron:' || !Object.hasOwn(DADOS, u.hostname) || !pastas[u.hostname]) return null;
-  if (nome !== 'index.html' && !DADOS[u.hostname].includes(nome) && !PASTAS.test(nome)) return null;
+  if (nome !== 'index.html' && !DADOS[u.hostname].includes(nome) && (u.hostname === 'gestos' || !PASTAS.test(nome))) return null;
+  if (u.hostname === 'gestos') return path.join(pastas.gestos, nome.startsWith('vendor/') ? '' : 'tela', nome);
   return path.join(pastas[u.hostname], nome);
 }
 
 // As áreas só podem abrir a própria página inicial. Qualquer outro endereço é link, e passa por linkLiberado.
-const paginaDeArea = (url) => /^ultron:\/\/(cerebro|escritorio|dashboard)\/index\.html\?embutido=1$/.test(url);
+const paginaDeArea = (url) => /^ultron:\/\/(cerebro|escritorio|dashboard|gestos)\/index\.html\?embutido=1$/.test(url);
+
+// A única permissão que existe na janela: câmera, sem microfone, e só para a página dos gestos.
+const soCamera = (permissao, origem, tipos) => permissao === 'media' && /^ultron:\/\/gestos(\/|$)/.test(origem || '') && tipos?.length === 1 && tipos[0] === 'video';
 
 // Os dois únicos links que saem das áreas: abrir uma nota no Obsidian e uma página do GitHub. Manchete é com o noticias_clima.js.
 // Devolve { nome, url } ou null. No Obsidian vale só "open": outras ações dele criam ou mudam notas.
@@ -186,4 +194,4 @@ function tipoDaImagem(b) {
   return null;
 }
 
-module.exports = { PADRAO, BARRA, PAINEL, medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, linkLiberado, tipoDaImagem };
+module.exports = { PADRAO, BARRA, PAINEL, medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, soCamera, linkLiberado, tipoDaImagem };

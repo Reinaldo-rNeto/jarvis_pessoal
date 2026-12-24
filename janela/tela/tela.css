@@ -157,6 +157,8 @@ button.painel small { color: var(--txt2); font-size: 13px; }
 
 /* ---- Áreas: a página ocupa a tela, o núcleo encolhe para o canto e a fala vira uma plaquinha ao lado ---- */
 .area { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #030306; opacity: 0; pointer-events: none; z-index: 4; transform: scale(.94); transition: opacity .18s, transform .5s cubic-bezier(.2, .8, .2, 1); }
+#camera { position: fixed; top: 14px; left: 50%; transform: translateX(-50%); z-index: 6; margin: 0; padding: 6px 16px; border-radius: 99px; font-weight: 600; color: #fff; background: #a32638; }
+#camera[hidden] { display: none; }
 .area.aberta { opacity: 1; pointer-events: auto; transform: none; }
 .mini .area { transition: none; }
 .na-area .cheia { visibility: hidden; }
@@ -165,7 +167,7 @@ button.painel small { color: var(--txt2); font-size: 13px; }
 .na-area .fala p { font-size: 16px; min-height: 0; margin: 0; }
 .na-area .fala :is(.confirma, .avisa) { justify-content: flex-start; }
 .na-area.quieto .fala { opacity: 0; pointer-events: none; }
-.pe [data-area], .na-area .pe :is(#tela, .esconder) { display: none; }
+.pe [data-area]:not([data-area='gestos']), .na-area .pe :is(#tela, .esconder) { display: none; }
 .na-area .pe [data-area] { display: block; }
 .na-area .pe { right: auto; } /* só do tamanho dos botões, para não cobrir os da página */
 

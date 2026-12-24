@@ -16,6 +16,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 
 contextBridge.exposeInMainWorld('ultron', {
   estado: (nome) => ipcRenderer.send('estado', String(nome)), // 'barra', 'painel' (barra alta), 'cheia' ou 'escondido'
+  panico: () => ipcRenderer.send('panico'), // trava as ações; destravar é só na bandeja
   teclado: () => ipcRenderer.send('teclado'), // a barra só recebe o teclado quando você clica no campo
   acao: (nome, parametros) => ipcRenderer.invoke('acao', nome, parametros), // devolve { resultado, texto }; a lista está em acoes.js
   responder: (codigo, sim) => ipcRenderer.invoke('responder', codigo, sim), // codigo: o que veio na pergunta
