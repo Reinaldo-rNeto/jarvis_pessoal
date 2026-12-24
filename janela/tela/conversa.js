@@ -112,6 +112,26 @@ async function cuidarDaCorrecao(c) {
 }
 async function esquecerCorrecao(de) { await pedirAcao({ acao: 'esquecer_correcao', parametros: { de } }); mostrarPreferencias(); }
 
+// ---- Atalhos: uma frase sua que leva a um pedido. Aqui só se ensina e se apaga; quem usa é o pedir, no tela.js ----
+async function cuidarDoAtalho(a) {
+  if (a.lista) return cuidarDaPreferencia({ lista: true });
+  if (a.falta) return falar('Diga: quando eu disser X, faz Y.');
+  if (a.desfazer) { await pedirAcao({ acao: 'desfazer_atalho', parametros: {} }); return mostrarPreferencias(); }
+  if (a.esquecer) {
+    const achado = atalhar.achar(a.esquecer, await lerAtalhos());
+    return achado ? esquecerAtalho(achado.frase) : falar('Não achei esse atalho.');
+  }
+  const frase = a.frase ?? atalhar.enxugar(voz.ouvido || '');
+  return frase ? guardarAtalho(frase, a.pedido) : falar('Ainda não ouvi nada para ligar a isso.');
+}
+// Só guarda se ele souber fazer o pedido. Ensinar não executa nada.
+async function guardarAtalho(frase, pedido) {
+  if (!conheco(pedido)) return falar('Esse pedido eu não conheço. Não guardei.');
+  await pedirAcao({ acao: 'guardar_atalho', parametros: { frase, pedido } });
+  return mostrarPreferencias();
+}
+async function esquecerAtalho(frase) { await pedirAcao({ acao: 'esquecer_atalho', parametros: { frase } }); mostrarPreferencias(); }
+
 // Aprende a troca, se der, e faz o pedido de novo. O que o pedido errado já fez não é desfeito.
 async function refazer(texto, troca) {
   lembrarOuvido(texto);
@@ -131,7 +151,7 @@ function ouviu(m) {
   if (m.erro) return ir('falando', m.erro);
   const texto = m.valor.replace(/[.!\s]+$/, ''), campo = campoDoPedido();
   campo.value = texto;
-  if (!corrigir.entenderCorrecao(texto)) lembrarOuvido(texto); // a correção fala do pedido anterior, então não toma o lugar dele
+  if (!corrigir.entenderCorrecao(texto) && !atalhar.entenderAtalho(texto)) lembrarOuvido(texto); // a correção e o "quando eu disser isso" falam do pedido anterior, então não tomam o lugar dele
   if (!m.certo || ocupado) return ir('falando', 'Não tenho certeza do que ouvi. Confira no campo e aperte Enter.');
   ir('dormindo');
   mostrarNoCampo(texto);

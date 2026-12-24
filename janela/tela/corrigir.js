@@ -87,15 +87,17 @@ const corrigir = (() => {
 
   // ---- O que vale a pena aprender ----
   const LIGACAO = new Set(['que', 'com', 'por', 'pra', 'para', 'uma', 'dos', 'das', 'nos', 'nas', 'meu', 'minha', 'seu', 'sua', 'isso', 'esse', 'essa', 'este', 'esta', 'nao', 'sim', 'mais', 'mas']);
-  const aprendivel = (de, para) => de.length <= MAXIMO && para.length <= MAXIMO && !igual(de, para) && palavras(para).length > 0 && palavras(de).some((p) => p.length > 2 && !LIGACAO.has(p));
+  const temPeso = (s) => palavras(s).some((p) => p.length > 2 && !LIGACAO.has(p)); // tem alguma palavra que não aparece em toda frase
+  const aprendivel = (de, para) => de.length <= MAXIMO && para.length <= MAXIMO && !igual(de, para) && palavras(para).length > 0 && temPeso(de);
 
-  // Junta a contagem das correções à frase das preferências
-  function comCorrecoes(frase, quantas, temPreferencias) {
-    if (!quantas) return frase;
-    const n = `${quantas} ${quantas > 1 ? 'correções' : 'correção'}`;
+  // Junta a contagem das correções e dos atalhos à frase das preferências. Com os dois, soma, para caber na barra
+  function comCorrecoes(frase, quantas, temPreferencias, atalhos = 0) {
+    if (!quantas && !atalhos) return frase;
+    if (quantas && atalhos && temPreferencias) return `${frase} E mais ${quantas + atalhos}.`;
+    const n = [quantas && `${quantas} ${quantas > 1 ? 'correções' : 'correção'}`, atalhos && `${atalhos} ${atalhos > 1 ? 'atalhos' : 'atalho'}`].filter(Boolean).join(' e ');
     return temPreferencias ? `${frase} E ${n}.` : `Aprendi ${n}.`;
   }
-  return { SOZINHA, entenderCorrecao, trocar, aplicar, diferenca, aprendivel, igual, comCorrecoes };
+  return { SOZINHA, entenderCorrecao, trocar, aplicar, diferenca, aprendivel, igual, limpar, temPeso, semAcento, comCorrecoes };
 })();
 
-if (typeof module !== 'undefined') module.exports = corrigir; // para o correcoes.js, o main.js e o teste no Node
+if (typeof module !== 'undefined') module.exports = corrigir; // para o correcoes.js, o atalhar.js e o teste no Node

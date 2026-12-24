@@ -369,7 +369,8 @@ class Acoes(unittest.TestCase):
         pasta = Path(acoes.__file__).resolve().parent.parent / "janela"
         saida = subprocess.run(["node", "-e", codigo], cwd=pasta, capture_output=True, text=True, check=True, timeout=30)
         janela = json.loads(saida.stdout)
-        for so_da_tela in ("concluir_lembrete", "adiar_lembrete", "guardar_correcao", "editar_correcao", "esquecer_correcao", "desfazer_correcao"):
+        for so_da_tela in ("concluir_lembrete", "adiar_lembrete", "guardar_correcao", "editar_correcao", "esquecer_correcao", "desfazer_correcao",
+                           "guardar_atalho", "esquecer_atalho", "desfazer_atalho"):
             janela.pop(so_da_tela)
         daqui = {n: [["quando" if p == "em_minutos" else p for p in regras], confirma]
                  for n, (regras, confirma) in acoes.ACOES.items()}

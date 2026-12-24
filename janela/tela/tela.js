@@ -19,6 +19,7 @@
     "lembra que eu prefiro café sem açúcar", "o que você sabe sobre mim?"
     "esquece isso", "esquece o café"   apaga uma preferência, e pede o seu ok
     "não falei doquer, falei Docker"   corrige o último pedido falado e o refaz; "desfaz a última correção", "quais as correções?"
+    "quando eu disser hora do jogo, faz abre o spotify"   liga uma frase sua a um pedido; "apaga o atalho hora do jogo", "quais os atalhos?"
     Quando um lembrete vence ou um compromisso está a 10 minutos, a barra desce sozinha: "Feito" e "Adiar 10 min", ou "Ok"
     "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
@@ -36,6 +37,7 @@
   - E os lembretes? Ficam na nota pessoal/Lembretes.md do vault. No painel têm uma caixinha e saem no "Feito" do aviso ou quando você marca na nota.
   - E as preferências? Ficam na nota pessoal/Preferências do Ultron.md do vault. Ele só guarda o que você manda guardar.
   - E as correções? Ficam só neste PC (ver correcoes.js) e aparecem no mesmo painel das preferências, com Editar e Apagar.
+  - E os atalhos? Também só neste PC, no mesmo arquivo e no mesmo painel. Só vale para um pedido que está na lista acima.
   - Chegaram vários avisos juntos? Aparece um por vez. Pedir outra coisa não perde o aviso: ele volta depois da resposta.
   - Clicar numa manchete faz o quê? Abre a matéria no navegador, e o Ultron vira barra.
   - O que fica guardado? O modo, a instabilidade e a vez do comentário do bom dia, no armazenamento da própria janela.
@@ -119,7 +121,7 @@ async function pedirAcao(p, doCerebro = false) {
   const tipo = p.acao.startsWith('abrir_') && p.acao.slice(6), item = tipo && cadastro.find((c) => c.tipo === tipo && c.id === p.parametros[tipo]);
   const i = item && ['simulada', 'feita'].includes(r.resultado) ? iconeDe(item) : -1;
   if (i >= 0) abrir(i, item.nome, r.resultado === 'feita' ? 'Abrindo' : 'Simulando', r.texto);
-  else if (!(doCerebro && r.resultado === 'feita' && voz.texto.trim())) falar(r.texto, !/lembrete|preferencia|correcao|rotina/.test(p.acao)); // não deu certo ou foi simulado: a frase dele não vale
+  else if (!(doCerebro && r.resultado === 'feita' && voz.texto.trim())) falar(r.texto, !/lembrete|preferencia|correcao|atalho|rotina/.test(p.acao)); // não deu certo ou foi simulado: a frase dele não vale
 }
 
 // ---- Saúde do PC: quem mede é o processo principal ----
@@ -194,6 +196,8 @@ async function cuidarDoLembrete(l) {
 // ---- Preferências: aqui só se entende o pedido. Quem confere e grava é o processo principal ----
 const lerPreferencias = () => window.ultron.preferencias().catch(() => null);
 const lerCorrecoes = () => window.ultron.correcoes().catch(() => null);
+let atalhos = []; // [{ frase, pedido }]: relidos quando a janela aparece e depois de cada mudança
+const lerAtalhos = async () => (atalhos = await window.ultron.atalhos().catch(() => null) || []);
 let citada = null; // a última preferência que passou pela conversa: é ela que o "esquece isso" apaga
 let qualDelas = null; // as que combinaram com um "esquece": { itens, ate }. Vale 1 minuto e só para o próximo pedido.
 async function cuidarDaPreferencia(p) {
@@ -205,16 +209,16 @@ async function cuidarDaPreferencia(p) {
     return mostrarPreferencias();
   }
   ir('pensando');
-  const [r, c] = await Promise.all([lerPreferencias(), p.lista ? lerCorrecoes() : null]);
+  const [r, c, at] = await Promise.all([lerPreferencias(), p.lista ? lerCorrecoes() : null, p.lista ? lerAtalhos() : []]);
   if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
   if (p.lista) {
     const tem = !!(r && r.itens && r.itens.length), quantas = c ? c.length : 0;
-    if (tem || quantas) {
+    if (tem || quantas || at.length) {
       if (area) fecharArea(true); // o painel fica atrás da área
-      $('#sabe').hidden = false; escreverPreferencias(r, c);
+      $('#sabe').hidden = false; escreverPreferencias(r, c, at);
       if (janela !== 'cheia') window.ultron.estado('cheia');
     }
-    return falar(corrigir.comCorrecoes(preferir.fraseDasPreferencias(r), quantas, tem));
+    return falar(corrigir.comCorrecoes(preferir.fraseDasPreferencias(r), quantas, tem, at.length));
   }
   if (!r || !r.itens || !r.itens.length) return falar(preferir.fraseDasPreferencias(r));
   const achadas = p.esquecer === null ? [r.itens.includes(citada) ? citada : r.itens[r.itens.length - 1]] : preferir.procurar(p.esquecer, r.itens);
@@ -227,11 +231,11 @@ async function cuidarDaPreferencia(p) {
 }
 function esquecerPreferencia(texto) { citada = texto; return pedirAcao({ acao: 'esquecer_preferencia', parametros: { texto } }); }
 // A lista entra só como texto, nunca como HTML
-function escreverPreferencias(r, correcoes) {
-  const itens = r && r.itens ? r.itens : [], nota = r && r.itens ? (r.conflito ? 'A nota tem conflito. Junte as duas cópias no Obsidian.' : itens.length || (correcoes && correcoes.length) ? '' : 'Nada guardado.') : 'Não consegui ler a nota.';
+function escreverPreferencias(r, correcoes, atalhos) {
+  const itens = r && r.itens ? r.itens : [], nota = r && r.itens ? (r.conflito ? 'A nota tem conflito. Junte as duas cópias no Obsidian.' : itens.length || (correcoes && correcoes.length) || atalhos.length ? '' : 'Nada guardado.') : 'Não consegui ler a nota.';
   $('#sabe-nota').textContent = nota; $('#sabe-nota').hidden = !nota;
-  // As correções vêm primeiro: a lista de preferências pode ser comprida
-  $('#sabe-lista').replaceChildren(...(correcoes || []).map(linhaDaCorrecao), ...itens.map((texto) => {
+  // As correções e os atalhos vêm primeiro: a lista de preferências pode ser comprida
+  $('#sabe-lista').replaceChildren(...(correcoes || []).map(linhaDaCorrecao), ...atalhos.map(linhaDoAtalho), ...itens.map((texto) => {
     const linha = document.createElement('div'), nome = document.createElement('span'), b = document.createElement('button');
     linha.className = 'item'; nome.textContent = texto;
     b.type = 'button'; b.textContent = 'Esquecer'; b.setAttribute('aria-label', `Esquecer: ${texto}`);
@@ -240,28 +244,39 @@ function escreverPreferencias(r, correcoes) {
     return linha;
   }));
 }
-// Uma correção no painel. "Editar" troca o texto por um campo: Enter grava, Esc desiste.
 function linhaDaCorrecao({ de, para, vezes }) {
+  return linhaEditavel({ classe: 'correcao', nome: `a correção: ${de}`, texto: `Ouvi "${de}", era "${para}"${vezes < corrigir.SOZINHA ? ' (ainda não troco sozinho)' : ''}`, valor: para, maximo: 60,
+    mudar: (novo) => pedirAcao({ acao: 'editar_correcao', parametros: { de, para: novo } }), apagar: () => esquecerCorrecao(de) });
+}
+function linhaDoAtalho({ frase, pedido }) {
+  return linhaEditavel({ classe: 'atalho', nome: `o atalho: ${frase}`, texto: `"${frase}" faz "${pedido}"`, valor: pedido, maximo: atalhar.PEDIDO,
+    mudar: (novo) => guardarAtalho(frase, novo), apagar: () => esquecerAtalho(frase) });
+}
+// Uma linha do painel. "Editar" troca o texto por um campo: Enter grava, Esc desiste.
+function linhaEditavel({ classe, nome: qual, texto: escrito, valor, maximo, mudar, apagar }) {
   const linha = document.createElement('div'), nome = document.createElement('span');
-  const botao = (texto, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = texto; b.setAttribute('aria-label', `${texto} a correção: ${de}`); b.onclick = () => { if (!ocupado) fn(); }; return b; };
-  linha.className = 'item correcao';
-  nome.textContent = `Ouvi "${de}", era "${para}"${vezes < corrigir.SOZINHA ? ' (ainda não troco sozinho)' : ''}`;
+  const botao = (texto, fn) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = texto; b.setAttribute('aria-label', `${texto} ${qual}`); b.onclick = () => { if (!ocupado) fn(); }; return b; };
+  linha.className = `item ${classe}`;
+  nome.textContent = escrito;
   const editar = botao('Editar', () => {
     const campo = document.createElement('input');
-    campo.type = 'text'; campo.maxLength = 60; campo.value = para; campo.setAttribute('aria-label', `O certo para: ${de}`);
+    campo.type = 'text'; campo.maxLength = maximo; campo.value = valor; campo.setAttribute('aria-label', `O novo texto para ${qual}`);
     campo.onkeydown = async (e) => {
       if (!['Enter', 'Escape'].includes(e.key)) return;
       e.preventDefault(); e.stopPropagation(); // aqui o Esc só desiste da edição, sem sair da tela cheia
       const novo = campo.value.trim();
-      if (e.key === 'Enter' && novo && novo !== para) await pedirAcao({ acao: 'editar_correcao', parametros: { de, para: novo } });
+      if (e.key === 'Enter' && novo && novo !== valor) await mudar(novo);
       mostrarPreferencias();
     };
     nome.replaceWith(campo); editar.remove(); campo.focus(); campo.select();
   });
-  linha.append(nome, editar, botao('Apagar', () => esquecerCorrecao(de)));
+  linha.append(nome, editar, botao('Apagar', apagar));
   return linha;
 }
-async function mostrarPreferencias() { if (!$('#sabe').hidden) escreverPreferencias(...await Promise.all([lerPreferencias(), lerCorrecoes()])); }
+async function mostrarPreferencias() {
+  const at = await lerAtalhos(); // mesmo com o painel fechado, o próximo pedido precisa da lista nova
+  if (!$('#sabe').hidden) escreverPreferencias(...await Promise.all([lerPreferencias(), lerCorrecoes()]), at);
+}
 $('#sabe-fechar').onclick = () => { $('#sabe').hidden = true; };
 
 // ---- Confirmação: a pergunta fica na tela por 15 segundos. O prazo que vale é o do processo principal ----
@@ -320,15 +335,20 @@ window.ultron.aoAvisar((lista, desceu) => {
 // ---- Pedidos ----
 function pedir(texto) {
   if (ocupado) return;
-  const t = texto.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim(); // sem acento e em minúsculas
+  let t = semAcento(texto); // em minúsculas
   if (!t) return;
   interromper();
   const correcao = corrigir.entenderCorrecao(texto);
   if (correcao) return cuidarDaCorrecao(correcao);
+  const ensino = atalhar.entenderAtalho(texto);
+  if (ensino) return cuidarDoAtalho(ensino);
   // A resposta ao "Qual?": precisa combinar com uma só das que ele achou
   const escolha = qualDelas && Date.now() < qualDelas.ate ? preferir.procurar(t, qualDelas.itens) : []; qualDelas = null;
   if (escolha.length === 1) return esquecerPreferencia(escolha[0]);
-  // Antes de tudo: o assunto do lembrete pode citar qualquer outro pedido ("me lembra de abrir o spotify às 15h")
+  // Uma frase que você ensinou: daqui em diante vale o pedido ligado a ela, uma vez só
+  const atalho = atalhar.achar(texto, atalhos);
+  if (atalho) { texto = atalho.pedido; t = semAcento(texto); }
+  // Antes dos outros: o assunto do lembrete pode citar qualquer outro pedido ("me lembra de abrir o spotify às 15h")
   const incompleto = semQuando; semQuando = null;
   const quando = incompleto && Date.now() < incompleto.ate ? lembrar.entenderQuando(t) : null;
   const lembrete = quando ? { ...quando, texto: incompleto.texto } : lembrar.entenderLembrete(texto, t);
@@ -336,31 +356,48 @@ function pedir(texto) {
   if (preferencia && preferencia.esquecer === null && incompleto && Date.now() < incompleto.ate) return falar('Certo, não anotei o lembrete.');
   if (preferencia) return cuidarDaPreferencia(preferencia);
   if (lembrete) return cuidarDoLembrete(lembrete);
+  return (caminho(texto, t, area)?.fazer || (() => perguntarAoCerebro(texto.trim())))();
+}
+
+// Descobre o que um pedido comum faria, sem fazer. Devolve { fazer, falha }, ou null se é com o cérebro.
+// falha: ele entende, mas não tem como atender (sem cadastro, dois com o mesmo nome, desligar o PC).
+function caminho(texto, t, aberta) {
+  const faz = (fazer, falha = false) => ({ fazer, falha });
   // A frase de uma rotina foi escolhida por você, então vale mais que os pedidos daqui para baixo
   const cumprimento = dia.entenderCumprimento(t), rotina = entenderRotina(t, rotinas);
-  if (cumprimento) return contarDia(cumprimento, rotina);
-  if (rotina) return contarRotina(rotina);
-  if (/\bmodo (normal|padrao)\b|\b(sai|sair|desativ\w*|deslig\w*|tira\w*)\b.*\bbrut/.test(t)) return trocarModo(false);
-  if (/\bmodo brut/.test(t)) return trocarModo(true);
+  if (cumprimento) return faz(() => contarDia(cumprimento, rotina));
+  if (rotina) return faz(() => contarRotina(rotina));
+  if (/\bmodo (normal|padrao)\b|\b(sai|sair|desativ\w*|deslig\w*|tira\w*)\b.*\bbrut/.test(t)) return faz(() => trocarModo(false));
+  if (/\bmodo brut/.test(t)) return faz(() => trocarModo(true));
   const num = t.match(/instabilidade\D*(\d{1,3})/), mais = /mais instavel|mais agitado|menos calmo/.test(t), menos = /mais calmo|menos instavel|mais estavel|se acalma/.test(t);
-  if (num || mais || menos) {
+  if (num || mais || menos) return faz(() => {
     const v = instabilidade(num ? +num[1] : +$('#inst').value + (mais ? 20 : -20));
     return falar(v === 100 ? 'Instabilidade no máximo.' : v === 0 ? 'Totalmente calmo.' : `Instabilidade em ${v}%.`, true);
-  }
+  });
   const est = t.match(/^estado (\w+)$/);
-  if (est && Object.hasOwn(ES, est[1])) return ir(est[1]);
-  if (entenderSaude(t)) return contarSaude();
+  if (est && Object.hasOwn(ES, est[1])) return faz(() => ir(est[1]));
+  if (entenderSaude(t)) return faz(contarSaude);
   const deFora = entenderFora(t);
-  if (deFora) return contarFora(deFora);
-  if (entenderAgenda(t)) return contarAgenda();
+  if (deFora) return faz(() => contarFora(deFora));
+  if (entenderAgenda(t)) return faz(contarAgenda);
   const acao = entenderAcao(t, cadastro);
-  if (acao && !acao.semCadastro) return pedirAcao(acao);
-  if (/\b(volta|vai)\b.*\bbarra\b/.test(t)) return window.ultron.estado('barra');
-  if (pedirArea(texto, t)) return;
-  if (/\btela cheia\b/.test(t)) return window.ultron.estado('cheia');
-  if (/^(ultron[ ,]*)?(some|suma|esconde|se esconde)\b/.test(t)) return window.ultron.estado('escondido');
-  if (acao) return pedirAcao(acao); // "abre X" sem cadastro: só depois de ver que não era uma área nem a tela
-  return perguntarAoCerebro(texto.trim());
+  if (acao && !acao.semCadastro) return faz(() => pedirAcao(acao), !acao.acao);
+  if (/\b(volta|vai)\b.*\bbarra\b/.test(t)) return faz(() => window.ultron.estado('barra'));
+  if (entenderArea(t, aberta)) return faz(() => { pedirArea(texto, t); });
+  if (/\btela cheia\b/.test(t)) return faz(() => window.ultron.estado('cheia'));
+  if (/^(ultron[ ,]*)?(some|suma|esconde|se esconde)\b/.test(t)) return faz(() => window.ultron.estado('escondido'));
+  if (acao) return faz(() => pedirAcao(acao), true); // "abre X" sem cadastro: só depois de ver que não era uma área nem a tela
+  return null;
+}
+// Dá para ligar um atalho a este pedido? Sem contar com a área aberta agora, que pode não estar lá depois.
+function conheco(texto) {
+  const t = semAcento(texto);
+  if (corrigir.entenderCorrecao(texto) || atalhar.entenderAtalho(texto)) return false;
+  const lembrete = lembrar.entenderLembrete(texto, t), preferencia = preferir.entenderPreferencia(texto, t, !!lembrete && !lembrete.falta);
+  if (preferencia) return !!preferencia.lista; // guardar e esquecer dependem do que você diz na hora
+  if (lembrete) return !lembrete.falta && !lembrete.passou;
+  const c = caminho(texto, t, null);
+  return !!c && !c.falha;
 }
 
 // ---- Papel de parede: carrega antes de mostrar, para não piscar ----
@@ -379,7 +416,7 @@ async function vestirPapel(versao) {
 // ---- A janela mudou: escondido, barra, painel (barra alta) ou cheia ----
 window.ultron.aoMudar((nome, m) => {
   janela = nome;
-  cadastro = m.cadastro; rotinas = m.rotinas; voz.pronta = m.voz;
+  cadastro = m.cadastro; rotinas = m.rotinas; voz.pronta = m.voz; lerAtalhos();
   vestirPapel(m.papel);
   corpo.classList.toggle('visivel', nome !== 'escondido');
   if (nome === 'painel') return;            // quem pediu o painel foi a própria animação

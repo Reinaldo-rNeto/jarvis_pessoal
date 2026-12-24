@@ -20,6 +20,7 @@ const CERTOS = {
   midia_tocar: {}, midia_pausar: {}, midia_proxima: {}, midia_anterior: {}, tirar_print: {}, anotar_lembrete: { texto: 'Ligar pro banco', quando: 1798135200000 }, concluir_lembrete: { aviso: 3 }, adiar_lembrete: { aviso: 3 },
   guardar_preferencia: { texto: 'Prefiro café' }, esquecer_preferencia: { texto: 'Prefiro café' },
   guardar_correcao: { de: 'doquer', para: 'Docker' }, editar_correcao: { de: 'doquer', para: 'dock' }, esquecer_correcao: { de: 'doquer' }, desfazer_correcao: {},
+  guardar_atalho: { frase: 'hora do jogo', pedido: 'pausa' }, esquecer_atalho: { frase: 'hora do jogo' }, desfazer_atalho: {},
   rodar_rotina: { rotina: 'foco' }, fechar_programa: { programa: 'spotify' }, bloquear_tela: {}, suspender: {},
 };
 // Monta tudo com executores que só anotam. Se algo "rodar", aparece em feitos.
@@ -59,18 +60,18 @@ test('parâmetro inválido e tentativa de injetar comando são barrados', async 
 test('no modo simulado nada executa, e ele diz o que faria', async () => {
   const { acoes, feitos, registros } = montar();
   for (const [nome, p] of Object.entries(CERTOS)) {
-    if (ACOES[nome].noSimulado) continue; // lembretes, preferências e correções, nos testes logo abaixo
+    if (ACOES[nome].noSimulado) continue; // lembretes, preferências, correções e atalhos, nos testes logo abaixo
     const r = await acoes.pedir(nome, p);
     assert.equal(r.resultado, 'simulada', nome);
     assert.match(r.texto, /^Simulado: eu .+\.$/, nome);
   }
   assert.deepEqual(feitos, []);
-  assert.equal(registros.length, Object.keys(CERTOS).length - 9);
+  assert.equal(registros.length, Object.keys(CERTOS).length - 12);
   assert.match((await acoes.pedir('abrir_programa', { programa: 'spotify' })).texto, /abriria Spotify/);
   assert.match((await acoes.pedir('suspender', {})).texto, /pediria ok/);
 });
-test('só lembretes, preferências e correções valem no modo simulado, e o assunto não cria outra linha na nota', async () => {
-  assert.deepEqual(Object.keys(ACOES).filter((n) => ACOES[n].noSimulado), ['anotar_lembrete', 'concluir_lembrete', 'adiar_lembrete', 'guardar_preferencia', 'esquecer_preferencia', 'guardar_correcao', 'editar_correcao', 'esquecer_correcao', 'desfazer_correcao']);
+test('só lembretes, preferências, correções e atalhos valem no modo simulado, e o assunto não cria outra linha na nota', async () => {
+  assert.deepEqual(Object.keys(ACOES).filter((n) => ACOES[n].noSimulado), ['anotar_lembrete', 'concluir_lembrete', 'adiar_lembrete', 'guardar_preferencia', 'esquecer_preferencia', 'guardar_correcao', 'editar_correcao', 'esquecer_correcao', 'desfazer_correcao', 'guardar_atalho', 'esquecer_atalho', 'desfazer_atalho']);
   const { acoes, feitos } = montar(), certo = CERTOS.anotar_lembrete;
   assert.equal((await acoes.pedir('anotar_lembrete', certo)).resultado, 'feita');
   for (const ruim of [{ texto: 'a\n- [ ] b' }, { texto: 'a\u2028b' }, { texto: '' }, { texto: ' a' }, { texto: 'x'.repeat(121) }, { texto: 5 }, { quando: '1' }, { quando: 1.5 }, { quando: NaN }, { quando: 1e15 }, { arquivo: 'x' }]) assert.equal((await acoes.pedir('anotar_lembrete', { ...certo, ...ruim })).resultado, 'barrada', JSON.stringify(ruim));

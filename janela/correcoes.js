@@ -1,5 +1,5 @@
 /*
-  Correções: guarda as palavras que o Ultron ouviu errado e o que você tinha dito.
+  Correções e atalhos: guarda as palavras que o Ultron ouviu errado e as frases suas que levam a um pedido.
 
   O que faz: criarCorrecoes({ arquivo }) devolve
     ler()               [{ de, para, vezes }], da mais antiga para a mais nova; null se não deu para ler
@@ -9,6 +9,10 @@
     desfazer()          volta a última mudança, uma vez só
     aplicar(texto)      troca no texto ouvido o que já foi corrigido duas vezes
     dicas()             as vinte palavras certas mais recentes, para o Whisper
+    atalhos()                     [{ frase, pedido }], do mais antigo para o mais novo; null se não deu para ler
+    guardarAtalho(frase, pedido)  anota um atalho, ou troca o pedido se a frase já existe
+    esquecerAtalho(frase)         apaga um
+    desfazerAtalho()              volta a última mudança nos atalhos, uma vez só
   Quando não dá, falha com o motivo em "aviso".
 
   Onde fica:    %APPDATA%\Ultron\correcoes.json, fora do git e do Syncthing. Cada notebook aprende o seu.
@@ -20,25 +24,31 @@
     filtro de privacidade antes da nuvem.
   - Ele trocou onde não devia. E agora? Corrija ao contrário ("não falei Docker, falei doquer") e a troca some. Também dá para
     apagar no painel "O que sei sobre você" ou dizer "desfaz a última correção".
+  - O atalho guarda uma ação? Não. Guarda só as duas frases. O pedido é conferido de novo toda vez, com confirmação e pânico.
+  - "Desfaz a última correção" mexe nos atalhos? Não. Cada lista tem a própria volta.
   - Posso editar o arquivo à mão? Sim, com o Ultron aberto ou fechado. Se ele ficar inválido, nada é trocado nem gravado.
 */
 'use strict';
 const fs = require('node:fs');
-const { ehSensivel } = require('./tela/preferir');
+const { ehSensivel, comTexto } = require('./tela/preferir');
 const corrigir = require('./tela/corrigir');
+const atalhar = require('./tela/atalhar');
 
-const CABEM = 200, DICAS = 20; // correções guardadas, e quantas viram dica: o Whisper aceita uma lista curta
+const CABEM = 200, DICAS = 20; // itens guardados em cada lista, e quantas correções viram dica: o Whisper aceita uma lista curta
 const falhaClara = (aviso) => Object.assign(new Error(aviso), { aviso });
 const certa = (i) => !!i && typeof i.de === 'string' && typeof i.para === 'string' && Number.isInteger(i.vezes) && i.vezes > 0 && corrigir.aprendivel(i.de, i.para);
+const atalhoCerto = (i) => !!i && typeof i.frase === 'string' && typeof i.pedido === 'string' && atalhar.cabe(i.frase, i.pedido);
+const soCertos = (lista) => (Array.isArray(lista) ? lista.filter(atalhoCerto).map(({ frase, pedido }) => ({ frase, pedido })) : null);
 
 function criarCorrecoes({ arquivo }) {
   // Lê do disco a cada chamada: o arquivo é pequeno e pode ter sido editado à mão
   function abrir() {
     let bruto;
-    try { bruto = fs.readFileSync(arquivo, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { itens: [], antes: null }; throw e; }
+    try { bruto = fs.readFileSync(arquivo, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return { itens: [], antes: null, atalhos: [], atalhosAntes: null }; throw e; }
     const d = JSON.parse(bruto.replace(/^\uFEFF/, ''));
     if (!d || !Array.isArray(d.itens)) throw new Error('formato inesperado');
-    return { itens: d.itens.filter(certa).map(({ de, para, vezes }) => ({ de, para, vezes })), antes: Array.isArray(d.antes) ? d.antes.filter(certa) : null };
+    return { itens: d.itens.filter(certa).map(({ de, para, vezes }) => ({ de, para, vezes })), antes: Array.isArray(d.antes) ? d.antes.filter(certa) : null,
+      atalhos: soCertos(d.atalhos) || [], atalhosAntes: soCertos(d.atalhosAntes) }; // arquivo de antes dos atalhos: lista vazia
   }
   function abrirParaMudar() {
     try { return abrir(); } catch (e) {
@@ -47,11 +57,14 @@ function criarCorrecoes({ arquivo }) {
     }
   }
   // Grava ao lado e troca de nome: se o PC desligar no meio, o arquivo antigo continua inteiro
-  function gravar(itens, antes) {
+  function gravarTudo(d) {
     const novo = arquivo + '.novo';
-    fs.writeFileSync(novo, JSON.stringify({ itens: itens.slice(-CABEM), antes }, null, 2));
+    fs.writeFileSync(novo, JSON.stringify({ ...d, itens: d.itens.slice(-CABEM), atalhos: d.atalhos.slice(-CABEM) }, null, 2));
     fs.renameSync(novo, arquivo);
   }
+  // Cada uma muda só a sua lista; a outra volta para o arquivo como estava
+  const gravar = (itens, antes) => gravarTudo({ ...abrirParaMudar(), itens, antes });
+  const gravarAtalhos = (atalhos, atalhosAntes) => gravarTudo({ ...abrirParaMudar(), atalhos, atalhosAntes });
   function conferir(de, para) {
     if (ehSensivel(de) || ehSensivel(para)) throw falhaClara('Isso parece dado sensível. Não guardei.');
     if (!corrigir.aprendivel(de, para)) throw falhaClara('Essa troca eu não consigo aprender.');
@@ -93,6 +106,28 @@ function criarCorrecoes({ arquivo }) {
       if (!antes) throw falhaClara('Não há correção para desfazer.');
       gravar(antes, null);
       return 'Desfiz a última mudança nas correções.';
+    },
+    atalhos() {
+      try { return abrir().atalhos; } catch (e) { console.warn('Não consegui ler os atalhos:', e.message); return null; }
+    },
+    guardarAtalho(frase, pedido) {
+      if (ehSensivel(frase) || ehSensivel(pedido)) throw falhaClara('Isso parece dado sensível. Não guardei.');
+      if (!atalhar.cabe(frase, pedido)) throw falhaClara('Esse atalho eu não consigo guardar.');
+      const { atalhos } = abrirParaMudar();
+      gravarAtalhos([...atalhos.filter((i) => !corrigir.igual(i.frase, frase)), { frase, pedido }], atalhos);
+      return comTexto('Atalho guardado:', frase);
+    },
+    esquecerAtalho(frase) {
+      const { atalhos } = abrirParaMudar(), restam = atalhos.filter((i) => !corrigir.igual(i.frase, frase));
+      if (restam.length === atalhos.length) throw falhaClara('Esse atalho não está mais na lista.');
+      gravarAtalhos(restam, atalhos);
+      return 'Atalho apagado.';
+    },
+    desfazerAtalho() {
+      const { atalhosAntes } = abrirParaMudar();
+      if (!atalhosAntes) throw falhaClara('Não há atalho para desfazer.');
+      gravarAtalhos(atalhosAntes, null);
+      return 'Desfiz a última mudança nos atalhos.';
     },
     aplicar: (texto) => corrigir.aplicar(texto, ler() || []),
     dicas: () => [...new Set((ler() || []).map((i) => i.para).reverse())].slice(0, DICAS),

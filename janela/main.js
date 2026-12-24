@@ -310,6 +310,8 @@ ipcMain.handle('preferencias', lerPreferencias);
 async function lerPreferencias(e) { return confiavel(e) ? preferencias.ler() : null; }
 ipcMain.handle('correcoes', lerCorrecoes);
 async function lerCorrecoes(e) { return confiavel(e) ? correcoes.ler() : null; }
+ipcMain.handle('atalhos', lerAtalhos);
+async function lerAtalhos(e) { return confiavel(e) ? correcoes.atalhos() : null; }
 ipcMain.handle('perguntar', perguntarAoCerebro);
 async function perguntarAoCerebro(e, vez, texto, modo) { return confiavel(e) && !!voz?.mandar('pedir', vez, texto, modo); }
 ipcMain.on('falar', (e, vez, texto, modo, comum) => { if (confiavel(e)) voz?.mandar('falar', vez, texto, modo, comum); });
@@ -375,4 +377,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };

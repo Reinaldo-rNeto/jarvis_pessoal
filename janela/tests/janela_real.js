@@ -55,7 +55,7 @@ pecasAgenda.criarAgenda = () => comLogoMais(criarAgenda({ endereco: 'https://cal
 const vozFalsa = { ligada: false, mandadas: [], responder: null };
 require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada,
   mandar(tipo, id, texto, modo, comum) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum }); return vozFalsa.ligada; } }; };
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, perguntarAoCerebro, abrirMicrofone, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -375,13 +375,13 @@ app.whenReady().then(async () => {
     }
     await foto(win, 'barra-resposta');
 
-    for (const t of ['Não ouvi essa palavra. Use o lápis.', 'Ouvi igual. Corrija pelo lápis.', 'Ainda não ouvi nada para corrigir.', 'Não aprendi. Aperte Enter para refazer.', 'Desfiz a última mudança nas correções.', 'Não há correção para desfazer.', 'Sei 12 coisas sobre você. E 12 correções.']) {
+    for (const t of ['Não ouvi essa palavra. Use o lápis.', 'Ouvi igual. Corrija pelo lápis.', 'Ainda não ouvi nada para corrigir.', 'Não aprendi. Aperte Enter para refazer.', 'Desfiz a última mudança nas correções.', 'Não há correção para desfazer.', 'Sei 12 coisas sobre você. E 12 correções.', 'Sei 12 coisas sobre você. E mais 24.', 'Aprendi 12 correções e 12 atalhos.', 'Diga: quando eu disser X, faz Y.', 'Esse pedido eu não conheço. Não guardei.', 'Ainda não ouvi nada para ligar a isso.', 'Atalho guardado: hora de jogar com os am…', 'Desfiz a última mudança nos atalhos.', 'Esse atalho não está mais na lista.', 'Esse atalho eu não consigo guardar.']) {
       await js(`falar(${JSON.stringify(t)})`);
       confere(`cabe na barra: ${t}`, await js("(()=>{const p=document.querySelector('#txt2');return p.scrollWidth<=p.clientWidth})()"));
     }
     await lapis(true);
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,correcoes,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,aoVoz,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,teclado,acao,responder,saude,noticiasClima,agenda,lembretes,preferencias,correcoes,atalhos,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,aoVoz,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.
@@ -476,6 +476,27 @@ app.whenReady().then(async () => {
     await js("pedir('desfaz a última correção')"); await espera(400); confere('desfazer volta a última mudança', aprendidas()[0].para === 'Docker');
     await js("document.querySelectorAll('#sabe-lista .correcao button')[1].click()"); await espera(400); confere('apagar tira da lista', aprendidas().length === 0 && await js("!document.querySelector('.correcao')"));
     confere('uma área não lê as correções', await lerCorrecoes({ sender: win.webContents, senderFrame: null }) === null);
+    await js("document.querySelector('#sabe-fechar').click()"); mudar('barra'); await espera(400);
+    // Atalhos: ensinar não executa, a frase inteira leva ao pedido, e o que ele não conhece não é guardado
+    const osAtalhos = () => JSON.parse(fs.readFileSync(path.join(dados, 'correcoes.json'), 'utf8')).atalhos, aoCerebro = () => vozFalsa.mandadas.filter((m) => m.tipo === 'pedir').length;
+    const guardadas = await js('ult.bruto'), noCerebro = aoCerebro();
+    await ouve('Hora da fúria'); confere('antes do atalho, a frase vai para o cérebro', aoCerebro() === noCerebro + 1);
+    await ouve('Não era isso, quando eu disser isso, faz ativa o modo bruto');
+    confere('ensinar guarda a frase e não executa nem consulta o cérebro', JSON.stringify(osAtalhos()) === '[{"frase":"Hora da fúria","pedido":"ativa o modo bruto"}]' && await js('ult.bruto') === guardadas && aoCerebro() === noCerebro + 1, `${JSON.stringify(osAtalhos())} ${await fala()}`);
+    await ouve('hora da furia'); confere('a frase leva ao pedido', await js('ult.bruto') === true && aoCerebro() === noCerebro + 1, await fala());
+    await js("pedir('modo normal')"); await espera(200); await ouve('que hora da fúria é essa'); confere('a frase no meio de outra não vale', await js('ult.bruto') === false && aoCerebro() === noCerebro + 2);
+    for (const ruim of ['conta uma piada', 'abre o programa inventado', 'desliga o pc', 'hora da fúria', 'esquece isso']) { await ouve(`quando eu disser teste bobo, faz ${ruim}`); confere(`não liga atalho a: ${ruim}`, /não conheço/.test(await fala()) && osAtalhos().length === 1, await fala()); }
+    await ouve('quando eu disser hora de dormir, faz suspende o pc'); await ouve('hora de dormir'); confere('atalho para ação arriscada ainda pede o ok, ou só simula', /Suspender o PC\?|^Simulado/.test(await fala()), await fala()); await js('responder(false)'); await espera(200);
+    panico(); await ouve('quando eu disser hora da pausa, faz pausa'); confere('com o pânico, não guarda atalho', osAtalhos().length === 2 && /travadas/.test(await fala()), await fala()); destravar();
+    await esc(); await js("pedir('quais são os meus atalhos?')"); await espera(900);
+    confere('o painel mostra os atalhos', await js("[...document.querySelectorAll('#sabe-lista .atalho span')].map((s)=>s.textContent).join('|')") === '"Hora da fúria" faz "ativa o modo bruto"|"hora de dormir" faz "suspende o pc"', await js("$('#sabe-lista').textContent"));
+    await foto(win, 'cheia-atalhos');
+    const editar = async (novo) => { await js(`document.querySelector('#sabe-lista .atalho button').click();document.querySelector('#sabe-lista input').value=${JSON.stringify(novo)};document.querySelector('#sabe-lista input').dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',bubbles:true}))`); await espera(500); };
+    await editar('<b>nada</b>'); confere('editar para um pedido desconhecido não muda', osAtalhos()[0].pedido === 'ativa o modo bruto', JSON.stringify(osAtalhos()));
+    await js("pedir('quais são os meus atalhos?')"); await espera(500); await editar('tela cheia'); confere('editar pelo painel grava', osAtalhos().some((a) => a.frase === 'Hora da fúria' && a.pedido === 'tela cheia'), JSON.stringify(osAtalhos()));
+    await js("pedir('desfaz o último atalho')"); await espera(400); confere('desfazer volta o atalho', osAtalhos()[0].pedido === 'ativa o modo bruto', JSON.stringify(osAtalhos()));
+    await js("pedir('apaga o atalho hora da fúria')"); await espera(400); confere('apagar pela frase', osAtalhos().length === 1 && await js("document.querySelectorAll('#sabe-lista .atalho').length") === 1);
+    confere('uma área não lê os atalhos', await lerAtalhos({ sender: win.webContents, senderFrame: null }) === null);
     await js("document.querySelector('#sabe-fechar').click()"); mudar('barra'); await espera(400);
     await noMicrofone(); responde({ tipo: 'ouvi', erro: 'Não ouvi nada.' }); await espera(100); confere('erro do ouvido aparece escrito', await fala() === 'Não ouvi nada.');
     await pedido('conta mais uma'); vozFalsa.ligada = false; vozFalsa.responder({ tipo: 'caiu' }); await espera(100);
