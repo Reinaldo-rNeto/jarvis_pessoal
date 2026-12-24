@@ -2,11 +2,11 @@
 
 O que falta em cada arquivo de `janela/` para a página de gestos abrir dentro do Ultron e os gestos valerem lá. Nada disto foi aplicado ainda: a pasta `janela/` não foi alterada.
 
-**Testado em 24/12/2026** numa cópia do projeto, no Electron da própria janela, com câmera falsa e modo simulado: as trocas abaixo entraram exatamente como estão aqui, e os 222 testes da janela continuaram passando. **Falta testar** com a webcam e as mãos de verdade.
+**Testado em 24/12/2026** numa cópia do projeto, no Electron da própria janela, com câmera falsa e modo simulado: as trocas abaixo entraram exatamente como estão aqui, e os 222 testes da janela e o `npm run test:janela` passaram. **Falta testar** com a webcam e as mãos de verdade.
 
 ## Como fica
 
-- A página vira a quarta área, em `ultron://gestos`, com botão no painel e no rodapé.
+- A página vira a quarta área, em `ultron://gestos`, com botão no rodapé, sempre à vista na tela cheia. Na coluna da direita um quarto botão empurraria as notícias para cima do rodapé.
 - A câmera só liga no clique, na página dos gestos, e só com o Ultron na tela cheia. Continua ligada ao trocar de área, com o aviso "Câmera ligada" sempre à vista.
 - Sair da tela cheia desliga a câmera. É assim que ela fica desligada durante um jogo.
 
@@ -357,9 +357,23 @@ setTimeout(carregarArea, 2500, 'escritorio');
 setTimeout(carregarArea, 4000, 'gestos');
 ```
 
+**21. Aceita área sem botão na coluna da direita: a situação dos gestos aparece ao parar o mouse no botão do rodapé.**
+
+Procure:
+
+```js
+const situacao = (k, texto) => { document.querySelector(`.dir [data-area=${k}] small`).textContent = texto; };
+```
+
+Troque por:
+
+```js
+const situacao = (k, texto) => { const s = document.querySelector(`.dir [data-area=${k}] small`); if (s) s.textContent = texto; else document.querySelector(`.pe [data-area=${k}]`).title = texto; };
+```
+
 ### `janela/tela/index.html`
 
-**21. Aviso de câmera ligada, visível em qualquer área.**
+**22. Aviso de câmera ligada, visível em qualquer área.**
 
 Procure:
 
@@ -374,22 +388,7 @@ Troque por:
 <div class="fala" aria-live="polite">
 ```
 
-**22. Botão no painel da direita.**
-
-Procure:
-
-```html
-    <div class="painel vidro"><h2><span id="cidade">
-```
-
-Troque por:
-
-```html
-    <button type="button" class="painel vidro" data-area="gestos"><svg viewBox="0 0 24 24"><path d="M7 12V6.500a1.500 1.500 0 0 1 3 0V11V4.500a1.500 1.500 0 0 1 3 0V11V6a1.500 1.500 0 0 1 3 0v8c0 4-2 6-5 6s-4-1.500-6.500-5.500c-.8-1.500 1-2.500 2-1.500Z"/></svg><b>Gestos</b><small>Carregando</small></button>
-    <div class="painel vidro"><h2><span id="cidade">
-```
-
-**23. Botão no rodapé, que aparece com uma área aberta.**
+**23. Botão no rodapé. Na coluna da direita não cabe um quarto botão.**
 
 Procure:
 
@@ -422,6 +421,36 @@ Troque por:
 .area.aberta {
 ```
 
+**25. Deixa o botão dos gestos sempre à vista no rodapé. Os das outras áreas continuam só com uma área aberta.**
+
+Procure:
+
+```css
+.pe [data-area], .na-area
+```
+
+Troque por:
+
+```css
+.pe [data-area]:not([data-area='gestos']), .na-area
+```
+
+### `janela/tests/janela_real.js`
+
+**26. Põe o pânico na lista fechada da ponte que o teste confere.**
+
+Procure:
+
+```js
+=== 'estado,teclado,acao,
+```
+
+Troque por:
+
+```js
+=== 'estado,panico,teclado,acao,
+```
+
 ## Como testar, em 5 passos
 
 1. Em `janela/`, rode `npm test` e depois `npm start`.
@@ -430,7 +459,7 @@ Troque por:
 4. Clique em **Ver na barra**: a luz da webcam precisa apagar.
 5. Volte, ligue a câmera e mostre as duas mãos abertas por 1 segundo: a bandeja mostra "ações travadas". Destrave por lá e também na página.
 
-O `npm run test:janela` abre a janela de verdade e não foi rodado com estas trocas. Rode antes do commit.
+O `npm run test:janela` abre a janela de verdade, com o Ultron fechado, e leva uns 2 minutos e meio. Passou na cópia com estas trocas. Rode de novo antes do commit.
 
 ## Segurança
 
