@@ -20,6 +20,7 @@ import unittest
 from pathlib import Path
 
 import fala
+import ouvir
 from servico import Servico
 from testes import Rede, criar, sse
 from testes_fala import tom
@@ -231,6 +232,36 @@ class Microfone(unittest.TestCase):
         self.assertEqual((j.mic[-1], j.servico.id), (("parar", 1), 1))
         j.servico.ouvido.avisar(1, "ouvi", valor="bom dia", certo=True)
         self.assertEqual(j.recebido[-1], {"tipo": "ouvi", "id": 1, "valor": "bom dia", "certo": True})
+
+
+class EscolherMicrofone(unittest.TestCase):
+    def setUp(self):
+        self.antes = ouvir.microfones
+        ouvir.microfones = lambda: ["Headset", "Grupo"]
+        self.addCleanup(setattr, ouvir, "microfones", self.antes)
+        self.addCleanup(ouvir.escolher_microfone, "")
+
+    def test_lista_vai_para_a_janela_sem_mexer_no_pedido(self):
+        j = Janela()
+        j.mandar("microfones", 9)
+        self.assertEqual((j.recebido, j.servico.id, j.mic), ([{"tipo": "microfones", "lista": ["Headset", "Grupo"]}], 0, []))
+
+    def test_lista_que_falha_vai_vazia(self):
+        def falhar():
+            raise OSError("sem som")
+        ouvir.microfones = falhar
+        j = Janela()
+        j.mandar("microfones", 9)
+        self.assertEqual(j.recebido, [{"tipo": "microfones", "lista": []}])
+
+    def test_escolher_vale_para_o_proximo_e_reabre_quem_espera_o_nome(self):
+        j, feito = Janela(), []
+        j.mandar("microfone", 0, nome="Headset")  # sem "Ouvindo sempre": nada para reabrir
+        j.servico.vigia = type("V", (), {"reabrir": lambda _: feito.append("reabrir")})()
+        j.mandar("microfone", 0, nome="Grupo")
+        self.assertEqual((ouvir.escolhido, feito, j.recebido), ("Grupo", ["reabrir"], []))
+        j.mandar("microfone", 0, nome="Grupo")  # o mesmo: não corta a escuta à toa
+        self.assertEqual(feito, ["reabrir"])
 
 
 class OuvindoSempre(unittest.TestCase):

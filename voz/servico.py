@@ -11,6 +11,8 @@ O QUE FAZ
       {"tipo": "ouvir", "id": 4, "dicas": ["Docker"]}                               abre o microfone; dicas é opcional
       {"tipo": "parar", "id": 4}                                                    terminei de falar (o id é o do ouvir)
       {"tipo": "vigiar", "id": 0, "ligado": true, "dicas": ["Docker"]}              "Ouvindo sempre": espera o nome (ver nome.py)
+      {"tipo": "microfones", "id": 0}                                               pede a lista de microfones
+      {"tipo": "microfone", "id": 0, "nome": "Headset"}                             usa este; vazio é o padrão do Windows
     Devolve, com o "id" do pedido:
       pronto                    já pode receber (este vem sem id)
       origem, texto, acao       o que o cérebro respondeu (ver cerebro.py)
@@ -19,6 +21,7 @@ O QUE FAZ
       acabou                    terminou de falar, ou foi calado
       ouvindo, transcrevendo    o microfone abriu; o microfone já fechou
       ouvi                      o texto e se é certo, ou o erro (ver ouvir.py)
+      microfones                a lista de nomes (este também vem sem id)
     Com o "Ouvindo sempre" ligado, também sem id:
       escuta, chamou, pediu, desistiu, parou       ver a classe Vigia, em nome.py
 
@@ -160,6 +163,20 @@ class Servico:
                 self.locutor.parar()
         self.enviar({"tipo": tipo, **dados})
 
+    # ---- Escolha do microfone ----
+    def _listar_microfones(self):
+        try:
+            lista = ouvir.microfones()
+        except Exception:  # sem nenhum aparelho de som, por exemplo
+            lista = []
+        self.enviar({"tipo": "microfones", "lista": lista})
+
+    def _escolher_microfone(self, nome_):
+        antes = ouvir.escolhido
+        ouvir.escolher_microfone(nome_)
+        if self.vigia and ouvir.escolhido != antes:
+            self.vigia.reabrir()
+
     def _tocar(self, bloco):
         self.tocou = time.monotonic()
         self.caixa(bloco)
@@ -168,10 +185,16 @@ class Servico:
 
     def receber(self, m):
         """Uma mensagem da janela. O que veio fora do formato é ignorado."""
-        if not isinstance(m, dict) or type(m.get("id")) is not int or m.get("tipo") not in ("pedir", "falar", "calar", "ouvir", "parar", "vigiar"):
+        if not isinstance(m, dict) or type(m.get("id")) is not int or m.get("tipo") not in ("pedir", "falar", "calar", "ouvir", "parar", "vigiar", "microfones", "microfone"):
             return
         if m["tipo"] == "vigiar":
             self._vigiar(m)
+            return
+        if m["tipo"] == "microfones":
+            self._listar_microfones()
+            return
+        if m["tipo"] == "microfone":
+            self._escolher_microfone(m.get("nome"))
             return
         texto = m.get("texto")
         if m["tipo"] in ("pedir", "falar") and not (isinstance(texto, str) and texto.strip()):

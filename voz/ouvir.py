@@ -30,6 +30,7 @@ PERGUNTAS RÁPIDAS
     Ainda não entende de longe?  Aumentar o volume não resolve: o que atrapalha é o eco da sala e o barulho. Chegue mais
                                  perto ou use um microfone de mesa ou fone.
     Troquei de microfone e ele não achou? Feche e abra o Ultron: a lista de aparelhos é lida ao ligar.
+    Qual microfone ele usa?      O escolhido nos ajustes da janela. Sem escolha, ou se ele não estiver ligado, o padrão do Windows.
     Ele erra sempre o mesmo nome? Corrija na janela: "não falei X, falei Y". As palavras certas voltam para cá como dica
                                  ("dicas"), e o Whisper passa a preferi-las. A troca em si é feita pela janela.
     O que é texto duvidoso?      Quando a nota do Whisper é baixa. A janela mostra e espera o seu Enter. Uma palavra trocada
@@ -59,10 +60,43 @@ MODELOS = Path(__file__).resolve().parent.parent / "teste_ultron" / "modelos"
 PREFERIDOS = {"cuda": ("large-v3-turbo", "small"), "cpu": ("small", "large-v3-turbo")}
 
 
-def abrir_microfone(receber):
-    """Liga o microfone padrão do Windows. "receber" ganha cada pedaço de som. Fecha com .close()."""
+escolhido = ""  # o nome do microfone escolhido nos ajustes; vazio é o padrão do Windows
+
+
+def _entradas(som):
+    """[(número, nome)] dos microfones da interface de som padrão. As outras repetem os mesmos aparelhos."""
+    aparelhos, interface = som.query_devices(), som.query_hostapis(som.default.hostapi)
+    numeros = [i for i in interface["devices"] if aparelhos[i]["max_input_channels"] > 0]
+    if interface["name"] == "MME":
+        numeros = numeros[1:]  # o primeiro é o "mapeador", que só repete o padrão do Windows
+    return [(i, aparelhos[i]["name"]) for i in numeros]
+
+
+def _som():
     import sounddevice
-    mic = sounddevice.InputStream(samplerate=TAXA, channels=1, dtype="float32", blocksize=TAXA // 20,
+    return sounddevice
+
+
+def microfones(som=None):
+    """Os nomes para a lista dos ajustes. O Windows corta cada um em 31 letras."""
+    return list(dict.fromkeys(nome for _, nome in _entradas(som or _som())))
+
+
+def escolher_microfone(nome):
+    """Vale na próxima vez que o microfone abrir. O que veio fora do formato volta ao padrão."""
+    global escolhido
+    escolhido = nome if isinstance(nome, str) and len(nome) <= 200 else ""
+
+
+def aparelho_escolhido(som):
+    """O número do microfone escolhido, ou None para o padrão do Windows."""
+    return next((i for i, nome in _entradas(som) if nome == escolhido), None) if escolhido else None
+
+
+def abrir_microfone(receber):
+    """Liga o microfone escolhido. "receber" ganha cada pedaço de som. Fecha com .close()."""
+    import sounddevice
+    mic = sounddevice.InputStream(device=aparelho_escolhido(sounddevice), samplerate=TAXA, channels=1, dtype="float32", blocksize=TAXA // 20,
                                   callback=lambda som, *_: receber(som[:, 0]))
     try:
         mic.start()

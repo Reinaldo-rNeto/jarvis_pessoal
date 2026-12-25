@@ -154,6 +154,36 @@ class Ouvir(unittest.TestCase):
         self.assertEqual((t.eventos[-1][2], t.recebeu, t.fechado.is_set()), ({"erro": "Não ouvi nada."}, [], True))
 
 
+class EscolherMicrofone(unittest.TestCase):
+    """Uma lista de aparelhos como a do Windows: o "mapeador" na frente e o mesmo microfone repetido em outra interface."""
+
+    def setUp(self):
+        aparelhos = [("Mapeador", 0, 2), ("Headset", 0, 1), ("Alto-falante", 0, 0), ("Grupo de microfones", 0, 2), ("Headset (nome inteiro)", 1, 1)]
+        self.som = SimpleNamespace(
+            default=SimpleNamespace(hostapi=0),
+            query_devices=lambda: [{"name": n, "hostapi": h, "max_input_channels": c} for n, h, c in aparelhos],
+            query_hostapis=lambda i: {"name": "MME", "devices": [0, 1, 2, 3]})
+        self.addCleanup(ouvir.escolher_microfone, "")
+
+    def test_lista_sem_repetir_e_sem_o_mapeador(self):
+        self.assertEqual(ouvir.microfones(self.som), ["Headset", "Grupo de microfones"])
+
+    def test_o_escolhido_vira_o_numero_do_aparelho(self):
+        self.assertIsNone(ouvir.aparelho_escolhido(self.som))  # sem escolha: o padrão do Windows
+        ouvir.escolher_microfone("Grupo de microfones")
+        self.assertEqual(ouvir.aparelho_escolhido(self.som), 3)
+
+    def test_escolhido_que_sumiu_usa_o_padrao(self):
+        ouvir.escolher_microfone("Desconectado")
+        self.assertIsNone(ouvir.aparelho_escolhido(self.som))
+
+    def test_escolha_fora_do_formato_volta_ao_padrao(self):
+        for ruim in (None, 3, ["Headset"], "x" * 201):
+            ouvir.escolher_microfone("Headset")
+            ouvir.escolher_microfone(ruim)
+            self.assertEqual(ouvir.escolhido, "")
+
+
 class Escritor(unittest.TestCase):
     def modelo(self, nota=-0.2, erro=None):
         def transcribe(_som, **_opcoes):

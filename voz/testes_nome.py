@@ -240,6 +240,21 @@ class Microfone(unittest.TestCase):
             time.sleep(0.01)
         raise AssertionError(f"não ficou {valor}: {self.avisos}")
 
+    def test_trocar_o_microfone_reabre_sem_desligar(self):
+        abertos = []
+
+        def abrir(receber):
+            abertos.append(1)
+            return SimpleNamespace(close=lambda: self.fechados.append(1))
+        v = self.ligar(abrir=abrir)
+        self.esperar("ligada")
+        v.reabrir()
+        fim = time.monotonic() + 5
+        while len(abertos) < 2 and time.monotonic() < fim:
+            time.sleep(0.01)
+        self.assertEqual((len(abertos), self.fechados), (2, [1]))
+        self.assertNotIn("desligada", [d.get("valor") for _, d in self.avisos])
+
     def test_liga_e_desliga_fechando_o_microfone(self):
         v = self.ligar()
         self.esperar("ligada")

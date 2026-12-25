@@ -212,6 +212,7 @@ class Vigia:
         self.trabalho = None
         self.trava = threading.Lock()
         self.quer_conversa = False
+        self.trocou = False       # escolheram outro microfone: fecha este e abre o novo
         self._recomecar()
 
     # ---- Ligar e desligar ----
@@ -232,6 +233,10 @@ class Vigia:
             trabalho = self.trabalho
         if trabalho is not threading.current_thread():
             trabalho.join(5)
+
+    def reabrir(self):
+        """Trocou o microfone nos ajustes: reabre com o novo, sem descarregar o modelo."""
+        self.trocou = True
 
     def conversar(self):
         """Ele terminou de responder: ouve mais um pouco, sem o nome."""
@@ -268,6 +273,9 @@ class Vigia:
                 inicio = agora = time.monotonic()
                 if agora - olhou >= OLHAR_A_TELA:
                     olhou, pausado = agora, self.tela_cheia()
+                if self.trocou:
+                    self.trocou, espera = False, 0.0
+                    fechar()
                 if pausado:
                     if self.situacao != "pausada":
                         fechar()
