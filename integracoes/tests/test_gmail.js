@@ -213,3 +213,18 @@ test('sem login ou com ele vencido, o erro diz que falta conectar', async () => 
   await assert.rejects(montar({}, { guardado: null }).gmail.buscar('hoje'), { conectar: true });
   await assert.rejects(montar({}, { guardado: APP }).gmail.buscar('hoje'), { conectar: true });
 });
+
+// ---- Situação do login, para o painel de conexões ----
+test('situação: guarda o vencimento que o Google informa, sem usar a internet para responder', async () => {
+  const m = montar({ [TOKEN]: { dados: { access_token: 't', refresh_token: 'novo', expires_in: 3600, scope: LEITURA, refresh_token_expires_in: 604800 } } }, { guardado: null });
+  assert.deepEqual(await m.gmail.situacao(), { ligado: false, vencido: false, vence: null });
+  await m.gmail.conectar('app.json'); const pedidos = m.pedidos.length, { vence, ...resto } = await m.gmail.situacao();
+  assert.deepEqual(resto, { ligado: true, vencido: false });
+  assert.equal(vence, m.guardado.vence); assert.equal(typeof vence, 'number'); assert.equal(m.pedidos.length, pedidos);
+});
+test('situação: login sem prazo não inventa data, e o vencido aparece', async () => {
+  const m = montar({ [TOKEN]: { dados: { access_token: 't', refresh_token: 'novo', scope: LEITURA } } }, { guardado: null });
+  await m.gmail.conectar('app.json'); assert.deepEqual(await m.gmail.situacao(), { ligado: true, vencido: false, vence: null }); assert.equal('vence' in m.guardado, false);
+  const v = montar({}, { guardado: { cliente: 'c', chave: 'k' } });
+  assert.deepEqual(await v.gmail.situacao(), { ligado: false, vencido: true, vence: null });
+});

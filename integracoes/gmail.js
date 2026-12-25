@@ -3,7 +3,8 @@
 
   O que faz: criarGmail() devolve conectar, testar, desconectar, importantes, de e hoje.
   Cada uma devolve a frase que o Ultron mostra. Falha com frase própria vem no campo "aviso" do erro.
-  A janela usa buscar(tipo, pessoa, vale), que devolve os mesmos e-mails em campos separados (ver janela/emails.js).
+  A janela usa buscar(tipo, pessoa, vale), que devolve os mesmos e-mails em campos separados (ver janela/emails.js), e
+  situacao(), que diz pelo cofre, sem internet, se há login e quando ele vence (ver janela/conexoes.js).
   Como usar, na pasta integracoes:
     node gmail.js conectar "C:\caminho\do\arquivo.json"   (só na primeira vez; depois, "conectar" basta)
     node gmail.js testar
@@ -114,13 +115,24 @@ function criarGmail({
     if (r.status === 200 && d?.access_token) return d;
     throw Object.assign(falhaClara(`O Google recusou o login (resposta ${r.status}).`), { motivo: d?.error });
   }
+  // Só vem quando o login tem prazo, como no modo Testing. Sem isso, não há data para mostrar.
+  const prazo = (d) => (d.refresh_token_expires_in > 0 ? { vence: agora() + d.refresh_token_expires_in * 1000 } : {});
   const lembrar = (d) => { acesso = { token: d.access_token, ate: agora() + (d.expires_in || 3600) * 1000 }; };
 
   async function renovar() {
     const guardado = await cofre.ler(CONTA);
     if (!guardado) throw faltaConectar(DESLIGADO);
     if (!guardado.renovar) throw faltaConectar(VENCIDO);
-    try { lembrar(await pedirToken(guardado, { grant_type: 'refresh_token', refresh_token: guardado.renovar })); } catch (e) {
+    try {
+      const d = await pedirToken(guardado, { grant_type: 'refresh_token', refresh_token: guardado.renovar });
+      lembrar(d);
+      // Login feito antes de existir o aviso de vencimento: anota a data agora. Falhar aqui não atrapalha a leitura.
+      // Lê de novo antes: o terminal pode ter refeito o login no meio, e o novo não pode ser apagado pelo antigo.
+      if (!guardado.vence && prazo(d).vence) {
+        const atual = await cofre.ler(CONTA).catch(() => null);
+        if (atual?.renovar === guardado.renovar) await cofre.guardar(CONTA, { ...atual, ...prazo(d) }).catch(() => {});
+      }
+    } catch (e) {
       if (e.motivo !== 'invalid_grant') throw e;
       // Outro processo (a janela e o terminal, por exemplo) pode ter refeito o login no meio
       const atual = await cofre.ler(CONTA);
@@ -225,9 +237,15 @@ function criarGmail({
       const d = await pedirToken(app, { grant_type: 'authorization_code', code: codigo, redirect_uri: retorno, code_verifier: segredo });
       if (!String(d.scope).split(' ').includes(PERMISSAO)) throw falhaClara('A permissão de leitura não foi marcada. Conecte de novo e marque a caixa do Gmail.');
       if (!d.refresh_token) throw falhaClara('O Google não devolveu o login completo. Tente de novo.');
-      await cofre.guardar(CONTA, { cliente: app.cliente, chave: app.chave, renovar: d.refresh_token });
+      await cofre.guardar(CONTA, { cliente: app.cliente, chave: app.chave, renovar: d.refresh_token, ...prazo(d) });
       lembrar(d);
       return `Gmail conectado, só leitura.${arquivo ? ' Pode apagar o arquivo JSON.' : ''}`;
+    },
+
+    // { ligado, vencido, vence }: vence em ms, ou null se o Google não deu prazo. Só olha o cofre.
+    async situacao() {
+      const g = await cofre.ler(CONTA);
+      return { ligado: !!g?.renovar, vencido: !!g && !g.renovar, vence: g?.renovar && Number.isFinite(g.vence) ? g.vence : null };
     },
 
     // Só lê: mostra a conta e se o modelo local está pronto
