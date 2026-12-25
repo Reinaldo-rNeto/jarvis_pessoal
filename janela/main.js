@@ -60,19 +60,23 @@ const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron');
 const { criarAcoes, criarTrava } = require('./acoes');
 const { criarAgenda } = require('./agenda');
+const { criarAjustes, criarInicio } = require('./ajustes');
 const { criarAvisos } = require('./avisos');
 const { capturarTela } = require('./captura');
 const { criarChamados } = require('./chamados');
+const { criarConexoes } = require('./conexoes');
 const { criarCorrecoes } = require('./correcoes');
 const { criarEmails } = require('./emails');
 const { criarExecutores } = require('./executores');
 const { criarLembretes } = require('./lembretes');
 const { criarNoticiasClima } = require('./noticias_clima');
 const { criarObservadores } = require('./observadores');
+const { criarPanico } = require('./panico');
 const { criarPreferencias } = require('./preferencias');
 const { criarRegistro } = require('./registro');
 const { criarSaude } = require('./saude');
 const { criarVoz } = require('./voz');
+const { criarGmail } = require('../integracoes/gmail');
 const { medidas, lerConfig, arquivoDaTela, arquivoDaArea, paginaDeArea, soCamera, linkLiberado, tipoDaImagem } = require('./regras');
 
 const TELA = path.join(__dirname, 'tela');
@@ -80,6 +84,7 @@ const INICIO = 'ultron://app/index.html';
 // Cópia que o próprio Windows guarda do papel de parede em uso
 const PAPEL = path.join(process.env.APPDATA || '', 'Microsoft', 'Windows', 'Themes', 'TranscodedWallpaper');
 const CONFERIR = 10000; // ms entre uma conferida e outra nos avisos
+const CONFERIR_GMAIL = 3600000; // ms entre uma conferida e outra no vencimento do login; o aviso sai no máximo uma vez por dia
 const SAIDA = 260; // ms para a barra subir antes de a janela sumir
 // A página só carrega o que é dela. Nada de internet. O obsidian: só deixa o clique chegar ao abrirLink.
 const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; frame-src ultron://cerebro ultron://escritorio ultron://dashboard ultron://gestos obsidian:; base-uri 'none'; form-action 'none'";
@@ -89,7 +94,7 @@ const CSP_AREA = "default-src 'none'; script-src 'self'; style-src 'self'; img-s
 const CSP_GESTOS = CSP_AREA.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'");
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
-let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, emails = null, lembretes = null, preferencias = null, correcoes = null, avisos = null, voz = null, chamados = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
+let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, emails = null, lembretes = null, preferencias = null, correcoes = null, avisos = null, voz = null, chamados = null, ajustes = null, inicio = null, conexoes = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
 
 // "Ouvindo sempre": ligada é a sua escolha, guardada em disco; situacao é o que o Python disse por último
 const escuta = { ligada: false, situacao: 'desligada', motivo: '', arquivo: '' };
@@ -202,7 +207,7 @@ function mudar(novo) {
   estado = novo;
   if (novo === 'escondido') { acoes.esquecer(); avisos.dispensarTodos(); } // ninguém confirma o que não está vendo; e esconder cala os avisos
   const m = medidas(novo, tela), b = tela.bounds;
-  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), rotinas: acoes.rotinas(), voz: !!voz?.pronta(), escuta: verEscuta(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
+  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), rotinas: acoes.rotinas(), voz: !!voz?.pronta(), escuta: verEscuta(), leve: ajustes.ler().leve, apresentado: ajustes.ler().apresentado, x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
   if (novo === 'escondido') { // espera a tela sair de cena; se mudar de ideia no meio, não some
     setTimeout(() => { if (estado === 'escondido' && !win.isDestroyed()) win.hide(); }, SAIDA);
     return;
@@ -229,9 +234,14 @@ function paraTela(mensagem) { if (win && !win.isDestroyed()) win.webContents.sen
 const ensinado = (m) => (typeof m.valor === 'string' ? { ...m, valor: correcoes.aplicar(m.valor) } : m);
 function daVoz(m) {
   if (m.tipo === 'ouvi') return paraTela(ensinado(m));
+  if (m.tipo === 'microfones') return chegaramMicrofones(m.lista);
   if (['escuta', 'chamou', 'pediu', 'desistiu', 'parou'].includes(m.tipo)) return doNome(m);
   paraTela(m);
-  if (m.tipo === 'pronto' && escuta.ligada) vigiar(); // o Python abriu, ou voltou depois de cair
+  if (m.tipo === 'pronto') { // o Python abriu, ou voltou depois de cair
+    voz?.mandar('microfone', 0, ajustes.ler().microfone); // antes do vigiar, para já abrir o certo
+    voz?.mandar('microfones', 0);
+    if (escuta.ligada) vigiar();
+  }
   if (m.tipo === 'caiu') situar('falhou', 'A voz parou. Vou ligar de novo.');
 }
 
@@ -265,6 +275,26 @@ function ouvirSempre(sim) {
   return !sim ? 'Parei de ouvir.' : foi ? 'Ouvindo. É só chamar.' : 'Minha voz ainda não está pronta. Ligo assim que ela abrir.';
 }
 
+// ---- Ajustes ----
+let microfones = []; // os nomes que o Python mandou ao abrir. Ele só enxerga aparelho novo quando reabre.
+function chegaramMicrofones(lista) { microfones = Array.isArray(lista) ? lista.filter((n) => typeof n === 'string' && n).slice(0, 30) : []; }
+const FEITO = {
+  microfone: (v) => (v ? 'Vou usar esse microfone.' : 'Vou usar o microfone padrão do Windows.'),
+  iniciar: (v) => (v ? 'Vou abrir junto com o Windows.' : 'Não abro mais junto com o Windows.'),
+  leve: (v) => (v ? 'Modo leve ligado.' : 'Modo leve desligado.'),
+  apresentado: () => '',
+};
+// Com as ações travadas, nada muda, menos o "já me apresentei", que não faz nada no PC
+function mudarAjuste(nome, valor) {
+  if (typeof nome !== 'string' || !Object.hasOwn(FEITO, nome)) return { ok: false, texto: 'Esse ajuste não existe.' };
+  if (nome !== 'apresentado' && trava.travada()) return { ok: false, texto: 'Ações travadas. Destrave na bandeja antes.' };
+  const ok = nome === 'iniciar' ? typeof valor === 'boolean' && inicio.mudar(valor) : ajustes.mudar(nome, valor);
+  if (!ok) return { ok, texto: nome === 'iniciar' ? 'O Windows não aceitou a mudança.' : 'Não consegui guardar esse ajuste.' };
+  if (nome === 'microfone') voz?.mandar('microfone', 0, valor);
+  return { ok, texto: FEITO[nome](valor) };
+}
+async function conferirGmail() { const frase = await conexoes.avisoDoGmail(); if (frase) avisar(frase); }
+
 const alternar = () => mudar(estado === 'escondido' ? 'barra' : 'escondido');
 
 // Ícone da bandeja desenhado aqui mesmo: um anel azul com um ponto no meio. Ouvindo sempre: o ponto cresce e fica vermelho.
@@ -293,6 +323,7 @@ function montarMenu() {
   bandeja.setToolTip((travada ? 'Ultron: ações travadas' : 'Ultron') + deOlho);
   bandeja.setContextMenu(Menu.buildFromTemplate([
     { label: 'Abrir', click: () => mudar('barra') },
+    { label: 'Ajustes', click: () => { mudar('cheia'); paraTela({ tipo: 'ajustes' }); } },
     { type: 'separator' },
     { label: modoReal() ? 'Modo real' : 'Modo simulado', enabled: false },
     travada ? { label: 'Destravar ações', click: destravar } : { label: 'Travar ações', click: panico },
@@ -302,15 +333,9 @@ function montarMenu() {
   ]));
 }
 
-// Pânico: só trava, nunca destrava. Apertar de novo não muda nada. Também desliga o "Ouvindo sempre".
-function panico() {
-  paraTela({ tipo: 'silencio' });
-  if (escuta.ligada) ouvirSempre(false);
-  if (trava.travada()) return;
-  trava.travar();
-  montarMenu();
-  avisar('Ações travadas. Para destravar, clique com o botão direito neste ícone.');
-}
+// Pânico: só trava, nunca destrava. O que ele para, e em que ordem, está no panico.js. Montado quando o app abre.
+let pararTudo = null;
+function panico() { pararTudo(); }
 
 function destravar() {
   if (!trava.destravar()) avisar('Não consegui destravar. Feche o Ultron e tente de novo.');
@@ -363,11 +388,9 @@ async function lerFora(e) { return confiavel(e) ? fora.ler(estado !== 'escondido
 ipcMain.handle('agenda', lerAgenda);
 async function lerAgenda(e) { return confiavel(e) ? agenda.ler(estado !== 'escondido') : null; }
 ipcMain.handle('emails', lerEmails);
-let ultimoEmail = 0; // só o último pedido vale: outro pedido, ou esconder o Ultron, para o resumo do anterior
+// Outro pedido, o pânico ou esconder o Ultron param o resumo no meio
 async function lerEmails(e, tipo, nome) {
-  if (!confiavel(e) || estado === 'escondido') return null;
-  const este = ++ultimoEmail;
-  return emails.ler(tipo, nome, () => este === ultimoEmail && estado !== 'escondido');
+  return confiavel(e) && estado !== 'escondido' ? emails.ler(tipo, nome, () => estado !== 'escondido') : null;
 }
 ipcMain.handle('lembretes', lerLembretes);
 async function lerLembretes(e) { return confiavel(e) ? lembretes.ler() : null; }
@@ -390,6 +413,14 @@ ipcMain.handle('ouvir-sempre', trocarEscuta);
 function trocarEscuta(e, sim) { return confiavel(e) ? ouvirSempre(sim === true) : null; }
 ipcMain.handle('chamado-errado', chamadoErrado);
 function chamadoErrado(e, tipo) { return confiavel(e) && ['falsos', 'perdidos'].includes(tipo) ? chamados.contar(tipo) : null; }
+ipcMain.handle('ajustes', lerAjustes);
+async function lerAjustes(e) {
+  if (!confiavel(e)) return null;
+  const { atalho, atalhoPanico } = config;
+  return { ...ajustes.ler(), iniciar: inicio.ligado(), ouvindo: escuta.ligada, voz: !!voz, microfones, modoReal: modoReal(), atalho, atalhoPanico, conexoes: await conexoes.ler() };
+}
+ipcMain.handle('mudar-ajuste', trocarAjuste);
+function trocarAjuste(e, nome, valor) { return confiavel(e) ? mudarAjuste(nome, valor) : null; }
 ipcMain.on('aviso-visto', dispensarAviso);
 function dispensarAviso(e, codigo) { if (confiavel(e)) avisos.dispensar(codigo); }
 ipcMain.on('noticia', abrirNoticia);
@@ -413,11 +444,23 @@ else {
     escuta.arquivo = path.join(dados, 'ouvindo-sempre');
     escuta.ligada = config.voz && !trava.travada() && fs.existsSync(escuta.arquivo);
     agenda = criarAgenda({ endereco: config.agenda });
-    emails = criarEmails();
+    const gmail = criarGmail();
+    emails = criarEmails({ gmail });
+    ajustes = criarAjustes({ arquivo: path.join(dados, 'ajustes.json') });
+    inicio = criarInicio({ app });
+    conexoes = criarConexoes({ config, gmail, vozPronta: () => !!voz?.pronta() });
     avisos = criarAvisos({ lembretes, agenda, mostrar: mostrarAvisos });
     const executores = criarExecutores({ shell, lembretes, preferencias, correcoes, avisos, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
     acoes = criarAcoes({ cadastro: config, trava, modoReal, registrar, executores });
     fora = criarNoticiasClima(config.clima);
+    pararTudo = criarPanico({
+      trava,
+      calarTela: () => paraTela({ tipo: 'silencio' }),
+      desligarEscuta: () => { if (escuta.ligada) ouvirSempre(false); },
+      esquecerPergunta: () => acoes.esquecer(),
+      pararEmails: () => emails.parar(),
+      aoTravar: () => { montarMenu(); avisar('Ações travadas. Para destravar, clique com o botão direito neste ícone.'); },
+    });
     pastas = {
       cerebro: config.segundoCerebro || path.join(__dirname, '..', '..', 'Projeto_SecondBrain3D'),
       escritorio: path.join(__dirname, '..', 'escritorio'),
@@ -447,11 +490,12 @@ else {
     screen.on('display-metrics-changed', () => { if (estado !== 'escondido') mudar(estado); }); // mudou a resolução
     screen.on('display-removed', () => { if (estado !== 'escondido') mudar(estado); });
     win.webContents.once('did-finish-load', () => { // ao abrir, mostra a barra para você ver que ligou, e o que venceu enquanto estava fechado
-      mudar('barra'); conferirAvisos();
+      mudar(ajustes.ler().apresentado ? 'barra' : 'cheia'); conferirAvisos(); // na primeira vez, a tela cheia, com a apresentação
       setInterval(conferirAvisos, CONFERIR);
+      conferirGmail(); setInterval(conferirGmail, CONFERIR_GMAIL);
     });
   });
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, lerAjustes, trocarAjuste, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };

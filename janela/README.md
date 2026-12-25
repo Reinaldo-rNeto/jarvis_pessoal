@@ -153,12 +153,32 @@ Na tela cheia, `C`, `E` e `D` abrem segundo cérebro, escritório e dashboard. `
 - **Estilo de fala é uma lista fechada.** Só o nome do estilo fica guardado, no mesmo arquivo. A IA recebe uma instrução fixa, nunca a sua frase. Ele muda só as respostas do cérebro: confirmações, pânico e filtro de privacidade continuam iguais.
 - **Modo simulado.** Lembretes, preferências, correções, atalhos e estilo de fala são as únicas ações que valem nele, porque só mexem nessas duas notas e no arquivo de correções. A trava de pânico segura todas.
 - **Rotina só com o que é livre.** Fechar programa, bloquear e suspender não entram em rotina, porque pedem o seu ok. O pânico interrompe no meio.
-- **Trava de pânico.** `Ctrl+Alt+Backspace` para todas as ações, e só o menu do ícone destrava. Sem esse atalho livre, o modo real não liga.
+- **Trava de pânico.** `Ctrl+Alt+Backspace` para todas as ações, cala a voz, fecha o microfone, desliga a câmera dos gestos, larga a leitura de e-mails e apaga a pergunta aberta. Só o menu do ícone destrava. Sem esse atalho livre, o modo real não liga.
 - **Registro mínimo.** Guarda data, ação e resultado por 30 dias, só neste PC e sem o texto do pedido.
+
+- **Ajustes sem poder extra.** O painel não liga o modo real nem mostra endereços e caminhos. As escolhas ficam em `%APPDATA%\Ultron\ajustes.json`, e com o pânico ligado nada muda.
 
 O `config.json` tem os caminhos do seu PC e fica fora do git.
 
 ## Perguntas rápidas
+
+<details>
+<summary><b>Onde mudo os ajustes?</b></summary>
+<br>
+No botão <b>Ajustes</b> da tela cheia, no menu do ícone perto do relógio ou pedindo "ajustes". Dá para escolher o microfone, iniciar com o Windows, ligar o modo leve e o <b>Ouvindo sempre</b>. O painel também mostra o modo real, os atalhos e as conexões.<br><br><b>Modo leve:</b> desenha com menos quadros e sem desfoque. A voz e as ações continuam iguais. Também vale "liga o modo leve" e "desliga o modo leve".<br><br><b>Microfone novo não aparece?</b> Feche e abra o Ultron. Se o escolhido não estiver ligado, vale o padrão do Windows.<br><br><b>Mudou a pasta do projeto de lugar?</b> Ligue de novo o "Iniciar com o Windows".
+</details>
+
+<details>
+<summary><b>O login do Gmail vence?</b></summary>
+<br>
+Só se o seu app no Google tiver prazo, como no modo Testing. Nesse caso, a data aparece em <b>Conexões</b>, no painel de ajustes, e um aviso sai uma vez por dia a partir de 2 dias antes. Para renovar, rode <code>node gmail.js conectar</code> na pasta <code>integracoes</code>.
+</details>
+
+<details>
+<summary><b>O que posso pedir?</b></summary>
+<br>
+Pergunte "o que você sabe fazer?". A lista abre na tela cheia, e clicar em um exemplo só o coloca no campo: nada roda sem o seu Enter. Ela também aparece na primeira abertura.
+</details>
 
 <details>
 <summary><b>Ele me ouve?</b></summary>

@@ -6,7 +6,7 @@
 
   Perguntas rápidas:
   - O que vai para o cérebro? Só o que caía no "Ainda não sei fazer isso". O resto continua resolvido aqui.
-  - Como calo o Ultron? Esc, outro pedido ou esconder a janela. O pânico também cala.
+  - Como calo o Ultron? Esc, outro pedido ou esconder a janela. O pânico também cala, e ainda desliga a câmera dos gestos.
   - Por que "comum"? Marca a frase que pode usar a voz da internet. Sem a marca, só o Faber, neste PC. É o caso da
     agenda, dos lembretes e das preferências. O voz/servico.py ainda confere a frase antes.
   - E sem a voz instalada? Tudo aparece só escrito, como antes.
@@ -227,11 +227,16 @@ window.ultron.aoVoz((m) => {
   if (m.tipo === 'pronto') { voz.pronta = true; return; }
   if (m.tipo === 'escuta') return mostrarSempre(m);
   if (m.tipo === 'frase') { if (!pendente) ir('falando', m.valor); return; }
+  if (m.tipo === 'ajustes') { if (!ocupado) abrirAjustes(); return; } // pelo menu da bandeja
   if (m.tipo === 'chamou') return chamado(m);
   if (m.tipo === 'pediu') return pedidoPeloNome(m);
   if (m.tipo === 'desistiu') { if (ult.estado === 'ouvindo' && !voz.mic) ir('dormindo'); return; }
   if (m.tipo === 'parou') { if (voz.ativa) ir('dormindo'); return; }
-  if (m.tipo === 'silencio') { if (voz.ativa) ir('dormindo'); return; } // pânico
+  if (m.tipo === 'silencio') { // pânico: apaga a câmera dos gestos, cala a voz e tira a pergunta da tela
+    if (AREAS.gestos.pronta) manda('gestos', 'desligar');
+    if (voz.ativa || pendente) ir('dormindo');
+    return;
+  }
   if (m.tipo === 'caiu') {
     voz.pronta = false;
     if (!voz.ativa) return;

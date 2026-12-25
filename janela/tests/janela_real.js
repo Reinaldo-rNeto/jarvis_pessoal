@@ -19,6 +19,7 @@ const abertos = []; // o teste anota os links no lugar de abrir o programa de ve
 shell.openExternal = async (url) => { abertos.push(url); };
 const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-teste-'));
 app.setPath('userData', dados);
+fs.writeFileSync(path.join(dados, 'ajustes.json'), '{"apresentado":true}'); // sem a primeira abertura, que tem a própria parte no fim
 app.setPath('pictures', dados); // o print do teste vai para a pasta temporária
 // Cadastro de mentira, no lugar do config.json: o teste não depende do que está neste PC, e os coletores ficam desligados. O modo real fica ligado de
 // propósito em uma parte, para provar que o pânico segura. Precisa vir antes do main.js.
@@ -59,11 +60,14 @@ pecasEmail.criarEmails = () => criarEmails({ anotar() {}, gmail: { buscar: async
   if (caixaFalsa.erro) throw caixaFalsa.erro;
   return { mais: caixaFalsa.quantos === 5, aviso: null, emails: Array.from({ length: caixaFalsa.quantos }, (_, i) => ({ nome: i ? 'Banco' : 'Maria', remetente: i ? 'Banco (aviso@exemplo.com)' : 'Maria (maria@exemplo.com)', assunto: i ? 'Um assunto bem comprido para conferir se ele quebra a linha e não sai do painel' : '<img src=x onerror="window.furou=1">Reunião', frase: 'Pede para confirmar a presença em [link] ainda hoje, porque a sala precisa ser reservada até o fim da tarde.', resumido: true })) };
 } } });
+// O painel de conexões não olha o login de verdade, e o teste não mexe no que abre com o Windows
+require('../../integracoes/gmail').criarGmail = () => ({ situacao: async () => ({ ligado: true, vencido: false, vence: Date.now() + 1000 * 60 * 60 }) });
+let abreComWindows = false; app.getLoginItemSettings = () => ({ openAtLogin: abreComWindows, executableWillLaunchAtLogin: abreComWindows }); app.setLoginItemSettings = (o) => { abreComWindows = o.openAtLogin; };
 // Voz de mentira: anota o que a tela manda, e o teste responde no lugar do Python. Começa desligada, para não mexer nos outros testes.
 const vozFalsa = { ligada: false, mandadas: [], responder: null };
 require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada,
   mandar(tipo, id, texto, modo, comum, estilo) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum, estilo }); return vozFalsa.ligada; } }; };
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, lerAjustes, trocarAjuste, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -249,8 +253,8 @@ app.whenReady().then(async () => {
     confere('cancelar não faz nada', await ate(async () => /^Certo, não fiz nada/.test(await fala()), 1500) && await js('!pendente'));
     await pedido('bloqueia a tela'); await js("dispatchEvent(new KeyboardEvent('keydown',{key:'Escape'}))");
     confere('Esc cancela a pergunta', await ate(async () => /^Certo, não fiz nada/.test(await fala()), 1500) && ver().estado === 'cheia');
-    await pedido('bloqueia a tela'); panico(); await clicarEm('sim');
-    confere('pânico no meio da pergunta segura o ok', await ate(async () => /travadas/.test(await fala()), 1500), await fala()); destravar();
+    await pedido('bloqueia a tela'); const perguntaVelha = await js('pendente.codigo'); panico(); destravar();
+    confere('pânico no meio da pergunta apaga a pergunta', await ate(() => js('!pendente'), 1500) && (await js(`window.ultron.responder(${JSON.stringify(perguntaVelha)},true)`)).resultado === 'expirada', await fala());
     await pedido('fecha o spotify'); await clicarEm('sim');
     confere('com o ok, tenta fechar e avisa que não estava aberto', await ate(async () => /não está aberto/.test(await fala()), 10000), await fala());
     await pedido('bloqueia a tela');
@@ -265,6 +269,22 @@ app.whenReady().then(async () => {
     mudar('escondido'); await espera(600); mudar('cheia'); await espera(500);
     confere('esconder cancela a pergunta', await js("!pendente&&ult.estado!=='confirmar'"));
     config.modoReal = false;
+    // Ajustes, funções e primeira abertura
+    await pedido('ajustes'); const osAjustes = () => js("[...document.querySelectorAll('#ajustes-lista .ajuste')].length");
+    confere('ajustes: painel com 7 ajustes e 4 conexões', await ate(async () => await osAjustes() === 11, 2000) && await js("document.querySelector('#emails').hidden&&document.querySelector('#sabe').hidden"), String(await osAjustes()));
+    confere('ajustes: cabe na coluna', await js("document.querySelector('#ajustes').getBoundingClientRect().bottom<=document.querySelector('.pe').getBoundingClientRect().top")); await foto(win, 'cheia-ajustes');
+    await js("document.querySelector('[aria-label=\"Modo leve\"]').click()"); await espera(300);
+    confere('modo leve: liga, fica guardado e desenha menos', await js("ult.leve&&document.documentElement.classList.contains('leve')") && /"leve": true/.test(fs.readFileSync(path.join(dados, 'ajustes.json'), 'utf8'))); await foto(win, 'cheia-leve');
+    await pedido('desliga o modo leve'); confere('modo leve: desliga pelo pedido', await js('!ult.leve'));
+    await js("document.querySelector('[aria-label=\"Iniciar com o Windows\"]').click()"); confere('iniciar com o Windows liga', await ate(() => abreComWindows, 1000));
+    panico(); confere('com o pânico, os ajustes não mudam', !(await js("window.ultron.mudarAjuste('leve',true)")).ok); destravar();
+    confere('uma área não lê nem muda os ajustes', await lerAjustes({ sender: win.webContents, senderFrame: area }) === null && trocarAjuste({ sender: win.webContents, senderFrame: area }, 'leve', true) === null);
+    await pedido('o que você sabe fazer?'); confere('lista de funções no lugar dos ajustes', await js("!document.querySelector('#funcoes').hidden&&document.querySelector('#ajustes').hidden&&document.querySelectorAll('#funcoes .exemplo').length>15")); await foto(win, 'cheia-funcoes');
+    await js("document.querySelector('#funcoes .exemplo').click()"); confere('o exemplo só vai para o campo', await js("document.querySelector('#cmd').value==='Abre o Spotify'")); await js("document.querySelector('#cmd').value=''");
+    await js("window.ultron.mudarAjuste('apresentado',false)"); mudar('barra'); await espera(400); mudar('cheia'); await espera(400);
+    confere('primeira abertura aparece', await js("!document.querySelector('#inicio').hidden")); await foto(win, 'cheia-inicio');
+    await js("document.querySelector('#inicio-pronto').click()"); await espera(200); mudar('barra'); await espera(400); mudar('cheia'); await espera(400);
+    confere('e não volta depois do Começar', await js("document.querySelector('#inicio').hidden"));
     confere('destravou pela bandeja', !ver().trava.travada() && /^Simulado/.test(await pedido('tira um print')));
     const registro = fs.readFileSync(path.join(dados, 'acoes.jsonl'), 'utf8');
     confere('registro sem o texto do pedido', /"travada"/.test(registro) && !/spotify|photoshop|desligar/i.test(registro));
@@ -389,7 +409,7 @@ app.whenReady().then(async () => {
     }
     await lapis(true);
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,panico,teclado,acao,responder,saude,noticiasClima,agenda,emails,lembretes,preferencias,correcoes,atalhos,estilo,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,ouvirSempre,chamadoErrado,aoVoz,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,panico,teclado,acao,responder,saude,noticiasClima,agenda,emails,lembretes,preferencias,correcoes,atalhos,estilo,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,ouvirSempre,chamadoErrado,ajustes,mudarAjuste,aoVoz,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.

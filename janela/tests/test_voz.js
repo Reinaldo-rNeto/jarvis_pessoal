@@ -56,6 +56,8 @@ test('manda só o formato combinado', (t) => {
   assert.deepEqual(escrito(), [{ tipo: 'ouvir', id: 6, dicas: ['Docker', 'Jira'] }, { tipo: 'ouvir', id: 7 }]);
   voz.mandar('pedir', 8, 'oi', 'normal', false, 'curto'); voz.mandar('pedir', 9, 'oi', 'normal', false, 'pirata'); voz.mandar('falar', 10, 'Oi.', 'normal', true, 'curto'); // só estilo da lista, e só na pergunta
   assert.deepEqual(escrito(), [{ tipo: 'pedir', id: 8, texto: 'oi', modo: 'normal', estilo: 'curto' }, { tipo: 'pedir', id: 9, texto: 'oi', modo: 'normal' }, { tipo: 'falar', id: 10, texto: 'Oi.', modo: 'normal', comum: true }]);
+  voz.mandar('microfones', 0); voz.mandar('microfone', 0, 'Headset'); voz.mandar('microfone', 0, 7); // fora do formato: o padrão do Windows
+  assert.deepEqual(escrito(), [{ tipo: 'microfones', id: 0 }, { tipo: 'microfone', id: 0, nome: 'Headset' }, { tipo: 'microfone', id: 0, nome: '' }]);
   voz.mandar('vigiar', 0, ['Docker', 5], true); voz.mandar('vigiar', 0, [], 'sim'); // só true liga
   assert.deepEqual(escrito(), [{ tipo: 'vigiar', id: 0, ligado: true, dicas: ['Docker'] }, { tipo: 'vigiar', id: 0, ligado: false }]);
   assert.equal(voz.mandar('ouvir', '5'), false);

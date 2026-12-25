@@ -26,7 +26,7 @@ const estilos = require('./tela/estilos');
 const PASTA = path.join(__dirname, '..', 'voz');
 const MINUTO = 60000, ESPERA_MAX = 10 * MINUTO;
 const TEXTO_MAXIMO = 2000;
-const DO_SERVICO = ['pronto', 'origem', 'texto', 'acao', 'aviso', 'volume', 'acabou', 'ouvindo', 'transcrevendo', 'ouvi', 'escuta', 'chamou', 'pediu', 'desistiu', 'parou']; // o resto é ignorado
+const DO_SERVICO = ['pronto', 'origem', 'texto', 'acao', 'aviso', 'volume', 'acabou', 'ouvindo', 'transcrevendo', 'ouvi', 'escuta', 'chamou', 'pediu', 'desistiu', 'parou', 'microfones']; // o resto é ignorado
 
 // Monta a mensagem a partir do que a tela mandou, ou devolve null se algo não bater
 // No "ouvir", texto é a lista de palavras que você já corrigiu, ou nada
@@ -36,7 +36,8 @@ function montar(tipo, id, texto, modo, comum, estilo) {
   if (!Number.isSafeInteger(id)) return null;
   if (tipo === 'vigiar') return { tipo, id, ligado: modo === true, ...(Array.isArray(texto) && texto.length && { dicas: texto.filter((d) => typeof d === 'string') }) };
   if (tipo === 'ouvir' && Array.isArray(texto) && texto.length) return { tipo, id, dicas: texto.filter((d) => typeof d === 'string') };
-  if (['calar', 'ouvir', 'parar'].includes(tipo)) return { tipo, id };
+  if (tipo === 'microfone') return { tipo, id, nome: typeof texto === 'string' ? texto.slice(0, 200) : '' }; // vazio: o padrão do Windows
+  if (['calar', 'ouvir', 'parar', 'microfones'].includes(tipo)) return { tipo, id };
   if (typeof texto !== 'string' || !texto.trim()) return null;
   return { tipo, id, texto: texto.slice(0, TEXTO_MAXIMO), modo: modo === 'bruto' ? 'bruto' : 'normal', ...(tipo === 'falar' && { comum: comum === true }), ...(tipo === 'pedir' && estilos.existe(estilo) && { estilo }) };
 }

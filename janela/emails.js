@@ -4,7 +4,7 @@
   O que faz: criarEmails() devolve ler(tipo, nome, vale), que confere o pedido da tela, chama o integracoes/gmail.js e
   entrega só o que o painel mostra. tipo: 'importantes', 'hoje' ou 'de' (com o nome da pessoa).
   Devolve { emails: [{ nome, remetente, assunto, frase, resumido }], mais, aviso }, { erro: frase }, ou null quando o
-  pedido é inválido ou deixou de valer no meio (outro pedido, ou o Ultron escondido). "vale" é a função que diz isso.
+  pedido é inválido ou deixou de valer no meio: outro pedido, parar() (o pânico) ou "vale" respondendo false (o Ultron escondido).
   Como testar:  npm test
 
   Perguntas rápidas:
@@ -20,8 +20,11 @@ const nomeCerto = (v) => typeof v === 'string' && v.trim() !== '' && v.length <=
 
 // gmail e anotar vêm de fora só para o teste
 function criarEmails({ gmail = criarGmail(), anotar = console.warn } = {}) {
+  let ultimo = 0; // só o último pedido vale
   return {
-    async ler(tipo, nome, vale) {
+    parar() { ultimo++; }, // larga a leitura em andamento
+    async ler(tipo, nome, aindaQuero) {
+      const este = ++ultimo, vale = () => este === ultimo && aindaQuero();
       if (!['importantes', 'hoje', 'de'].includes(tipo) || (tipo === 'de' && !nomeCerto(nome))) return null;
       try {
         const r = await gmail.buscar(tipo, nome, vale);

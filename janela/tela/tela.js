@@ -23,6 +23,7 @@
     "liga o ouvindo sempre", "para de me ouvir"   espera você dizer "Ultron"; "não te chamei" e "te chamei e você não ouviu" contam os erros
     "fala mais curto", "explica mais", "fala mais simples", "sem ironia"   muda as respostas do cérebro; "volta ao normal" desfaz
     Quando um lembrete vence ou um compromisso está a 10 minutos, a barra desce sozinha: "Feito" e "Adiar 10 min", ou "Ok"
+    "ajustes", "conexões", "liga o modo leve", "o que você sabe fazer?"   abrem ou mudam os painéis do ajustar.js
     "desliga o pc"              ele responde que não faz isso
     "estado pensando"           mostra um estado (dormindo, ouvindo, pensando, falando, confirmar, mudo)
 
@@ -177,7 +178,7 @@ async function contarEmails(p) {
 }
 // Tudo entra com textContent: o que vem num e-mail nunca vira HTML nem link
 function escreverEmails({ emails, aviso }) {
-  $('#sabe').hidden = true; // os dois usam o mesmo espaço
+  fecharLaterais('emails'); // todos usam o mesmo espaço
   $('#emails-nota').textContent = aviso ? `${aviso} Este é o começo de cada um.` : ''; $('#emails-nota').hidden = !aviso;
   $('#emails-lista').replaceChildren(...emails.map((e) => {
     const linha = document.createElement('div');
@@ -253,7 +254,7 @@ async function cuidarDaPreferencia(p) {
     const tem = !!(r && r.itens && r.itens.length), quantas = c ? c.length : 0;
     if (tem || quantas || at.length || estilo) {
       if (area) fecharArea(true); // o painel fica atrás da área
-      fecharEmails(); $('#sabe').hidden = false; escreverPreferencias(r, c, at, estilo);
+      fecharLaterais('sabe'); $('#sabe').hidden = false; escreverPreferencias(r, c, at, estilo);
       if (janela !== 'cheia') window.ultron.estado('cheia');
     }
     if (estilo && !tem && !quantas && !at.length && r && r.itens) return falar(`${estilos.linha(estilos.ESTILOS[estilo].nome)}.`); // só há o estilo para contar
@@ -421,6 +422,8 @@ function caminho(texto, t, aberta) {
   if (rotina) return faz(() => contarRotina(rotina));
   if (/\bmodo (normal|padrao)\b|\b(sai|sair|desativ\w*|deslig\w*|tira\w*)\b.*\bbrut/.test(t)) return faz(() => trocarModo(false));
   if (/\bmodo brut/.test(t)) return faz(() => trocarModo(true));
+  const ajuste = entenderAjuste(t);
+  if (ajuste) return faz(() => cuidarDoAjuste(ajuste));
   const estilo = estilos.entenderEstilo(texto);
   if (estilo) return faz(() => cuidarDoEstilo(estilo), !!estilo.outro);
   const num = t.match(/instabilidade\D*(\d{1,3})/), mais = /mais instavel|mais agitado|menos calmo/.test(t), menos = /mais calmo|menos instavel|mais estavel|se acalma/.test(t);
@@ -473,12 +476,13 @@ async function vestirPapel(versao) {
 window.ultron.aoMudar((nome, m) => {
   janela = nome;
   cadastro = m.cadastro; rotinas = m.rotinas; voz.pronta = m.voz; mostrarSempre(m.escuta); lerAtalhos();
+  apresentado = m.apresentado; if (m.leve !== ult.leve) vestirLeve(m.leve);
   vestirPapel(m.papel);
   corpo.classList.toggle('visivel', nome !== 'escondido');
   if (nome === 'painel') return;            // quem pediu o painel foi a própria animação
   if (ocupado) { limparBusca(); ir('dormindo'); } // mudou no meio da animação: ela para
   janelaMudou(nome);
-  if (nome !== 'cheia') { $('#sabe').hidden = true; fecharEmails(); }
+  if (nome !== 'cheia') fecharLaterais();
   if (nome !== 'barra') { clearTimeout(sumir); desceuSozinha = false; } // foi para outro lugar: esquece o sumiço marcado
   if (nome === 'escondido') { avisos = []; desceuSozinha = false; if (pendente || naTela || voz.ativa) ir('dormindo'); document.activeElement.blur(); return; } // escondeu: a pergunta é cancelada, e a voz e os avisos se calam
   for (const [k, v] of [['--jx', m.x], ['--jy', m.y], ['--ml', m.largura], ['--ma', m.altura]]) if (nome === 'barra') raiz.style.setProperty(k, v + 'px');
@@ -486,7 +490,7 @@ window.ultron.aoMudar((nome, m) => {
   corpo.classList.toggle('mini', ult.mini);
   corpo.classList.toggle('cheia-tela', !ult.mini);
   trocarForma();
-  if (ult.mini) document.activeElement.blur(); else { relogio(); mostrarPC(); mostrarFora(); mostrarAgenda(); }
+  if (ult.mini) document.activeElement.blur(); else { relogio(); mostrarPC(); mostrarFora(); mostrarAgenda(); if (!apresentado && LATERAIS.every((id) => $('#' + id).hidden)) abrirInicio(); }
 });
 
 // ---- Botões, campos e teclas ----

@@ -14,6 +14,7 @@
     corrigir.js      entende "não falei X, falei Y" e troca a palavra
     atalhar.js       entende "quando eu disser X, faz Y"
     conversa.js      cérebro, voz e microfone
+    ajustar.js       ajustes, conexões, lista de funções e primeira abertura
     areas.js         segundo cérebro, escritório e dashboard
     tela.js          estados, falas, pedidos e a conversa com a janela
 
@@ -45,6 +46,14 @@
     </div>
     <div class="painel vidro" id="sabe" hidden><h2>O que sei sobre você<button type="button" id="sabe-fechar">Fechar</button></h2><p id="sabe-nota" hidden></p><div id="sabe-lista"></div></div>
     <div class="painel vidro" id="emails" hidden><h2>E-mails<button type="button" id="emails-fechar">Fechar</button></h2><p id="emails-nota" hidden></p><div id="emails-lista" tabindex="0" role="group" aria-label="E-mails"></div></div>
+    <div class="painel vidro" id="ajustes" hidden><h2>Ajustes<button type="button" data-fechar="ajustes">Fechar</button></h2><div id="ajustes-lista" class="lista"></div></div>
+    <div class="painel vidro" id="funcoes" hidden><h2>O que sei fazer<button type="button" data-fechar="funcoes">Fechar</button></h2><div id="funcoes-lista" class="lista"></div></div>
+    <div class="painel vidro" id="inicio" hidden><h2>Antes de começar</h2><div class="lista">
+      <p><b>Seu microfone.</b> Escolha nos ajustes. Eu só ouço quando você clica nele ou liga o "Ouvindo sempre".</p>
+      <p><b>Suas ações.</b> No modo simulado eu só digo o que faria. O modo real se liga no config.json.</p>
+      <p><b>Seu freio.</b> <span id="inicio-panico">Ctrl+Alt+Backspace</span> trava tudo na hora. Destravar é no ícone da bandeja.</p>
+      <div class="botoes"><button type="button" id="inicio-ajustes">Ver ajustes</button><button type="button" id="inicio-funcoes">O que você faz?</button><button type="button" id="inicio-pronto">Começar</button></div>
+    </div></div>
   </div>
   <div class="col dir">
     <button type="button" class="painel vidro" data-area="cerebro"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.2"/><path d="M12 8.500c3.500 0 5 2.500 4 5s-5 4-8 2.500-4-6-1.500-9 8-3.500 11.500-.500M12 15.500c-3 0-4.500-2-3.800-4.200"/><path d="M20.500 11h.01M4 19h.01M18 18.500h.01M4.500 4.500h.01"/></svg><b>Segundo cérebro</b><small>Carregando</small></button>
@@ -71,6 +80,7 @@
   <button type="button" data-area="escritorio">Escritório</button>
   <button type="button" data-area="dashboard">Dashboard</button>
   <button type="button" data-area="gestos">Gestos</button>
+  <button type="button" id="abrir-ajustes">Ajustes</button>
   <button type="button" id="bruto">Modo bruto</button>
   <button type="button" class="fim" id="tela">Ver na barra</button>
   <button type="button" class="esconder">Esconder</button>
@@ -105,6 +115,7 @@
 <script src="dia.js"></script>
 <script src="areas.js"></script>
 <script src="conversa.js"></script>
+<script src="ajustar.js"></script>
 <script src="tela.js"></script>
 </body>
 </html>

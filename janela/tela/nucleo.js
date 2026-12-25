@@ -16,7 +16,7 @@
 */
 'use strict';
 const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches; // Windows com animações desligadas
-const ult = { estado: 'dormindo', mini: true, busca: false, canto: false, bruto: false, dose: 1.7, voz: null }; // canto: encolhido, com uma área aberta. voz: volume da fala, de 0 a 1, ou null sem voz
+const ult = { estado: 'dormindo', mini: true, busca: false, canto: false, bruto: false, leve: false, dose: 1.7, voz: null }; // canto: encolhido, com uma área aberta. voz: volume da fala, de 0 a 1, ou null sem voz
 // agitação, velocidade, brilho e cores próprias (só quando fogem do azul e roxo)
 const ES = {
   dormindo: [.03, .16, .42], ouvindo: [.12, .5, .95], pensando: [.2, 1.8, 1.05], falando: [.16, .75, 1.15],
@@ -101,7 +101,8 @@ cv.addEventListener('webglcontextrestored', preparar);
 let cr = { left: 0, top: 0, width: 0, height: 0 };
 function medir() {
   cr = cv.getBoundingClientRect();
-  const q = Math.min(devicePixelRatio || 1, 1.5), w = Math.round(cr.width * q), h = Math.round(cr.height * q);
+  const q = Math.min(devicePixelRatio || 1, ult.leve ? .75 : 1.5), // modo leve: um quarto dos pontos
+     w = Math.round(cr.width * q), h = Math.round(cr.height * q);
   if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; }
 }
 new ResizeObserver(medir).observe(cv);
@@ -138,8 +139,8 @@ function volume(ms) {
 const mist = (a, b, k) => a.map((x, i) => x + (b[i] - x) * k);
 function quadro(ms) {
   requestAnimationFrame(quadro);
-  if (ms < vez - 1) return;                       // limite de 60 por segundo
-  vez = Math.max(vez + 1000 / 60, ms);
+  if (ms < vez - 1) return;                       // limite de 60 por segundo, ou 30 no modo leve
+  vez = Math.max(vez + 1000 / (ult.leve ? 30 : 60), ms);
   const dt = Math.min(.05, (ms - ant) / 1000);
   ant = ms;
   document.body.dataset.quadros = ++quadros;      // lido pelo teste: escondido, precisa ficar parado
