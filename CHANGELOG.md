@@ -7,6 +7,10 @@
 - `cadastrar.bat`: acha os programas instalados e os cadastra, com a sua escolha.
 - Aplicativos da Microsoft Store, como o Claude, já podem ser abertos.
 - Sites do cadastro abrem no Chrome, se ele estiver cadastrado.
+- O texto da resposta espera a voz começar, por até 1,5 s. Erro e pergunta de confirmação continuam na hora.
+- As frases fixas mais comuns ficam prontas em disco e saem na hora, e a voz Faber já carrega ao abrir.
+- Resposta longa da IA começa a ser falada numa vírgula, sem esperar a frase inteira.
+- `voz/medir.py`: mede quanto a voz demora em cada etapa.
 
 ## 1.0.0 (25/12/2026)
 
