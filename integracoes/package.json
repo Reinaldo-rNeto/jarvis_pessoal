@@ -1,6 +1,6 @@
 {
   "name": "ultron-integracoes",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "private": true,
   "description": "Contas externas do Ultron (Spotify e Gmail), sem dependências",
   "scripts": {

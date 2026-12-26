@@ -1,0 +1,29 @@
+# Mudanças
+
+## 1.0.0 (25/12/2026)
+
+Primeira versão completa do Ultron.
+
+### O que tem
+- Janela no topo e em tela cheia, com pedidos escritos ou falados.
+- Ações no PC com lista fechada, confirmação por clique e trava de pânico.
+- Conversa com modelo na nuvem ou no PC, com filtro de privacidade.
+- Fala, microfone por botão e chamado pelo nome ("Ouvindo sempre").
+- Agenda, lembretes, avisos, clima, notícias, rotinas e "bom dia".
+- Gmail só para leitura, com resumo feito no PC.
+- Correções, atalhos, preferências e estilo de fala.
+- Segundo cérebro, escritório e dashboard dentro da janela.
+- Gestos pela webcam, ainda experimentais.
+
+### Novo desde a 0.1.0
+- Painel de ajustes, conexões, lista do que ele sabe fazer e primeira abertura.
+- Aviso quando a voz ou a tela caem, e modelos fora da placa com outro programa em tela cheia.
+- `instalar.bat` e `desinstalar.bat`.
+
+### Corrigido
+- O microfone e o "Ouvindo sempre" não carregavam o Whisper quando as bibliotecas da NVIDIA estavam instaladas.
+
+### Segurança
+- O pânico também desliga a câmera, larga a leitura de e-mails e apaga a pergunta aberta.
+- A resposta do modelo local que viu algo sensível não vai mais para a nuvem.
+- Um convite malfeito na agenda não trava mais o Ultron.
