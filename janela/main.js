@@ -247,6 +247,12 @@ function conferirAvisos() {
   if (win && !win.isDestroyed()) avisos.conferir().catch((e) => console.warn('Não consegui conferir os avisos:', e.message));
 }
 
+// Antes de digitar no Chrome: sai da tela cheia e devolve o teclado, para o cursor voltar ao campo de antes
+async function sairDaFrente() {
+  if (estado === 'cheia') mudar('barra'); else if (win.isFocused()) { focavel(false); win.blur(); } else return;
+  await new Promise((r) => setTimeout(r, 250));
+}
+
 // O que o serviço de voz respondeu
 function paraTela(mensagem) { if (win && !win.isDestroyed()) win.webContents.send('voz', mensagem); }
 // O texto do microfone já sai daqui com as palavras que você ensinou
@@ -471,7 +477,7 @@ else {
     inicio = criarInicio({ app });
     conexoes = criarConexoes({ config, gmail, vozPronta: () => !!voz?.pronta() });
     avisos = criarAvisos({ lembretes, agenda, mostrar: mostrarAvisos });
-    const executores = criarExecutores({ shell, lembretes, preferencias, correcoes, avisos, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
+    const executores = criarExecutores({ shell, sairDaFrente, lembretes, preferencias, correcoes, avisos, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
     acoes = criarAcoes({ cadastro: config, trava, modoReal, registrar, executores });
     fora = criarNoticiasClima(config.clima);
     pararTudo = criarPanico({

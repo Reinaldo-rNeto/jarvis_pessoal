@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { FUNCOES, entenderAjuste } = require('../tela/ajustar');
 const { entenderAcao, entenderSaude, entenderFora, entenderAgenda, entenderEmail, entenderArea, entenderEscuta } = require('../tela/entender');
-const estilos = require('../tela/estilos'), lembrar = require('../tela/lembrar'), preferir = require('../tela/preferir'), corrigir = require('../tela/corrigir'), atalhar = require('../tela/atalhar'), dia = require('../tela/dia');
+const estilos = require('../tela/estilos'), lembrar = require('../tela/lembrar'), preferir = require('../tela/preferir'), corrigir = require('../tela/corrigir'), atalhar = require('../tela/atalhar'), navegar = require('../tela/navegar'), dia = require('../tela/dia');
 const semAcento = (s) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
 
 test('pede a lista de funções', () => {
@@ -26,7 +26,7 @@ test('todo exemplo da lista é entendido sem o cérebro', () => {
     if (cerebro) continue;
     const t = semAcento(diz), lembrete = lembrar.entenderLembrete(diz, t);
     const sabe = entenderEscuta(t) || corrigir.entenderCorrecao(diz) || atalhar.entenderAtalho(diz) || lembrete || preferir.entenderPreferencia(diz, t, !!lembrete) || dia.entenderCumprimento(t) || estilos.entenderEstilo(diz)
-      || entenderSaude(t) || entenderFora(t) || entenderAgenda(t) || entenderEmail(t) || entenderAcao(t, cadastro) || entenderArea(t, null) || entenderAjuste(t) || /\bmodo brut/.test(t);
+      || entenderSaude(t) || entenderFora(t) || entenderAgenda(t) || entenderEmail(t) || entenderAcao(t, cadastro) || entenderArea(t, null) || entenderAjuste(t) || navegar.entenderChrome(diz, cadastro) || /\bmodo brut/.test(t);
     assert.ok(sabe, diz);
   }
 });

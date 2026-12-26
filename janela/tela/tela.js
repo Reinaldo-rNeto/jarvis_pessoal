@@ -4,6 +4,7 @@
   O que dá para pedir (na barra ou na tela cheia):
     "abre o spotify"            programa, pasta ou site cadastrado no config.json; também "fecha o spotify"
     "aumenta o volume", "volume em 40", "tira o som", "pausa", "próxima música", "tira um print"
+    "abre uma aba do youtube", "abre as abas do gmail e do github", "nova aba", "pesquisa bolo no youtube", "digita bom dia no chrome"   ver navegar.js
     "bloqueia a tela", "suspende o pc"   estes e "fecha o spotify" pedem o seu ok, por 15 segundos
     "ativa o modo bruto"        vermelho e mais agressivo; volta só com "modo normal"
     "mais instável", "fica mais calmo", "instabilidade em 80"
@@ -128,6 +129,20 @@ async function pedirAcao(p, doCerebro = false) {
   const i = item && ['simulada', 'feita'].includes(r.resultado) ? iconeDe(item) : -1;
   if (i >= 0) abrir(i, item.nome, r.resultado === 'feita' ? 'Abrindo' : 'Simulando', r.texto);
   else if (!(doCerebro && r.resultado === 'feita' && voz.texto.trim())) falar(r.texto, !/lembrete|preferencia|correcao|atalho|rotina/.test(p.acao)); // não deu certo ou foi simulado: a frase dele não vale
+}
+
+// ---- Chrome: uma ação, ou várias abas em sequência ----
+async function cuidarDoChrome(c) {
+  if (c.falta) return falar('Digitar o quê? Peça de novo, com o texto.');
+  if (c.longo) return falar('Ficou longo. Digito até 500 letras por vez.');
+  if (c.acoes.length === 1) return pedirAcao(c.acoes[0]);
+  let abertas = 0, ultima = null;
+  for (const { acao, parametros } of c.acoes) { // uma de cada vez, para as abas ficarem na ordem pedida
+    ultima = await window.ultron.acao(acao, parametros).catch(() => null);
+    if (!ultima || ultima.resultado !== 'feita') break; // simulado, travado ou falhou: não insiste nas outras
+    abertas++;
+  }
+  falar(abertas === c.acoes.length ? `Abri ${abertas} abas.` : abertas ? `Abri ${abertas} de ${c.acoes.length} abas.` : ultima ? ultima.texto : 'Não consegui fazer esse pedido. Tente de novo.');
 }
 
 // ---- Saúde do PC: quem mede é o processo principal ----
@@ -426,6 +441,8 @@ function caminho(texto, t, aberta) {
   if (ajuste) return faz(() => cuidarDoAjuste(ajuste));
   const estilo = estilos.entenderEstilo(texto);
   if (estilo) return faz(() => cuidarDoEstilo(estilo), !!estilo.outro);
+  const chrome = navegar.entenderChrome(texto, cadastro, aberta === 'cerebro');
+  if (chrome) return faz(() => cuidarDoChrome(chrome), !chrome.acoes);
   const num = t.match(/instabilidade\D*(\d{1,3})/), mais = /mais instavel|mais agitado|menos calmo/.test(t), menos = /mais calmo|menos instavel|mais estavel|se acalma/.test(t);
   if (num || mais || menos) return faz(() => {
     const v = instabilidade(num ? +num[1] : +$('#inst').value + (mais ? 20 : -20));

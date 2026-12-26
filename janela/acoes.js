@@ -20,8 +20,11 @@
   - Como entra uma ação nova? Uma linha em ACOES, com risco, parâmetros e a frase. O que não está ali não roda.
   - Dá para passar um comando pelo texto do pedido? Não. O parâmetro é só a chave de algo já cadastrado no
     config.json, ou um número. O caminho e os argumentos saem do cadastro, nunca do pedido.
-  - O que ele já executa? No modo real, abre programas, pastas e sites do cadastro, controla volume e mídia e tira
+  - O que ele já executa? No modo real, abre programas, pastas e sites do cadastro, abre abas, pesquisa e digita no Chrome, controla volume e mídia e tira
     print (executores.js). Fechar programa, bloquear e suspender só depois do meu ok.
+  - Digitar é livre? Sim, porque só escreve no campo do Chrome, sem mandar. Com o Enter junto, pede o meu ok.
+  - O modelo de IA pode abrir aba, pesquisar ou digitar? Não. Essas cinco ações não estão na lista dele (voz/acoes.py): só valem
+    para o que eu peço. Senão, um texto de fora poderia fazer ele abrir um endereço com dados meus.
   - Como funciona a confirmação? Vale 15 segundos e uma vez só, para o que foi perguntado. Outro pedido, esconder o
     Ultron ou o pânico cancelam. O prazo é conferido aqui, não na tela. No modo simulado ele nem pergunta.
   - Alguma ação vale no modo simulado? Só as de lembrete (anotar, concluir e adiar), as de preferência (guardar e esquecer) e as de
@@ -46,6 +49,17 @@ const programa = chaveDe('programas'), pasta = chaveDe('pastas'), site = chaveDe
 const nivel = (v) => Number.isInteger(v) && v >= 0 && v <= 100;
 // Uma linha só, sem caractere de controle: o assunto não consegue criar outra linha na nota
 const assunto = (v) => typeof v === 'string' && v.trim() === v && v !== '' && v.length <= 120 && !/[\p{C}\u2028\u2029]/u.test(v);
+// Texto para digitar ou pesquisar no Chrome: uma linha, para nunca virar um Enter escondido
+const linhaDeAte = (n) => (v) => typeof v === 'string' && v.trim() === v && v !== '' && v.length <= n && !/[\p{C}\u2028\u2029]/u.test(v);
+const onde = (v) => Object.hasOwn(NOME_DO_LUGAR, v);
+const NOME_DO_LUGAR = { google: 'Google', youtube: 'YouTube', maps: 'Google Maps' };
+// Site fora do cadastro: só https, com nome de domínio, sem usuário, senha ou porta. Endereço numérico e "localhost" ficam de fora
+function endereco(v) {
+  if (!linhaDeAte(300)(v)) return false;
+  let u;
+  try { u = new URL(v); } catch { return false; }
+  return u.protocol === 'https:' && !u.username && !u.password && !u.port && /^(?:[a-z0-9-]+\.)+[a-z][a-z0-9-]+$/.test(u.hostname);
+}
 const instante = (v) => Number.isInteger(v) && v > 0 && v < Date.now() + 10 * 366 * 864e5; // até 10 anos; se já passou, o lembretes.js recusa
 const aviso = (v) => Number.isInteger(v) && v > 0; // número de um aviso que está na tela; o lembrete sai do avisos.js, não do pedido
 
@@ -55,6 +69,11 @@ const ACOES = {
   abrir_programa: { risco: 'livre', parametros: { programa }, faria: (p, c) => `abriria ${c.programas[p.programa].nome}` },
   abrir_pasta: { risco: 'livre', parametros: { pasta }, faria: (p, c) => `abriria a pasta ${c.pastas[p.pasta].nome}` },
   abrir_site: { risco: 'livre', parametros: { site }, faria: (p, c) => `abriria o site ${c.sites[p.site].nome}` },
+  abrir_aba: { risco: 'livre', parametros: { endereco }, faria: (p) => `abriria ${new URL(p.endereco).hostname}` },
+  nova_aba: { risco: 'livre', parametros: {}, faria: () => 'abriria uma aba nova' },
+  pesquisar: { risco: 'livre', parametros: { texto: linhaDeAte(200), onde }, faria: (p) => `pesquisaria no ${NOME_DO_LUGAR[p.onde]}` },
+  digitar: { risco: 'livre', parametros: { texto: linhaDeAte(500) }, faria: () => 'digitaria isso no Chrome' },
+  digitar_enter: { risco: 'confirmar', parametros: { texto: linhaDeAte(500) }, faria: () => 'pediria ok para digitar e apertar Enter', pergunta: (p) => comTexto('Digitar e apertar Enter:', p.texto, '?') }, // o Enter pode enviar uma mensagem ou um formulário
   volume_aumentar: { risco: 'livre', parametros: {}, faria: () => 'aumentaria o volume' },
   volume_baixar: { risco: 'livre', parametros: {}, faria: () => 'baixaria o volume' },
   volume_definir: { risco: 'livre', parametros: { nivel }, faria: (p) => `deixaria o volume em ${p.nivel}%` },

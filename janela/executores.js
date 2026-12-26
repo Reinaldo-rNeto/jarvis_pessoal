@@ -10,6 +10,10 @@
   Perguntas rápidas:
   - Dá para o pedido trazer um caminho ou um comando? Não. Ele traz só a chave, e o resto sai do cadastro.
   - Por que sem shell? Um shell interpretaria sinais como & e %. Sem ele, os argumentos chegam iguais ao cadastro.
+  - E aplicativo da Microsoft Store? Ele não tem um .exe que dê para abrir direto. Quem abre é o Explorador do Windows, pelo código do cadastro.
+  - Como ele digita no Chrome? O sistema.ps1 traz o Chrome para a frente e escreve no campo em que o cursor está. Antes de cada pedaço
+    ele confere se a janela da frente ainda é o Chrome; se não for, para.
+  - E abrir abas? O Chrome recebe o endereço e abre na janela que já existe. Sem o Chrome no cadastro, vale o navegador padrão.
   - Fechar o Ultron fecha o que ele abriu? Não. O programa fica independente.
   - E programa que pede administrador? Não abre, e o Ultron avisa que não conseguiu.
   - "Pronto" garante que o programa está funcionando? Garante que o Windows o iniciou. Depois disso é com ele.
@@ -26,7 +30,17 @@ const { spawn, execFile } = require('node:child_process');
 // Caminho completo, para nunca pegar outro "powershell" que esteja no PATH
 const POWERSHELL = path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
 // Códigos de saída do sistema.ps1 que têm uma frase própria
-const AVISOS = { 3: 'Não achei nenhum player aberto.', 4: 'Esse programa não está aberto.' };
+const AVISOS = { 3: 'Não achei nenhum player aberto.', 4: 'Esse programa não está aberto.', 5: 'O Chrome não está aberto.', 6: 'Não consegui ir para o Chrome. Clique no campo e peça de novo.', 7: 'Parei de digitar: outra janela veio para a frente.' };
+const EXPLORADOR = path.join(process.env.SystemRoot || 'C:\\Windows', 'explorer.exe');
+const BUSCA = { google: 'https://www.google.com/search?q=', youtube: 'https://www.youtube.com/results?search_query=', maps: 'https://www.google.com/maps/search/' };
+
+// Abre um programa sem shell e sem prender o Ultron a ele
+const abrirExe = (caminho, argumentos) => new Promise((certo, errado) => {
+  // Sem windowsHide: no Windows ele esconderia também a janela do programa aberto
+  const filho = spawn(caminho, argumentos, { cwd: path.dirname(caminho), shell: false, detached: true, stdio: 'ignore' });
+  filho.once('error', errado); // não existe, sem permissão ou pede administrador
+  filho.once('spawn', () => { filho.unref(); certo(); });
+});
 
 // Falha com um motivo que a tela pode mostrar. As outras aparecem só como "Não consegui fazer isso."
 const falhaClara = (aviso) => Object.assign(new Error(aviso), { aviso });
@@ -59,19 +73,41 @@ function nomeDoPrint(d = new Date()) {
   correcoes:   o que o criarCorrecoes devolve
   avisos:      o que o criarAvisos devolve
   sistema:     quem chama o sistema.ps1
+  iniciar:     quem abre um .exe
+  sairDaFrente: tira o Ultron de cima antes de digitar
   Cada executor pode devolver a frase que o Ultron mostra. Sem frase, sai "Pronto."
 */
-function criarExecutores({ shell, capturar, pastaPrints, lembretes, preferencias, correcoes, avisos, sistema = rodarSistema }) {
+function criarExecutores({ shell, capturar, pastaPrints, lembretes, preferencias, correcoes, avisos, sistema = rodarSistema, iniciar = abrirExe, sairDaFrente = async () => {} }) {
   const volume = async (...pedido) => `Volume em ${await sistema(...pedido)}%.`;
   const midia = (nome) => async () => { await sistema(nome); };
+  // O endereço vai como um argumento só e sempre começa com https, então nunca vira uma opção do Chrome
+  const noChrome = (url, { programas }) => (programas?.chrome?.caminho ? iniciar(programas.chrome.caminho, [url]) : shell.openExternal(url));
+  // O texto vai em base64: assim aspas, acentos e um traço no começo chegam iguais ao PowerShell
+  const digitar = async (texto, enter, { programas }) => {
+    if (!programas?.chrome?.caminho) throw falhaClara('Falta cadastrar o Chrome no config.json.');
+    await sairDaFrente();
+    await sistema('digitar', '-Caminho', programas.chrome.caminho, '-Texto', Buffer.from(texto, 'utf8').toString('base64'), ...(enter ? ['-Enter'] : []));
+    return enter ? 'Digitei e apertei Enter.' : 'Digitei no Chrome.';
+  };
   return {
-    abrir_programa: ({ programa }, { programas }) => new Promise((certo, errado) => {
-      const { caminho, argumentos } = programas[programa];
-      // Sem windowsHide: no Windows ele esconderia também a janela do programa aberto
-      const filho = spawn(caminho, argumentos, { cwd: path.dirname(caminho), shell: false, detached: true, stdio: 'ignore' });
-      filho.once('error', errado); // não existe, sem permissão ou pede administrador
-      filho.once('spawn', () => { filho.unref(); certo(); });
-    }),
+    abrir_programa({ programa }, { programas }) {
+      const { caminho, argumentos, aplicativo } = programas[programa];
+      return aplicativo ? iniciar(EXPLORADOR, [`shell:AppsFolder\\${aplicativo}`]) : iniciar(caminho, argumentos);
+    },
+
+    async abrir_aba({ endereco }, cadastro) { await noChrome(new URL(endereco).href, cadastro); return `Abri ${new URL(endereco).hostname.replace(/^www\./, '')}.`; },
+    async pesquisar({ texto, onde }, cadastro) { await noChrome(BUSCA[onde] + encodeURIComponent(texto), cadastro); return 'Pesquisa aberta.'; },
+    async nova_aba(_p, { programas }) {
+      if (!programas?.chrome?.caminho) throw falhaClara('Falta cadastrar o Chrome no config.json.');
+      await sairDaFrente();
+      try { await sistema('nova_aba', '-Caminho', programas.chrome.caminho); } catch (e) { // Chrome fechado: abrir já traz uma aba nova
+        if (e.aviso !== AVISOS[5]) throw e;
+        await iniciar(programas.chrome.caminho, []);
+      }
+      return 'Aba nova aberta.';
+    },
+    digitar: ({ texto }, cadastro) => digitar(texto, false, cadastro),
+    digitar_enter: ({ texto }, cadastro) => digitar(texto, true, cadastro), // só chega aqui depois do ok
 
     async abrir_pasta({ pasta }, { pastas }) {
       const { caminho } = pastas[pasta];
@@ -82,7 +118,7 @@ function criarExecutores({ shell, capturar, pastaPrints, lembretes, preferencias
     },
 
     // O endereço já foi conferido ao ler o config: só https, sem usuário nem senha
-    abrir_site: ({ site }, { sites }) => shell.openExternal(sites[site].endereco),
+    abrir_site: ({ site }, cadastro) => noChrome(cadastro.sites[site].endereco, cadastro),
 
     volume_aumentar: () => volume('volume_aumentar'),
     volume_baixar: () => volume('volume_baixar'),
@@ -119,8 +155,9 @@ function criarExecutores({ shell, capturar, pastaPrints, lembretes, preferencias
     async esquecer_estilo() { return correcoes.esquecerEstilo(); },
 
     async fechar_programa({ programa }, { programas }) {
-      const { nome, caminho, janela } = programas[programa];
-      const como = await sistema('fechar_programa', '-Caminho', caminho, ...(janela ? ['-Janela', janela] : []));
+      const { nome, caminho, janela, aplicativo } = programas[programa];
+      const quem = aplicativo ? ['-Pacote', aplicativo.split('!')[0]] : ['-Caminho', caminho, ...(janela ? ['-Janela', janela] : [])];
+      const como = await sistema('fechar_programa', ...quem);
       if (como === 'fechou') return `Fechei: ${nome}.`;
       if (como === 'fundo') return 'Fechei a janela. Segue em segundo plano.'; // Steam e Discord ficam perto do relógio
       if (como === 'aberto') throw falhaClara('Ainda aberto. Veja se ele pede para salvar.');

@@ -571,6 +571,11 @@ app.whenReady().then(async () => {
     confere('uma área não lê o estilo', await lerEstilo({ sender: win.webContents, senderFrame: null }) === null);
     await js("document.querySelector('#sabe-fechar').click()"); mudar('barra'); await espera(400);
     await noMicrofone(); responde({ tipo: 'ouvi', erro: 'Não ouvi nada.' }); await espera(100); confere('erro do ouvido aparece escrito', await fala() === 'Não ouvi nada.');
+    // Chrome: aqui ele não está no cadastro, então as abas vão para o navegador de mentira e digitar só avisa
+    const abasDeAntes = abertos.length, simulando = !ver().config.modoReal;
+    confere('pesquisa entendida', simulando ? /pesquisaria no YouTube/.test(await pedido('pesquisa lo-fi no youtube')) : /Pesquisa aberta/.test(await pedido('pesquisa lo-fi no youtube')), await fala());
+    confere('duas abas de uma vez', simulando ? /^Simulado/.test(await pedido('abre as abas do github e globo.com')) && abertos.length === abasDeAntes : /Abri 2 abas/.test(await pedido('abre as abas do github e globo.com')), await fala());
+    confere('digitar é entendido', simulando ? /digitaria/.test(await pedido('digita bom dia no chrome')) : /Falta cadastrar o Chrome/.test(await pedido('digita bom dia no chrome')), await fala());
     // "Ouvindo sempre": começa desligado, liga pela tela, chama pelo nome, conversa, para e desliga com o pânico
     const doNome = async (tipo, m = {}) => { vozFalsa.responder({ tipo, ...m }); await espera(150); }, sinal = () => js("getComputedStyle(document.querySelector('.barra .ouvir'),'::after').content"), guardada = () => fs.existsSync(path.join(dados, 'ouvindo-sempre'));
     const numeros = () => Object.values(JSON.parse(fs.readFileSync(path.join(dados, 'chamados.json'), 'utf8')))[0];

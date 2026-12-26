@@ -16,6 +16,7 @@ const CADASTRO = {
 // Um pedido certo de cada ação
 const CERTOS = {
   abrir_programa: { programa: 'spotify' }, abrir_pasta: { pasta: 'downloads' }, abrir_site: { site: 'github' },
+  abrir_aba: { endereco: 'https://globo.com/' }, nova_aba: {}, pesquisar: { texto: 'bolo', onde: 'google' }, digitar: { texto: 'Olá' }, digitar_enter: { texto: 'Olá' },
   volume_aumentar: {}, volume_baixar: {}, volume_definir: { nivel: 40 }, volume_silenciar: {},
   midia_tocar: {}, midia_pausar: {}, midia_proxima: {}, midia_anterior: {}, tirar_print: {}, anotar_lembrete: { texto: 'Ligar pro banco', quando: 1798135200000 }, concluir_lembrete: { aviso: 3 }, adiar_lembrete: { aviso: 3 },
   guardar_preferencia: { texto: 'Prefiro café' }, esquecer_preferencia: { texto: 'Prefiro café' },
@@ -33,7 +34,7 @@ function montar({ real = false, travada = false } = {}) {
 
 test('a lista tem só as ações combinadas, com o risco certo', () => {
   assert.deepEqual(Object.keys(ACOES).sort(), Object.keys(CERTOS).sort());
-  assert.deepEqual(Object.keys(ACOES).filter((n) => ACOES[n].risco === 'confirmar').sort(), ['bloquear_tela', 'esquecer_preferencia', 'fechar_programa', 'suspender']);
+  assert.deepEqual(Object.keys(ACOES).filter((n) => ACOES[n].risco === 'confirmar').sort(), ['bloquear_tela', 'digitar_enter', 'esquecer_preferencia', 'fechar_programa', 'suspender']);
 });
 test('ação fora da lista é barrada, e o nome dela não vai para o registro', async () => {
   const { acoes, feitos, registros } = montar({ real: true });
