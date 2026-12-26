@@ -24,6 +24,8 @@ O QUE FAZ
       microfones                a lista de nomes (este também vem sem id)
     Com o "Ouvindo sempre" ligado, também sem id:
       escuta, chamou, pediu, desistiu, parou       ver a classe Vigia, em nome.py
+    E, sempre que mudar, também sem id:
+      tela                      "cheia": true quando outro programa ocupa a tela inteira (ver folga.py)
 
 COMO USAR
     Quem liga é a janela (janela/voz.js). Para ver um erro na mão, dentro da pasta voz:
@@ -38,6 +40,7 @@ PERGUNTAS RÁPIDAS
                                comum e o filtro de privacidade concordar.
     Um pedido novo interrompe? Sim. Só o último pedido vale: a voz para na hora e o resto do antigo é jogado fora.
     E quando a janela fecha?   A entrada fecha junto e este programa sai, mesmo se a janela cair.
+    E com um jogo aberto?      Os modelos saem da placa de vídeo e voltam quando você pedir algo (ver folga.py).
     A conversa é gravada?      Não. Fica na memória RAM e some ao fechar.
     E o microfone?             Só abre com o "ouvir" ou, se você ligar o "Ouvindo sempre", com o "vigiar". Qualquer outro pedido, ou o "calar", fecha e joga o som fora.
                                O texto volta para a janela, que o trata como um pedido digitado.
@@ -52,6 +55,8 @@ import numpy as np
 
 import cerebro
 import fala
+import folga
+import modelos
 import nome
 import ouvir
 import privacidade
@@ -59,6 +64,7 @@ import privacidade
 VOLUME_CHEIO = 4  # a fala sai com força média de 0,14 (veja o efeito em fala.py); isto leva para perto de 0,6
 TEXTO_MAXIMO = 2000
 TOCANDO = 0.5  # segundos depois do último pedaço de som em que ele ainda conta como falando
+SEM_USO = 30  # segundos sem pedido até os modelos poderem sair da memória, com um jogo aberto
 VALE_CONVERSA = 60  # segundos: a resposta a um chamado abre a conversa sem o nome só até aqui
 DICAS, LETRAS_DA_DICA = 20, 60  # palavras corrigidas que vão para o Whisper: quantas e de que tamanho
 
@@ -121,6 +127,8 @@ class Servico:
         self.no_botao = False             # o microfone do botão está em uso?
         self.criar_vigia, self.vigia = criar_vigia, None  # só existe depois que você liga o "Ouvindo sempre"
         self.tocou = self.chamado = float("-inf")  # quando saiu o último som e quando veio o último pedido pelo nome
+        self.pensando = False             # o cérebro está respondendo?
+        self.usado = float("-inf")        # quando veio o último pedido, ou terminou a última resposta
         self.perguntas = queue.Queue()
         threading.Thread(target=self._pensar, daemon=True).start()
 
@@ -162,6 +170,23 @@ class Servico:
                 self.chamado = float("-inf")
                 self.locutor.parar()
         self.enviar({"tipo": tipo, **dados})
+
+    # ---- Outro programa em tela cheia (ver folga.py) ----
+    def olhar_a_tela(self):
+        folga.Folga(nome.outro_em_tela_cheia, self.ocupado, self.soltar_modelos, self.tela_mudou).comecar()
+
+    def ocupado(self):
+        return self.no_botao or self.pensando or not self.perguntas.empty() or time.monotonic() - self.usado < SEM_USO
+
+    def soltar_modelos(self):
+        escritor = getattr(self.ouvido, "escritor", None)
+        if getattr(escritor, "modelo", None) is not None:
+            escritor.soltar()
+        # A lista inteira, e não só o do cérebro: o resumo dos e-mails (integracoes/resumo.js) usa o mesmo Ollama
+        modelos.soltar(self.c.cliente, [self.c.modelo_local, *modelos.MODELOS_LOCAIS])
+
+    def tela_mudou(self, cheia):
+        self.enviar({"tipo": "tela", "cheia": cheia})
 
     # ---- Escolha do microfone ----
     def _listar_microfones(self):
@@ -205,6 +230,8 @@ class Servico:
             return
         self.ouvido.cancelar()  # qualquer pedido novo fecha o microfone do botão
         self.no_botao = m["tipo"] == "ouvir"
+        if m["tipo"] != "calar":
+            self.usado = time.monotonic()
         if self.vigia:
             self.vigia.encerrar_conversa()
             if m["tipo"] in ("calar", "ouvir"):
@@ -237,6 +264,7 @@ class Servico:
         """Um pedido por vez, em outra linha, para continuar ouvindo a janela enquanto o modelo responde."""
         while True:
             id_, texto, modo, estilo = self.perguntas.get()
+            self.pensando = True
             try:
                 if id_ != self.id:
                     continue
@@ -251,6 +279,7 @@ class Servico:
                 self._mandar(id_, "aviso", valor=f"Não consegui responder ({type(e).__name__}).", falado=True)
                 self._mandar(id_, "acabou")
             finally:
+                self.pensando, self.usado = False, time.monotonic()
                 self.perguntas.task_done()
 
 
@@ -274,6 +303,7 @@ def main():
 
     servico = Servico(cerebro.montar_cerebro(), enviar)
     enviar({"tipo": "pronto"})
+    servico.olhar_a_tela()
     try:
         for linha in entrada:
             try:

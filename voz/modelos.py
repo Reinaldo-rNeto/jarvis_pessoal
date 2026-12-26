@@ -13,6 +13,7 @@ PERGUNTAS RÁPIDAS
     O que vai para a NVIDIA?   O que o cerebro.py mandar, já filtrado. Pelos termos do plano grátis, ela pode
                                usar as conversas para melhorar os produtos dela, e o uso é só de teste.
     O modelo local usa a internet? Não. O endereço é fixo neste PC, e modelo com "cloud" no nome é recusado.
+    Como sai da placa?         Sozinho, 10 minutos depois do último uso, ou antes, com um jogo aberto (ver folga.py).
     Quanto espera a nuvem?     4 segundos pela primeira palavra (ESPERA). Depois disso, vale o modelo local.
 """
 import json
@@ -25,6 +26,8 @@ import httpx
 PASTA = Path(__file__).resolve().parent
 NVIDIA = "https://integrate.api.nvidia.com/v1/chat/completions"
 OLLAMA = "http://127.0.0.1:11434/api/chat"
+OLLAMA_CARREGADOS = "http://127.0.0.1:11434/api/ps"
+OLLAMA_SOLTAR = "http://127.0.0.1:11434/api/generate"  # sem texto e com keep_alive 0, só descarrega
 ESPERA = 4.0  # segundos até a primeira palavra da nuvem
 MAXIMO = 300  # tamanho máximo da resposta, em tokens
 
@@ -117,3 +120,22 @@ def local(cliente, modelo, mensagens):
         raise Falha("erro") from None
     if not falou:
         raise Falha("erro")
+
+
+def carregados(cliente, nomes):
+    """Quais destes modelos estão na memória agora. Com o Ollama fechado, nenhum."""
+    try:
+        r = cliente.get(OLLAMA_CARREGADOS, timeout=3)
+        na_memoria = {m.get("name") for m in r.json().get("models") or []}
+    except (httpx.HTTPError, ValueError, AttributeError, TypeError):
+        return []
+    return [n for n in dict.fromkeys(nomes) if n in na_memoria]
+
+
+def soltar(cliente, nomes):
+    """Tira estes modelos da memória. Confere antes, porque pedir para soltar um que está fora poderia carregá-lo."""
+    for nome in carregados(cliente, nomes):
+        try:
+            cliente.post(OLLAMA_SOLTAR, json={"model": nome, "keep_alive": 0, "stream": False}, timeout=10)
+        except httpx.HTTPError:
+            pass  # ele sai sozinho depois de 10 minutos
