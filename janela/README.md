@@ -7,7 +7,7 @@
 ![Windows](https://img.shields.io/badge/Windows-11-6C72E8?style=for-the-badge)
 ![Electron](https://img.shields.io/badge/Electron-45-2B2E6B?style=for-the-badge&logo=electron&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-sem%20framework-2B2E6B?style=for-the-badge&logo=javascript&logoColor=white)
-![Versão](https://img.shields.io/badge/versão-0.1.0-2B2E6B?style=for-the-badge)
+![Versão](https://img.shields.io/badge/versão-1.0.0-2B2E6B?style=for-the-badge)
 
 **Um assistente que desce do topo da tela, atende o pedido e some.**<br>
 Abre programas, controla o som e mostra suas notas e projetos, sem tirar o teclado de quem está digitando.
@@ -71,25 +71,28 @@ Segundo cérebro, escritório e dashboard ficam carregados e abrem dentro da pr�
 <td width="50%"><img width="100%" src="docs/escritorio.jpg" alt="Escritório em 3D visto de cima, com mesas e personagens"><br><sub>Escritório.</sub></td>
 </tr>
 <tr>
+<td width="50%"><img width="100%" src="docs/ajustes.jpg" alt="Painel Ajustes com microfone, iniciar com o Windows, modo leve e Ouvindo sempre"><br><sub>Ajustes, sem editar arquivo.</sub></td>
+<td width="50%"><img width="100%" src="docs/funcoes.jpg" alt="Painel O que sei fazer, com exemplos de pedidos"><br><sub>O que você sabe fazer? Clique num exemplo para usar.</sub></td>
+</tr>
+<tr>
 <td colspan="2"><img width="100%" src="docs/aviso.jpg" alt="Núcleo laranja com o lembrete Ligar pro banco e os botões Feito e Adiar 10 min"><br><sub>Aviso de um lembrete na hora marcada.</sub></td>
 </tr>
 </table>
 
 ## Instalar em 1 minuto
 
-Precisa do [Node.js](https://nodejs.org) e de internet na primeira vez. Para as notas e os projetos se atualizarem sozinhos, precisa também do [Python](https://www.python.org).
+1. Na pasta do projeto, dê dois cliques em `instalar.bat`. Ele confere o que falta, diz o tamanho e só baixa com o seu ok.
+2. Dê dois cliques em `janela\abrir.bat`. A barra aparece no topo.
 
-1. Entre na pasta `janela`, dentro do projeto.
-2. Dê dois cliques em `abrir.bat`. Ele instala o que falta e abre a barra no topo.
-
-Pelo terminal, dentro da pasta `janela`:
+O download completo passa de 3 GB, quase tudo da voz. Para instalar só a janela e os gestos, cerca de 170 MB:
 
 ```powershell
-npm install
-npm start
+.\instalar.bat -SemVoz
 ```
 
-Para cadastrar seus programas, copie o modelo, edite os caminhos e abra o Ultron de novo:
+Para remover, use o `desinstalar.bat`: ele pergunta antes e só apaga os seus dados se você escrever APAGAR.
+
+Para cadastrar seus programas, copie o modelo na pasta `janela`, edite os caminhos e abra o Ultron de novo:
 
 ```powershell
 Copy-Item config.exemplo.json config.json
@@ -213,7 +216,7 @@ Diga ou escreva <b>quando eu disser hora do jogo, faz abre o Spotify</b>. Se ele
 <details>
 <summary><b>Como ligo a voz?</b></summary>
 <br>
-Instale a pasta <code>voz</code>; os comandos estão no topo de <code>voz/cerebro.py</code>, <code>voz/fala.py</code> e <code>voz/ouvir.py</code>. Para chamar pelo nome, é preciso o modelo <code>small</code>, do mesmo comando do <code>ouvir.py</code>. O Ultron liga e encerra a voz sozinho, por um canal direto, sem abrir porta no PC. O que a janela não entende vai para o cérebro, e a ação que ele sugerir passa pela mesma conferência e confirmação. <code>Esc</code> ou um pedido novo o calam. Para desligar, use <code>"voz": false</code> no <code>config.json</code>.
+Rode o <code>instalar.bat</code>, na pasta do projeto: ele instala os pacotes, as vozes e os modelos que faltarem. O Ultron liga e encerra a voz sozinho, por um canal direto, sem abrir porta no PC. O que a janela não entende vai para o cérebro, e a ação que ele sugerir passa pela mesma conferência e confirmação. <code>Esc</code> ou um pedido novo o calam. Para desligar, use <code>"voz": false</code> no <code>config.json</code>.
 </details>
 
 <details>
