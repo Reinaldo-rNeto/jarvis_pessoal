@@ -84,7 +84,7 @@ const respostas = require('node:readline').createInterface({ input: windows.stdo
 async function perguntar(linha) { windows.stdin.write(linha + '\n'); return (await respostas.next()).value; }
 const comTeclado = async (win) => (await perguntar('')) === String(win.getNativeWindowHandle().readInt32LE(0));
 let falhas = 0;
-// Normal: cerca de 1 minuto. Se algo travar, termina com falha em vez de esperar para sempre.
+// Normal: cerca de 2 minutos e meio. Se algo travar, termina com falha em vez de esperar para sempre.
 setTimeout(() => { console.log('FALHA o teste passou de 240 s e foi encerrado'); app.exit(1); }, 240000);
 function confere(nome, ok, extra = '') { if (!ok) falhas++; console.log(`${ok ? 'ok   ' : 'FALHA'} ${nome} ${extra}`); }
 async function foto(win, nome) {
@@ -257,8 +257,11 @@ app.whenReady().then(async () => {
     confere('pânico no meio da pergunta apaga a pergunta', await ate(() => js('!pendente'), 1500) && (await js(`window.ultron.responder(${JSON.stringify(perguntaVelha)},true)`)).resultado === 'expirada', await fala());
     await pedido('fecha o spotify'); await clicarEm('sim');
     confere('com o ok, tenta fechar e avisa que não estava aberto', await ate(async () => /não está aberto/.test(await fala()), 10000), await fala());
+    // Guarda as frases e as teclas e cliques de verdade: se alguém mexer no PC no meio, a falha diz o que foi
+    await js("window.visto=[];for(const t of ['keydown','pointerdown'])addEventListener(t,(e)=>visto.push(t+' '+(e.key||e.target.className)),true)");
+    const frases = []; const anotar = async () => { const f = await fala(); if (f !== frases.at(-1)) frases.push(f); return f; };
     await pedido('bloqueia a tela');
-    confere('sem resposta, a pergunta expira', await ate(async () => /^O tempo acabou/.test(await fala()), 17000) && await js('!pendente'), await fala());
+    confere('sem resposta, a pergunta expira', await ate(async () => /^O tempo acabou/.test(await anotar()), 17000) && await js('!pendente'), JSON.stringify([frases, await js('visto')]));
     mudar('barra'); await espera(400);
     const lapis = (some) => js(`document.querySelectorAll('.corrigir').forEach((b)=>{b.hidden=${some}})`); await lapis(false); // com o lápis à vista sobra menos lugar para o texto
     for (const t of ['suspende o pc', 'bloqueia a tela', 'fecha o spotify']) {
@@ -594,6 +597,11 @@ app.whenReady().then(async () => {
     await pedido('conta mais uma'); vozFalsa.ligada = false; vozFalsa.responder({ tipo: 'caiu' }); await espera(100);
     confere('se a voz cair, ele avisa e não fica preso', /^Perdi o fio/.test(await fala()) && await js('voz.pronta') === false);
     confere('a tela não teve erros com a voz', erros.length === 0, erros.join(' | '));
+    // Por último, porque derruba a página de propósito
+    await js('window.antiga = 1'); mudar('cheia'); await espera(400); win.webContents.forcefullyCrashRenderer();
+    confere('se a tela cair, ela reabre na barra', await ate(async () => !win.webContents.isCrashed() && ver().estado === 'barra' && await js("typeof ult === 'object' && !window.antiga && document.body.classList.contains('visivel')").catch(() => false), 10000), ver().estado);
+    win.webContents.forcefullyCrashRenderer(); await espera(1500);
+    confere('se cair de novo em seguida, não insiste', win.webContents.isCrashed());
   } catch (e) { falhas++; console.error(e); }
   console.log(falhas ? `${falhas} falha(s)` : 'Tudo certo');
   windows.kill();

@@ -11,6 +11,7 @@
   - Fechei o Ultron. Eles continuam? Não. Os que ele ligou saem junto, mesmo se o Ultron cair (ver acompanhar.py).
     Um que você ligou por fora continua.
   - E se um deles falhar sempre? A espera para tentar de novo cresce de 1 até 10 minutos.
+  - Fico sabendo? Sim, um aviso na bandeja a partir da segunda falha seguida. A primeira costuma se resolver sozinha.
   - A tela pode ligar ou trocar um coletor? Não. Os caminhos saem do main.js, e a tela não tem pedido para isso.
   - Como desligo? "observadores": false no config.json.
 */
@@ -36,9 +37,9 @@ function acharPython(caminhos = process.env.PATH || '') {
   return null;
 }
 
-// coletores: [{ nome, script, sinal }]. iniciar e agora só são trocados nos testes.
+// coletores: [{ nome, titulo, script, sinal }]; titulo é como ele aparece no aviso. iniciar e agora só são trocados nos testes.
 function criarObservadores({ coletores, python = acharPython(), iniciar = spawn, agora = Date.now, avisar = console.warn }) {
-  const lista = coletores.map((c) => ({ ...c, filho: null, tentarEm: 0, espera: MINUTO }));
+  const lista = coletores.map((c) => ({ ...c, filho: null, tentarEm: 0, espera: MINUTO, avisado: false }));
   let timer = null, parado = false, avisou = false;
 
   // Há um coletor vivo, ligado por outra pessoa ou programa?
@@ -58,7 +59,8 @@ function criarObservadores({ coletores, python = acharPython(), iniciar = spawn,
       if (c.filho !== filho) return; // "error" e "exit" podem vir os dois
       c.filho = null;
       if (parado) return;
-      if (agora() - inicio > ESPERA_MAX) c.espera = MINUTO; // rodou bem por um tempo: não é falha repetida
+      if (agora() - inicio > ESPERA_MAX) { c.espera = MINUTO; c.avisado = false; } // rodou bem por um tempo: não é falha repetida
+      if (c.espera > MINUTO && !c.avisado) { c.avisado = true; avisar(`${c.titulo || c.nome} parou de se atualizar. Continuo tentando.`); }
       c.tentarEm = agora() + c.espera;
       c.espera = Math.min(c.espera * 2, ESPERA_MAX);
       console.warn(`Observador ${c.nome} parou (${motivo}). Tento de novo depois.`);

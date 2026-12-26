@@ -237,6 +237,7 @@ window.ultron.aoVoz((m) => {
     if (voz.ativa || pendente) ir('dormindo');
     return;
   }
+  if (m.tipo === 'soltar-camera') { if (AREAS.gestos.pronta) manda('gestos', 'desligar'); return; } // outro programa ocupou a tela
   if (m.tipo === 'caiu') {
     voz.pronta = false;
     if (!voz.ativa) return;

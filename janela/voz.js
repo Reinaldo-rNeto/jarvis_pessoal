@@ -26,7 +26,7 @@ const estilos = require('./tela/estilos');
 const PASTA = path.join(__dirname, '..', 'voz');
 const MINUTO = 60000, ESPERA_MAX = 10 * MINUTO;
 const TEXTO_MAXIMO = 2000;
-const DO_SERVICO = ['pronto', 'origem', 'texto', 'acao', 'aviso', 'volume', 'acabou', 'ouvindo', 'transcrevendo', 'ouvi', 'escuta', 'chamou', 'pediu', 'desistiu', 'parou', 'microfones']; // o resto é ignorado
+const DO_SERVICO = ['pronto', 'origem', 'texto', 'acao', 'aviso', 'volume', 'acabou', 'ouvindo', 'transcrevendo', 'ouvi', 'escuta', 'chamou', 'pediu', 'desistiu', 'parou', 'microfones', 'tela']; // o resto é ignorado
 
 // Monta a mensagem a partir do que a tela mandou, ou devolve null se algo não bater
 // No "ouvir", texto é a lista de palavras que você já corrigiu, ou nada

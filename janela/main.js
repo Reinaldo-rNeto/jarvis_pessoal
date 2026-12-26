@@ -9,6 +9,7 @@
     npm start            abre (ou dois cliques em abrir.bat)
     npm test             confere as regras
     npm run test:janela  abre a janela de verdade e confere foco, atalho e pausa
+    npm run medir        mostra quanto o Ultron aberto pesa no PC
 
   Perguntas rápidas:
   - Qual é o atalho? Ctrl+Alt+U. Para trocar, copie config.exemplo.json com o nome config.json.
@@ -50,6 +51,9 @@
   - E o "Ouvindo sempre"? Começa desligado. Ligado por você, o Python espera o nome (voz/nome.py), até com o Ultron escondido.
     O ícone da bandeja ganha um ponto vermelho. O pânico desliga, e só você liga de novo. O que ele ouve vale como um pedido escrito:
     ação delicada continua pedindo o seu clique.
+  - E com um jogo em tela cheia? O Python percebe (voz/folga.py), tira os modelos da placa de vídeo, e a câmera dos gestos desliga.
+  - E se uma parte cair? A voz, os coletores e a tela se religam sozinhos, e a bandeja avisa (quedas.js). Se a tela parar duas vezes
+    em 1 minuto, ela não reabre: o aviso pede para você fechar e abrir o Ultron.
   - De onde vem o fundo atrás do vidro? Do papel de parede do Windows, lido na hora e só na memória.
     Trocou o papel de parede? A tela pega o novo na próxima vez que o Ultron aparecer.
 */
@@ -73,6 +77,7 @@ const { criarNoticiasClima } = require('./noticias_clima');
 const { criarObservadores } = require('./observadores');
 const { criarPanico } = require('./panico');
 const { criarPreferencias } = require('./preferencias');
+const { criarQuedas } = require('./quedas');
 const { criarRegistro } = require('./registro');
 const { criarSaude } = require('./saude');
 const { criarVoz } = require('./voz');
@@ -95,6 +100,8 @@ const CSP_GESTOS = CSP_AREA.replace("script-src 'self'", "script-src 'self' 'was
 
 let win = null, bandeja = null, estado = 'escondido', config = null, pastas = {};
 let acoes = null, trava = null, registrar = null, observadores = null, fora = null, agenda = null, emails = null, lembretes = null, preferencias = null, correcoes = null, avisos = null, voz = null, chamados = null, ajustes = null, inicio = null, conexoes = null, panicoPronto = false; // fora: clima e notícias; panicoPronto: o atalho de pânico registrou
+
+const quedas = criarQuedas({ avisar: (texto) => avisar(texto) });
 
 // "Ouvindo sempre": ligada é a sua escolha, guardada em disco; situacao é o que o Python disse por último
 const escuta = { ligada: false, situacao: 'desligada', motivo: '', arquivo: '' };
@@ -155,9 +162,21 @@ function criarJanela() {
   win.webContents.setWindowOpenHandler(({ url }) => { abrirLink(url); return { action: 'deny' }; }); // a tela não abre outras janelas
   win.webContents.on('will-navigate', (e) => e.preventDefault()); // nem sai da própria página
   win.webContents.on('will-frame-navigate', (e) => { if (!e.isMainFrame && !paginaDeArea(e.url)) { e.preventDefault(); abrirLink(e.url); } });
+  win.webContents.on('render-process-gone', (_e, d) => { if (!app.saindo && d.reason !== 'clean-exit') telaCaiu(d.reason); });
   win.on('blur', () => { if (naBarra()) focavel(false); }); // clicou fora: devolve o teclado
   win.on('close', (e) => { if (!app.saindo) { e.preventDefault(); mudar('escondido'); } }); // Alt+F4 só esconde
   win.loadURL(INICIO);
+}
+
+// A página parou (falta de memória, por exemplo). Cala a voz, cancela a pergunta aberta e abre a página de novo, na barra.
+function telaCaiu(motivo) {
+  console.warn(`A tela parou (${motivo}).`);
+  acoes.esquecer();
+  voz?.mandar('calar', 0);
+  if (!quedas.podeReabrir()) { avisar('Minha tela parou de novo. Clique em Sair neste ícone e abra o Ultron outra vez.'); return; }
+  win.webContents.once('did-finish-load', () => mudar(estado === 'escondido' ? 'escondido' : 'barra'));
+  win.loadURL(INICIO);
+  avisar('Minha tela parou, e eu abri de novo. Se você tinha pedido algo, peça outra vez.');
 }
 
 // Link clicado dentro de uma área (vale o que linkLiberado aceita) ou manchete clicada (vale o que materia aceita).
@@ -236,13 +255,15 @@ function daVoz(m) {
   if (m.tipo === 'ouvi') return paraTela(ensinado(m));
   if (m.tipo === 'microfones') return chegaramMicrofones(m.lista);
   if (['escuta', 'chamou', 'pediu', 'desistiu', 'parou'].includes(m.tipo)) return doNome(m);
+  if (m.tipo === 'tela') { if (m.cheia === true) paraTela({ tipo: 'soltar-camera' }); return; } // um jogo, por exemplo, ocupou a tela
   paraTela(m);
   if (m.tipo === 'pronto') { // o Python abriu, ou voltou depois de cair
+    quedas.voltou('voz', 'Minha voz voltou.');
     voz?.mandar('microfone', 0, ajustes.ler().microfone); // antes do vigiar, para já abrir o certo
     voz?.mandar('microfones', 0);
     if (escuta.ligada) vigiar();
   }
-  if (m.tipo === 'caiu') situar('falhou', 'A voz parou. Vou ligar de novo.');
+  if (m.tipo === 'caiu') { situar('falhou', 'A voz parou. Vou ligar de novo.'); quedas.caiu('voz', 'Minha voz parou. Vou tentar ligar de novo sozinho.'); }
 }
 
 // ---- "Ouvindo sempre" ----
@@ -481,8 +502,8 @@ else {
     ligarPanico();
     if (config.observadores) {
       observadores = criarObservadores({ avisar, coletores: [
-        { nome: 'cerebro', script: path.join(pastas.cerebro, 'gerar.py'), sinal: path.join(pastas.cerebro, 'vivo.js') },
-        { nome: 'dashboard', script: path.join(pastas.dashboard, 'coletar.py'), sinal: path.join(pastas.dashboard, '.vivo') },
+        { nome: 'cerebro', titulo: 'O segundo cérebro', script: path.join(pastas.cerebro, 'gerar.py'), sinal: path.join(pastas.cerebro, 'vivo.js') },
+        { nome: 'dashboard', titulo: 'O dashboard', script: path.join(pastas.dashboard, 'coletar.py'), sinal: path.join(pastas.dashboard, '.vivo') },
       ] });
       observadores.comecar();
     }

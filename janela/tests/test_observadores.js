@@ -78,6 +78,16 @@ test('se cair, religa com espera cada vez maior', (t) => {
   assert.equal(r.abertos.length, 3);
 });
 
+test('avisa na segunda falha seguida, uma vez só, e de novo se voltar a falhar depois de rodar bem', (t) => {
+  const r = preparar(t);
+  const cair = () => { r.hora += 10 * MIN; r.obs.conferir(); r.abertos.at(-1).emit('exit', 1); };
+  cair(); assert.equal(r.avisos.length, 0);
+  cair(); cair(); cair(); assert.equal(r.avisos.length, 1);
+  r.hora += 10 * MIN; r.obs.conferir(); r.hora += 11 * MIN; r.abertos.at(-1).emit('exit', 1); // rodou bem por 11 minutos
+  assert.equal(r.avisos.length, 1);
+  cair(); assert.equal(r.avisos.length, 2);
+});
+
 test('erro ao abrir o Python não derruba o Ultron', (t) => {
   const r = preparar(t);
   r.obs.conferir();

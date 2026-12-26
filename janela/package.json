@@ -7,8 +7,9 @@
   "main": "main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test tests/test_regras.js tests/test_entender.js tests/test_acoes.js tests/test_panico.js tests/test_executores.js tests/test_registro.js tests/test_observadores.js tests/test_saude.js tests/test_noticias_clima.js tests/test_agenda.js tests/test_lembretes.js tests/test_preferencias.js tests/test_correcoes.js tests/test_atalhos.js tests/test_estilos.js tests/test_avisos.js tests/test_rotinas.js tests/test_dia.js tests/test_voz.js tests/test_emails.js tests/test_chamados.js tests/test_ajustes.js tests/test_ajustar.js",
-    "test:janela": "electron tests/janela_real.js"
+    "test": "node --test tests/test_regras.js tests/test_entender.js tests/test_acoes.js tests/test_panico.js tests/test_executores.js tests/test_registro.js tests/test_observadores.js tests/test_saude.js tests/test_noticias_clima.js tests/test_agenda.js tests/test_lembretes.js tests/test_preferencias.js tests/test_correcoes.js tests/test_atalhos.js tests/test_estilos.js tests/test_avisos.js tests/test_rotinas.js tests/test_dia.js tests/test_voz.js tests/test_emails.js tests/test_chamados.js tests/test_ajustes.js tests/test_ajustar.js tests/test_firmeza.js",
+    "test:janela": "electron tests/janela_real.js",
+    "medir": "node medir.js"
   },
   "devDependencies": {
     "electron": "45.8.2"
