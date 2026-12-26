@@ -22,7 +22,7 @@ const AREAS = {
   dashboard: { rotulo: 'Dashboard', falta: 'Não encontrei o dashboard. A pasta dashboard precisa estar dentro do meu projeto.', fala: ['O dashboard está na tela.', 'Os números. Eles não mentem por educação.'] },
   cerebro: { rotulo: 'Segundo cérebro', falta: 'Não encontrei o segundo cérebro. Confira a pasta no config.json.', fala: ['Seu segundo cérebro está na tela.', 'Seu segundo cérebro. O primeiro é por sua conta.'] },
   escritorio: { rotulo: 'Escritório', falta: 'Não encontrei o escritório. A pasta escritorio precisa estar dentro do meu projeto.', fala: ['O escritório está na tela.', 'O escritório. Alguém aqui precisa trabalhar.'] },
-  gestos: { rotulo: 'Gestos', falta: 'Não encontrei os gestos. Na pasta gestos, rode npm run baixar.', fala: ['Os gestos estão na tela. A câmera só liga no seu clique.', 'Ligue a câmera e mande com a mão.'] },
+  gestos: { rotulo: 'Gestos (experimental)', falta: 'Não encontrei os gestos. Na pasta gestos, rode npm run baixar.', fala: ['Os gestos estão na tela, ainda em teste. A câmera só liga no seu clique.', 'Ainda em teste. Ligue a câmera e mande com a mão.'] },
 };
 const PRAZO = 20000; // ms para a página responder que está pronta
 let area = null;         // nome da área aberta

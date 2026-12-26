@@ -33,7 +33,7 @@ const ponte = criarPonte({
   // Atrás de outra área, os gestos seguem valendo, mas o holograma para de desenhar
   mostrar(sim) { visivel = sim; if (sim && camera.estado === 'ligada') holograma?.ligar(); else holograma?.desligar(); },
   modo(valor) { bruto.checked = valor; holograma?.bruto(valor); },
-  desligar: () => camera.desligar('Desliguei a câmera porque o Ultron saiu da tela cheia.'),
+  desligar: () => camera.desligar('Desliguei a câmera porque o Ultron deixou de ocupar a tela.'),
 });
 const controle = criarControle({ objetos, holograma: () => holograma, aoGesto: ponte.gesto });
 const camera = criarCamera({ midia: navigator.mediaDevices, aoMudar: mostrarEstado });
