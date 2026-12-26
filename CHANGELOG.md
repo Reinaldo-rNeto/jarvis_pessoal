@@ -11,6 +11,13 @@
 - As frases fixas mais comuns ficam prontas em disco e saem na hora, e a voz Faber já carrega ao abrir.
 - Resposta longa da IA começa a ser falada numa vírgula, sem esperar a frase inteira.
 - `voz/medir.py`: mede quanto a voz demora em cada etapa.
+- Se a voz William não começar em 2,5 s, a resposta inteira sai pela Faber. O pedido seguinte tenta a William de novo, e só 2 demoras seguidas a deixam 1 minuto de fora.
+- "Ultron, está aí?", "está me ouvindo?" e parecidas têm resposta na hora, sem IA.
+- Só "Ultron": ele responde "Oi?" ou "Estou aqui." e ouve o pedido, sem perder o que você já começou a dizer.
+- Aberto pelo Windows, começa só na bandeja. Aberto por você, continua mostrando a barra.
+- Chamado pelo nome, mostra notícias, compromissos e e-mails embaixo da barra, sem pegar o teclado.
+- Depois da resposta, ouve 20 segundos sem o nome. O tempo muda nos Ajustes: 8, 20 ou 30.
+- Oferece ligar o "Ouvindo sempre" uma vez. Nunca liga sozinho.
 
 ## 1.0.0 (25/12/2026)
 

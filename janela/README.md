@@ -131,6 +131,7 @@ Pastas, sites e rotinas entram à mão, no `config.json`.
 | Ver o que ele sabe de mim | "o que você sabe sobre mim?" |
 | Apagar uma preferência | "esquece isso", "esquece o café", e confirmo |
 | Chamar pelo nome | ligo o **Ouvindo sempre** e digo "Ultron" em qualquer ponto da frase |
+| Saber se ele está aí | "Ultron, está aí?" ou só "Ultron" |
 | Calar com a voz | "Ultron, para" |
 | Avisar que ele errou o nome | "não te chamei", "te chamei e você não ouviu" |
 | Corrigir o que ele ouviu errado | "não falei doquer, falei Docker", ou clique no lápis e conserte no campo |
@@ -175,7 +176,7 @@ O `config.json` tem os caminhos do seu PC e fica fora do git.
 <details>
 <summary><b>Onde mudo os ajustes?</b></summary>
 <br>
-No botão <b>Ajustes</b> da tela cheia, no menu do ícone perto do relógio ou pedindo "ajustes". Dá para escolher o microfone, iniciar com o Windows, ligar o modo leve e o <b>Ouvindo sempre</b>. O painel também mostra o modo real, os atalhos e as conexões.<br><br><b>Modo leve:</b> desenha com menos quadros e sem desfoque. A voz e as ações continuam iguais. Também vale "liga o modo leve" e "desliga o modo leve".<br><br><b>Microfone novo não aparece?</b> Feche e abra o Ultron. Se o escolhido não estiver ligado, vale o padrão do Windows.<br><br><b>Mudou a pasta do projeto de lugar?</b> Ligue de novo o "Iniciar com o Windows".
+No botão <b>Ajustes</b> da tela cheia, no menu do ícone perto do relógio ou pedindo "ajustes". Dá para escolher o microfone, iniciar com o Windows, ligar o modo leve e o <b>Ouvindo sempre</b>, e quanto ele ouve depois de responder. Aberto pelo Windows, ele começa só no ícone perto do relógio. O painel também mostra o modo real, os atalhos e as conexões.<br><br><b>Modo leve:</b> desenha com menos quadros e sem desfoque. A voz e as ações continuam iguais. Também vale "liga o modo leve" e "desliga o modo leve".<br><br><b>Microfone novo não aparece?</b> Feche e abra o Ultron. Se o escolhido não estiver ligado, vale o padrão do Windows.<br><br><b>Mudou a pasta do projeto de lugar?</b> Ligue de novo o "Iniciar com o Windows".
 </details>
 
 <details>
@@ -199,7 +200,7 @@ De dois jeitos: pelo botão do microfone ou, se você ligar o <b>Ouvindo sempre<
 <details>
 <summary><b>Como chamo pelo nome?</b></summary>
 <br>
-Ligue o <b>Ouvindo sempre</b> no botão da orelha, na tela cheia, no menu do ícone perto do relógio ou pedindo "liga o ouvindo sempre". Ele começa desligado e guarda a sua escolha. Um ponto vermelho no microfone da barra e no ícone mostra que está ouvindo.<br><br>Diga "Ultron" em qualquer ponto da frase: "Ultron, abre o Spotify" ou "preciso fazer uma planilha, Ultron". Ele aparece, espera você terminar e atende. Depois da resposta, ouve mais 8 segundos sem o nome. Enquanto ele fala, só vale "Ultron, para".<br><br>O som fica só na memória, no máximo 30 segundos, e nunca vai para o disco nem para a internet. Quando você chama, o texto do pedido e o que foi dito logo antes seguem o caminho de um pedido escrito, com o filtro de privacidade. Isso pode incluir a fala de quem estiver por perto.<br><br>Com outro programa em tela cheia, como um jogo, ele pausa e devolve a memória da placa. O pânico desliga, e só você liga de novo.
+Ligue o <b>Ouvindo sempre</b> no botão da orelha, na tela cheia, no menu do ícone perto do relógio ou pedindo "liga o ouvindo sempre". Ele começa desligado e guarda a sua escolha. Um ponto vermelho no microfone da barra e no ícone mostra que está ouvindo.<br><br>Diga "Ultron" em qualquer ponto da frase: "Ultron, abre o Spotify" ou "preciso fazer uma planilha, Ultron". Ele aparece, espera você terminar e atende. Se disser só "Ultron", ele responde "Oi?" ou "Estou aqui." e ouve o pedido. Notícias, compromissos e e-mails aparecem embaixo da barra, sem pegar o teclado. Depois da resposta, ouve mais 20 segundos sem o nome; nos Ajustes, dá para trocar por 8 ou 30. Enquanto ele fala, só vale "Ultron, para".<br><br>O som fica só na memória, no máximo 30 segundos, e nunca vai para o disco nem para a internet. Quando você chama, o texto do pedido e o que foi dito logo antes seguem o caminho de um pedido escrito, com o filtro de privacidade. Isso pode incluir a fala de quem estiver por perto.<br><br>Com outro programa em tela cheia, como um jogo, ele pausa e devolve a memória da placa. O pânico desliga, e só você liga de novo.
 </details>
 
 <details>
