@@ -31,15 +31,16 @@ const DO_SERVICO = ['pronto', 'origem', 'texto', 'acao', 'aviso', 'volume', 'aca
 // Monta a mensagem a partir do que a tela mandou, ou devolve null se algo não bater
 // No "ouvir", texto é a lista de palavras que você já corrigiu, ou nada
 // O estilo de fala só vai no "pedir", e só se estiver na lista
-// No "vigiar", texto também são as palavras corrigidas, e modo é true para ligar
+// No "vigiar", texto também são as palavras corrigidas, modo é true para ligar e comum são os segundos de conversa sem o nome
+// No "falar", estilo é true quando a frase é o "Oi?" a quem só disse o nome
 function montar(tipo, id, texto, modo, comum, estilo) {
   if (!Number.isSafeInteger(id)) return null;
-  if (tipo === 'vigiar') return { tipo, id, ligado: modo === true, ...(Array.isArray(texto) && texto.length && { dicas: texto.filter((d) => typeof d === 'string') }) };
+  if (tipo === 'vigiar') return { tipo, id, ligado: modo === true, ...(Array.isArray(texto) && texto.length && { dicas: texto.filter((d) => typeof d === 'string') }), ...(Number.isInteger(comum) && { conversa: comum }) };
   if (tipo === 'ouvir' && Array.isArray(texto) && texto.length) return { tipo, id, dicas: texto.filter((d) => typeof d === 'string') };
   if (tipo === 'microfone') return { tipo, id, nome: typeof texto === 'string' ? texto.slice(0, 200) : '' }; // vazio: o padrão do Windows
   if (['calar', 'ouvir', 'parar', 'microfones'].includes(tipo)) return { tipo, id };
   if (typeof texto !== 'string' || !texto.trim()) return null;
-  return { tipo, id, texto: texto.slice(0, TEXTO_MAXIMO), modo: modo === 'bruto' ? 'bruto' : 'normal', ...(tipo === 'falar' && { comum: comum === true }), ...(tipo === 'pedir' && estilos.existe(estilo) && { estilo }) };
+  return { tipo, id, texto: texto.slice(0, TEXTO_MAXIMO), modo: modo === 'bruto' ? 'bruto' : 'normal', ...(tipo === 'falar' && { comum: comum === true, ...(estilo === true && { chamado: true }) }), ...(tipo === 'pedir' && estilos.existe(estilo) && { estilo }) };
 }
 
 // receber: função (mensagem) chamada a cada resposta, e com { tipo: 'caiu' } se o processo parar.

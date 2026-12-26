@@ -19,7 +19,7 @@ const abertos = []; // o teste anota os links no lugar de abrir o programa de ve
 shell.openExternal = async (url) => { abertos.push(url); };
 const dados = fs.mkdtempSync(path.join(os.tmpdir(), 'ultron-teste-'));
 app.setPath('userData', dados);
-fs.writeFileSync(path.join(dados, 'ajustes.json'), '{"apresentado":true}'); // sem a primeira abertura, que tem a própria parte no fim
+fs.writeFileSync(path.join(dados, 'ajustes.json'), '{"apresentado":true,"oferecido":true}'); // sem a primeira abertura nem a oferta, que têm a própria parte
 app.setPath('pictures', dados); // o print do teste vai para a pasta temporária
 // Cadastro de mentira, no lugar do config.json: o teste não depende do que está neste PC, e os coletores ficam desligados. O modo real fica ligado de
 // propósito em uma parte, para provar que o pânico segura. Precisa vir antes do main.js.
@@ -275,7 +275,7 @@ app.whenReady().then(async () => {
     config.modoReal = false;
     // Ajustes, funções e primeira abertura
     await pedido('ajustes'); const osAjustes = () => js("[...document.querySelectorAll('#ajustes-lista .ajuste')].length");
-    confere('ajustes: painel com 7 ajustes e 4 conexões', await ate(async () => await osAjustes() === 11, 2000) && await js("document.querySelector('#emails').hidden&&document.querySelector('#sabe').hidden"), String(await osAjustes()));
+    confere('ajustes: painel com 8 ajustes e 4 conexões', await ate(async () => await osAjustes() === 12, 2000) && await js("document.querySelector('#emails').hidden&&document.querySelector('#sabe').hidden"), String(await osAjustes()));
     confere('ajustes: cabe na coluna', await js("document.querySelector('#ajustes').getBoundingClientRect().bottom<=document.querySelector('.pe').getBoundingClientRect().top")); await foto(win, 'cheia-ajustes');
     await js("document.querySelector('[aria-label=\"Modo leve\"]').click()"); await espera(300);
     confere('modo leve: liga, fica guardado e desenha menos', await js("ult.leve&&document.documentElement.classList.contains('leve')") && /"leve": true/.test(fs.readFileSync(path.join(dados, 'ajustes.json'), 'utf8'))); await foto(win, 'cheia-leve');
@@ -594,7 +594,23 @@ app.whenReady().then(async () => {
     await doNome('chamou', { conversa: true }); await doNome('pediu', { valor: 'E por que o céu é azul?', contexto: '', certo: true }); confere('depois da resposta, ouve sem o nome', ultima().tipo === 'pedir' && ultima().texto === 'E por que o céu é azul?', JSON.stringify(ultima()));
     responde({ tipo: 'texto', valor: 'Por causa da luz.' }); await espera(100); await doNome('parou'); confere('"Ultron, para" cala', await js('voz.ativa') === false && await estadoDele() === 'dormindo');
     await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: 'o que eu faço?', contexto: 'O deploy deu erro de novo.', certo: true }); confere('o assunto de antes vai junto para o cérebro', ultima().texto === 'O deploy deu erro de novo. O que eu faço?', ultima().texto); await esc();
-    await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: '', contexto: '', certo: true }); confere('só o nome: fica ouvindo, sem falar', await estadoDele() === 'ouvindo'); await doNome('desistiu'); confere('ninguém falou: volta a descansar', await estadoDele() === 'dormindo');
+    await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: '', contexto: '', certo: true }); confere('citou o nome: fica ouvindo, sem falar', await estadoDele() === 'ouvindo'); await doNome('desistiu'); confere('ninguém falou: volta a descansar', await estadoDele() === 'dormindo');
+    // Só o nome, "está aí?", tempo da conversa, lista embaixo da barra e a oferta
+    mudar('escondido'); await espera(500); await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: '', contexto: '', certo: true, so_nome: true }); confere('só o nome: responde na barra, sem pegar o teclado', ultima().tipo === 'falar' && ultima().estilo === true && ['Oi?', 'Estou aqui.'].includes(await fala()) && ver().estado === 'barra' && !await comTeclado(win), await fala());
+    responde({ tipo: 'acabou' }); await espera(100); confere('e fica ouvindo o pedido', await estadoDele() === 'ouvindo');
+    await doNome('chamou', { conversa: true }); await doNome('pediu', { valor: 'Está aí?', contexto: '', certo: true }); confere('"está aí?" responde sem a IA', ultima().tipo === 'falar' && ultima().comum === true && ['Estou aqui.', 'Sempre aqui.', 'Pode falar.'].includes(await fala()), await fala()); responde({ tipo: 'acabou' });
+    const naLista = () => js("document.querySelector('#lista').hidden?0:document.querySelectorAll('#lista-itens .item').length"), cabe = () => js("(()=>{const l=document.querySelector('#lista').getBoundingClientRect(),b=document.querySelector('.barra').getBoundingClientRect(),d=document.querySelector('.barra .dizer').getBoundingClientRect();return l.bottom<=b.bottom+1&&l.right<=b.right+1&&l.left>=b.left&&d.bottom<=l.top+1&&b.bottom<=innerHeight})()");
+    caixaFalsa.quantos = 2; // a parte dos e-mails deixou 5
+    for (const [frase, nome, quantas] of [['quais as notícias?', 'noticias', 4], ['o que tenho hoje?', 'agenda', 5], ['meus e-mails', 'emails', 2]]) {
+      await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: frase, contexto: '', certo: true });
+      confere(`lista pelo nome: ${nome} embaixo da barra`, await ate(async () => await naLista() === quantas && ver().estado === 'painel', 3000) && !await comTeclado(win), `${await naLista()} linhas, ${ver().estado}`);
+      await espera(500); confere(`e cabe nela: ${nome}`, await cabe()); await foto(win, 'barra-lista-' + nome); responde({ tipo: 'acabou' });
+    }
+    confere('título com código entra como texto', await js('!window.furou'));
+    await js("document.querySelector('#lista-fechar').click()"); confere('fechar devolve a barra', await ate(async () => ver().estado === 'barra' && await naLista() === 0, 1500));
+    await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: 'quais as notícias', contexto: '', certo: true }); await ate(() => naLista(), 3000); const antesDaMateria = abertos.length;
+    await js("document.querySelector('#lista-itens .noticia, #lista-itens button').click()"); confere('clicar na manchete abre a matéria e recolhe a lista', await ate(async () => abertos.length === antesDaMateria + 1 && ver().estado === 'barra' && await naLista() === 0, 2000), `${abertos.length - antesDaMateria}, ${ver().estado}`);
+    await js("window.ultron.mudarAjuste('conversa',30)"); confere('o tempo da conversa vai para o Python', vozFalsa.mandadas.filter((m) => m.tipo === 'vigiar').at(-1).comum === 30); await js("ir('dormindo')");
     const antesDaDuvidaNome = vozFalsa.mandadas.length; await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: 'esse celular é ultra rápido', contexto: '', certo: false }); confere('sem certeza do nome, espera o Enter', vozFalsa.mandadas.length === antesDaDuvidaNome && await js("$('#cmd-barra').value") === 'esse celular é ultra rápido'); await js("$('#cmd-barra').value=''");
     await js("perguntar({ texto: 'Bloquear a tela?', codigo: 'de-mentira', prazo: 15000 })"); await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: 'confirmo, sim', contexto: '', certo: true }); confere('a voz não confirma uma ação', await js('!!pendente') === true, await fala());
     await doNome('pediu', { valor: 'cancela', contexto: '', certo: true }); confere('mas pode cancelar', await js('!!pendente') === false, await fala());
@@ -602,6 +618,8 @@ app.whenReady().then(async () => {
     mudar('cheia'); await espera(500); confere('na tela cheia, o botão fica aceso', await js("$('.sempre').getAttribute('aria-pressed')") === 'true'); await foto(win, 'cheia-ouvindo-sempre'); mudar('barra'); await espera(400);
     panico(); await espera(200); confere('o pânico desliga a escuta', !guardada() && ultima().tipo !== 'pedir' && vozFalsa.mandadas.filter((m) => m.tipo === 'vigiar').at(-1).modo === false && await js('voz.sempre') === false && await sinal() === 'none');
     confere('travado, não liga', /Destrave/.test(await pedido('liga o ouvindo sempre')) && !guardada()); destravar(); await espera(100); confere('destravar não liga sozinho', !guardada());
+    await js("ir('dormindo'); voz.oferecer=true; oferecerEscuta()"); await espera(200); confere('oferece o "Ouvindo sempre", cabe na barra e não liga sozinho', await js("(()=>{const p=document.querySelector('#txt2'),b=document.querySelector('.barra .avisa .bt').getBoundingClientRect(),c=document.querySelector('.barra').getBoundingClientRect();return p.scrollWidth<=p.clientWidth&&b.height>0&&b.bottom<=c.bottom})()") && !guardada(), await fala()); await foto(win, 'barra-oferta');
+    await js("document.querySelector('.barra .avisa .bt.sim').click()"); await espera(200); confere('e o clique liga', guardada() && await js('voz.sempre') === true); await pedido('para de me ouvir');
     await pedido('conta mais uma'); vozFalsa.ligada = false; vozFalsa.responder({ tipo: 'caiu' }); await espera(100);
     confere('se a voz cair, ele avisa e não fica preso', /^Perdi o fio/.test(await fala()) && await js('voz.pronta') === false);
     confere('a tela não teve erros com a voz', erros.length === 0, erros.join(' | '));

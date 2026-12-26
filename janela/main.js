@@ -51,6 +51,10 @@
   - E o "Ouvindo sempre"? Começa desligado. Ligado por você, o Python espera o nome (voz/nome.py), até com o Ultron escondido.
     O ícone da bandeja ganha um ponto vermelho. O pânico desliga, e só você liga de novo. O que ele ouve vale como um pedido escrito:
     ação delicada continua pedindo o seu clique.
+  - Quando o Windows me abre, ele aparece? Não: começa só na bandeja, e a barra desce quando você chama ou usa o atalho. Aberto por
+    você, mostra a barra. Um lembrete vencido ainda faz a barra descer, como sempre.
+  - E se eu chamar com ele escondido? Responde por voz e na barra, que some depois. Lista (notícias, compromissos, e-mails) aparece
+    embaixo da barra, sem pegar o teclado (ver tela/listar.js).
   - E com um jogo em tela cheia? O Python percebe (voz/folga.py), tira os modelos da placa de vídeo, e a câmera dos gestos desliga.
   - E se uma parte cair? A voz, os coletores e a tela se religam sozinhos, e a bandeja avisa (quedas.js). Se a tela parar duas vezes
     em 1 minuto, ela não reabre: o aviso pede para você fechar e abrir o Ultron.
@@ -64,7 +68,7 @@ const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, Menu, Tray, globalShortcut, ipcMain, nativeImage, net, protocol, screen, session, shell } = require('electron');
 const { criarAcoes, criarTrava } = require('./acoes');
 const { criarAgenda } = require('./agenda');
-const { criarAjustes, criarInicio } = require('./ajustes');
+const { criarAjustes, criarInicio, ESCONDIDO } = require('./ajustes');
 const { criarAvisos } = require('./avisos');
 const { capturarTela } = require('./captura');
 const { criarChamados } = require('./chamados');
@@ -183,9 +187,9 @@ function telaCaiu(motivo) {
 // Abre no máximo um por segundo e vira barra para não cobrir o programa. A tela recebe o nome e se deu certo, para o Ultron avisar.
 let ultimoLink = 0;
 const abrirLink = (url) => abrirFora(linkLiberado(url));
-async function abrirFora(link) {
+async function abrirFora(link, daLista = false) { // daLista: manchete clicada na lista embaixo da barra
   const agora = Date.now();
-  if (!link || estado !== 'cheia') { win.webContents.send('link', '', false); return; }
+  if (!link || (estado !== 'cheia' && !(daLista && estado === 'painel'))) { win.webContents.send('link', '', false); return; }
   if (agora - ultimoLink < 1000) return;
   ultimoLink = agora;
   try {
@@ -226,7 +230,7 @@ function mudar(novo) {
   estado = novo;
   if (novo === 'escondido') { acoes.esquecer(); avisos.dispensarTodos(); } // ninguém confirma o que não está vendo; e esconder cala os avisos
   const m = medidas(novo, tela), b = tela.bounds;
-  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), rotinas: acoes.rotinas(), voz: !!voz?.pronta(), escuta: verEscuta(), leve: ajustes.ler().leve, apresentado: ajustes.ler().apresentado, x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
+  win.webContents.send('mudou', novo, { papel: versaoDoPapel(), cadastro: acoes.catalogo(), rotinas: acoes.rotinas(), voz: !!voz?.pronta(), escuta: verEscuta(), leve: ajustes.ler().leve, conversa: ajustes.ler().conversa, apresentado: ajustes.ler().apresentado, oferecer: podeOferecer(), x: m.x - b.x, y: m.y - b.y, largura: b.width, altura: b.height });
   if (novo === 'escondido') { // espera a tela sair de cena; se mudar de ideia no meio, não some
     setTimeout(() => { if (estado === 'escondido' && !win.isDestroyed()) win.hide(); }, SAIDA);
     return;
@@ -274,7 +278,9 @@ function daVoz(m) {
 
 // ---- "Ouvindo sempre" ----
 const verEscuta = () => ({ ligada: escuta.ligada, situacao: escuta.situacao, motivo: escuta.motivo });
-const vigiar = () => !!voz?.mandar('vigiar', 0, correcoes.dicas(), escuta.ligada);
+const vigiar = () => !!voz?.mandar('vigiar', 0, correcoes.dicas(), escuta.ligada, ajustes.ler().conversa);
+// Oferece ligar uma vez só. Nunca liga sozinho.
+const podeOferecer = () => !!voz && !escuta.ligada && !trava.travada() && !ajustes.ler().oferecido;
 function situar(situacao, motivo = '') {
   escuta.situacao = situacao; escuta.motivo = motivo;
   montarMenu();
@@ -296,6 +302,7 @@ function ouvirSempre(sim) {
   if (sim && trava.travada()) return 'Ações travadas. Destrave na bandeja antes.';
   if (sim && !voz) return 'Minha voz está desligada no config.json.';
   escuta.ligada = sim;
+  if (sim) ajustes.mudar('oferecido', true); // já conhece: não precisa da oferta
   try { if (sim) fs.writeFileSync(escuta.arquivo, ''); else fs.rmSync(escuta.arquivo, { force: true }); } catch (e) { console.warn('A escolha vale só até fechar o Ultron:', e.message); }
   const foi = vigiar();
   situar(sim ? (foi ? 'ligando' : 'falhou') : 'desligada', sim && !foi ? 'Minha voz ainda não está pronta.' : '');
@@ -309,15 +316,18 @@ const FEITO = {
   microfone: (v) => (v ? 'Vou usar esse microfone.' : 'Vou usar o microfone padrão do Windows.'),
   iniciar: (v) => (v ? 'Vou abrir junto com o Windows.' : 'Não abro mais junto com o Windows.'),
   leve: (v) => (v ? 'Modo leve ligado.' : 'Modo leve desligado.'),
+  conversa: (v) => `Depois de responder, ouço por ${v} segundos.`,
   apresentado: () => '',
+  oferecido: () => '',
 };
-// Com as ações travadas, nada muda, menos o "já me apresentei", que não faz nada no PC
+// Com as ações travadas, nada muda, menos o "já me apresentei" e o "já ofereci", que não fazem nada no PC
 function mudarAjuste(nome, valor) {
   if (typeof nome !== 'string' || !Object.hasOwn(FEITO, nome)) return { ok: false, texto: 'Esse ajuste não existe.' };
-  if (nome !== 'apresentado' && trava.travada()) return { ok: false, texto: 'Ações travadas. Destrave na bandeja antes.' };
+  if (!['apresentado', 'oferecido'].includes(nome) && trava.travada()) return { ok: false, texto: 'Ações travadas. Destrave na bandeja antes.' };
   const ok = nome === 'iniciar' ? typeof valor === 'boolean' && inicio.mudar(valor) : ajustes.mudar(nome, valor);
   if (!ok) return { ok, texto: nome === 'iniciar' ? 'O Windows não aceitou a mudança.' : 'Não consegui guardar esse ajuste.' };
   if (nome === 'microfone') voz?.mandar('microfone', 0, valor);
+  if (nome === 'conversa' && escuta.ligada) vigiar(); // o Python passa a usar o tempo novo
   return { ok, texto: FEITO[nome](valor) };
 }
 async function conferirGmail() { const frase = await conexoes.avisoDoGmail(); if (frase) avisar(frase); }
@@ -431,7 +441,7 @@ ipcMain.handle('estilo', lerEstilo);
 async function lerEstilo(e) { return confiavel(e) ? correcoes.estilo() : null; }
 ipcMain.handle('perguntar', perguntarAoCerebro);
 async function perguntarAoCerebro(e, vez, texto, modo) { return confiavel(e) && !!voz?.mandar('pedir', vez, texto, modo, false, correcoes.estilo()); }
-ipcMain.on('falar', (e, vez, texto, modo, comum) => { if (confiavel(e)) voz?.mandar('falar', vez, texto, modo, comum); });
+ipcMain.on('falar', (e, vez, texto, modo, comum, chamado) => { if (confiavel(e)) voz?.mandar('falar', vez, texto, modo, comum, chamado === true); });
 ipcMain.on('calar', (e, vez) => { if (confiavel(e)) voz?.mandar('calar', vez); });
 ipcMain.handle('ouvir', abrirMicrofone);
 function abrirMicrofone(e, vez) { return confiavel(e) && estado !== 'escondido' && !!voz?.mandar('ouvir', vez, correcoes.dicas()); }
@@ -451,12 +461,12 @@ function trocarAjuste(e, nome, valor) { return confiavel(e) ? mudarAjuste(nome, 
 ipcMain.on('aviso-visto', dispensarAviso);
 function dispensarAviso(e, codigo) { if (confiavel(e)) avisos.dispensar(codigo); }
 ipcMain.on('noticia', abrirNoticia);
-function abrirNoticia(e, link) { if (confiavel(e)) abrirFora(fora.materia(link)); }
+function abrirNoticia(e, link) { if (confiavel(e)) abrirFora(fora.materia(link), true); }
 ipcMain.on('teclado', (e) => { if (confiavel(e) && naBarra()) { focavel(true); win.focus(); } });
 
 if (!app.requestSingleInstanceLock()) app.quit(); // já tem um aberto: ele aparece e este sai
 else {
-  app.on('second-instance', () => mudar('barra'));
+  app.on('second-instance', (_e, argumentos) => { if (!argumentos.includes(ESCONDIDO)) mudar('barra'); }); // o Windows abrindo de novo não chama a barra
   app.on('before-quit', () => { app.saindo = true; });
   app.on('will-quit', () => { globalShortcut.unregisterAll(); observadores?.parar(); voz?.parar(); });
   app.whenReady().then(() => {
@@ -475,6 +485,7 @@ else {
     emails = criarEmails({ gmail });
     ajustes = criarAjustes({ arquivo: path.join(dados, 'ajustes.json') });
     inicio = criarInicio({ app });
+    inicio.atualizar();
     conexoes = criarConexoes({ config, gmail, vozPronta: () => !!voz?.pronta() });
     avisos = criarAvisos({ lembretes, agenda, mostrar: mostrarAvisos });
     const executores = criarExecutores({ shell, sairDaFrente, lembretes, preferencias, correcoes, avisos, capturar: () => capturarTela(win), pastaPrints: path.join(app.getPath('pictures'), 'Ultron') });
@@ -516,8 +527,8 @@ else {
     if (config.voz) { voz = criarVoz({ receber: daVoz }); voz.ligar(); }
     screen.on('display-metrics-changed', () => { if (estado !== 'escondido') mudar(estado); }); // mudou a resolução
     screen.on('display-removed', () => { if (estado !== 'escondido') mudar(estado); });
-    win.webContents.once('did-finish-load', () => { // ao abrir, mostra a barra para você ver que ligou, e o que venceu enquanto estava fechado
-      mudar(ajustes.ler().apresentado ? 'barra' : 'cheia'); conferirAvisos(); // na primeira vez, a tela cheia, com a apresentação
+    win.webContents.once('did-finish-load', () => { // aberto por você, mostra a barra; aberto pelo Windows, fica só na bandeja
+      mudar(process.argv.includes(ESCONDIDO) ? 'escondido' : ajustes.ler().apresentado ? 'barra' : 'cheia'); conferirAvisos(); // na primeira vez, a tela cheia, com a apresentação. O aviso vencido aparece dos dois jeitos
       setInterval(conferirAvisos, CONFERIR);
       conferirGmail(); setInterval(conferirGmail, CONFERIR_GMAIL);
     });

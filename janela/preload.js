@@ -33,14 +33,14 @@ contextBridge.exposeInMainWorld('ultron', {
   avisoVisto: (codigo) => ipcRenderer.send('aviso-visto', codigo), // o "Ok" de um compromisso. "Feito" e "Adiar" são ações
   aoAvisar: (fn) => { ipcRenderer.on('avisos', (_e, lista, desceu) => fn(lista, desceu)); }, // a lista inteira, a cada mudança; o formato está em avisos.js
   perguntar: (vez, texto, modo) => ipcRenderer.invoke('perguntar', vez, texto, modo), // para o cérebro; devolve false se a voz não está ligada
-  falar: (vez, texto, modo, comum) => ipcRenderer.send('falar', vez, texto, modo, comum), // comum: pode usar a voz da internet
+  falar: (vez, texto, modo, comum, chamado) => ipcRenderer.send('falar', vez, texto, modo, comum, chamado), // comum: pode usar a voz da internet. chamado: é o "Oi?" a quem só disse o nome
   calar: (vez) => ipcRenderer.send('calar', vez),
   ouvir: (vez) => ipcRenderer.invoke('ouvir', vez), // abre o microfone; devolve false se a voz não está ligada
   pararDeOuvir: (vez) => ipcRenderer.send('parar-de-ouvir', vez), // terminei de falar: fecha e transcreve. Para desistir, é o calar
   ouvirSempre: (sim) => ipcRenderer.invoke('ouvir-sempre', sim), // espera o nome "Ultron"; devolve a frase para mostrar
   chamadoErrado: (tipo) => ipcRenderer.invoke('chamado-errado', tipo), // 'falsos' ou 'perdidos'; só soma, sem guardar o que foi dito
   ajustes: () => ipcRenderer.invoke('ajustes'), // os ajustes, os nomes dos microfones e a situação das conexões; sem endereços nem caminhos
-  mudarAjuste: (nome, valor) => ipcRenderer.invoke('mudar-ajuste', nome, valor), // microfone, leve, iniciar ou apresentado; devolve { ok, texto }
+  mudarAjuste: (nome, valor) => ipcRenderer.invoke('mudar-ajuste', nome, valor), // microfone, leve, conversa, iniciar, apresentado ou oferecido; devolve { ok, texto }
   aoVoz: (fn) => { ipcRenderer.on('voz', (_e, m) => fn(m)); }, // texto, ação sugerida, volume e fim; o formato está em voz/servico.py
   // fn(nome, dados): dados traz o papel de parede, os nomes cadastrados, as rotinas (nome e frases) e onde a janela está dentro do monitor
   aoMudar: (fn) => { ipcRenderer.on('mudou', (_e, nome, dados) => fn(nome, dados)); },

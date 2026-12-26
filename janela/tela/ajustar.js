@@ -70,6 +70,13 @@ function escolhaDoMicrofone(a) {
   s.onchange = () => mudarAjuste('microfone', s.value);
   return s;
 }
+function escolhaDaConversa(a) {
+  const s = document.createElement('select');
+  s.setAttribute('aria-label', 'Conversa sem o nome');
+  for (const v of [8, 20, 30]) { const o = elemento('option', `${v} segundos`); o.value = v; o.selected = v === a.conversa; s.append(o); }
+  s.onchange = () => mudarAjuste('conversa', Number(s.value));
+  return s;
+}
 // Tudo entra com textContent: nome de microfone também vem de fora
 async function escreverAjustes() {
   const a = await window.ultron.ajustes().catch(() => null), lista = document.querySelector('#ajustes-lista');
@@ -79,6 +86,7 @@ async function escreverAjustes() {
     linhaDeAjuste('Iniciar com o Windows', '', chave('Iniciar com o Windows', a.iniciar, (v) => mudarAjuste('iniciar', v))),
     linhaDeAjuste('Modo leve', 'Menos quadros e sem desfoque.', chave('Modo leve', a.leve, (v) => mudarAjuste('leve', v))),
     linhaDeAjuste('Ouvindo sempre', 'Espera você dizer Ultron.', chave('Ouvindo sempre', a.ouvindo, async (v) => { await cuidarDaEscuta({ ligar: v }); escreverAjustes(); })),
+    linhaDeAjuste('Conversa sem o nome', 'Quanto ouço depois de responder.', escolhaDaConversa(a)),
     linhaDeAjuste('Modo real', 'Só muda no config.json.', elemento('b', a.modoReal ? 'Ligado' : 'Simulado')),
     linhaDeAjuste('Mostrar ou esconder', '', elemento('b', a.atalho.replaceAll('Control', 'Ctrl'))),
     linhaDeAjuste('Pânico', 'Destrava só na bandeja.', elemento('b', a.atalhoPanico.replaceAll('Control', 'Ctrl'))),
@@ -89,6 +97,7 @@ async function escreverAjustes() {
 async function mudarAjuste(nome, valor) {
   const r = await window.ultron.mudarAjuste(nome, valor).catch(() => null);
   if (r && r.ok && nome === 'leve') vestirLeve(valor);
+  if (r && r.ok && nome === 'conversa') esperarConversa(valor);
   comoFalar(r && r.ok)(r ? r.texto : 'Não consegui mudar isso.');
   if (!document.querySelector('#ajustes').hidden) escreverAjustes();
 }

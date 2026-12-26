@@ -1,9 +1,11 @@
 /*
-  Ajustes que você muda pela janela: microfone, modo leve e se a primeira abertura já passou. E o "Iniciar com o Windows".
+  Ajustes que você muda pela janela: microfone, modo leve, tempo da conversa, e se a primeira abertura e a oferta do "Ouvindo sempre" já
+  passaram. E o "Iniciar com o Windows".
 
   O que faz:
     criarAjustes({ arquivo })   ler() devolve tudo; mudar(nome, valor) confere, grava e devolve se deu certo
-    criarInicio({ app })        ligado() e mudar(sim), pela lista de programas que o próprio Windows abre no login
+    criarInicio({ app })        ligado(), mudar(sim) e atualizar(), pela lista de programas que o próprio Windows abre no login
+    ESCONDIDO                   o argumento que o Windows passa ao abrir o Ultron: com ele, começa só na bandeja
   Como testar:  npm test
 
   Perguntas rápidas:
@@ -12,14 +14,19 @@
   - E se o arquivo estragar? Vale o padrão do campo errado, e os outros continuam.
   - Por que o "Iniciar com o Windows" não fica no arquivo? Porque quem manda é o Windows. Se você desligar no Gerenciador de
     Tarefas, a janela mostra desligado.
+  - O que é a "conversa"? Os segundos que ele ouve sem o nome depois de responder. É o único lugar desse valor: o voz/nome.py e a tela
+    recebem daqui.
+  - Eu já tinha ligado o início com o Windows antes de ele começar escondido. E agora? O atualizar() acerta na próxima abertura.
   - Mudei a pasta do projeto de lugar. E agora? Ligue de novo: o Windows guarda o caminho antigo.
 */
 'use strict';
 const fs = require('node:fs');
 
-const PADRAO = { microfone: '', leve: false, apresentado: false }; // microfone vazio: o padrão do Windows
+const PADRAO = { microfone: '', leve: false, conversa: 20, apresentado: false, oferecido: false }; // microfone vazio: o padrão do Windows
+const CONVERSAS = [8, 20, 30]; // segundos
+const ESCONDIDO = '--escondido';
 const simOuNao = (v) => typeof v === 'boolean';
-const CERTO = { microfone: (v) => typeof v === 'string' && v.length <= 200 && !/\p{C}/u.test(v), leve: simOuNao, apresentado: simOuNao };
+const CERTO = { microfone: (v) => typeof v === 'string' && v.length <= 200 && !/\p{C}/u.test(v), leve: simOuNao, conversa: (v) => CONVERSAS.includes(v), apresentado: simOuNao, oferecido: simOuNao };
 
 function criarAjustes({ arquivo, anotar = console.warn }) {
   let atual = { ...PADRAO };
@@ -44,17 +51,19 @@ function criarAjustes({ arquivo, anotar = console.warn }) {
 
 // O Windows só reconhece o item com o mesmo programa e o mesmo argumento. As aspas são por causa dos espaços na pasta.
 function criarInicio({ app, programa = process.execPath, pasta = __dirname, anotar = console.warn }) {
-  const item = { path: programa, args: [`"${pasta}"`] };
-  function ligado() {
-    try { const s = app.getLoginItemSettings(item); return s.openAtLogin && s.executableWillLaunchAtLogin !== false; } catch { return false; }
+  const antigo = { path: programa, args: [`"${pasta}"`] }, item = { path: programa, args: [...antigo.args, ESCONDIDO] }; // antigo: o de antes de ele começar escondido
+  function vale(qual) {
+    try { const s = app.getLoginItemSettings(qual); return s.openAtLogin && s.executableWillLaunchAtLogin !== false; } catch { return false; }
   }
+  const ligado = () => vale(item) || vale(antigo);
   return {
     ligado,
     mudar(sim) {
       try { app.setLoginItemSettings({ ...item, openAtLogin: sim }); } catch (e) { anotar('O Windows recusou a mudança:', e.message); return false; }
       return ligado() === sim;
     },
+    atualizar() { if (!vale(item) && vale(antigo)) this.mudar(true); }, // só troca o que você já tinha ligado
   };
 }
 
-module.exports = { criarAjustes, criarInicio };
+module.exports = { criarAjustes, criarInicio, CONVERSAS, ESCONDIDO };

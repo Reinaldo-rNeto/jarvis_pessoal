@@ -13,6 +13,7 @@
     "mostra o escritório", "manda eles trabalharem", "mostra o prédio"
     "dashboard do missões", "dashboard da semana"; com ele aberto, basta "e o missões?"
     "fecha"                      fecha a área aberta
+    "está aí?", "está me ouvindo?"   responde na hora, sem IA (ver chamar.js)
     "como está meu pc?"         mede na hora e avisa se algo está no limite
     "como está o tempo?", "vai chover?", "quais as notícias?"
     "o que tenho hoje?"         o próximo compromisso; o painel "Hoje" mostra os outros
@@ -33,6 +34,8 @@
 
   Perguntas rápidas:
   - Ele já me ouve? Quando você clica no microfone ou, com "Ouvindo sempre" ligado, quando diz "Ultron" (ver conversa.js). O que você fala vira um pedido igual ao escrito.
+  - Pedi uma lista pelo nome, com ele escondido. Onde aparece? Embaixo da barra, sem pegar o teclado (ver listar.js). Escrito ou na
+    tela cheia, nos painéis de sempre.
   - E o que ele não entende aqui? Vai para o cérebro, pelo conversa.js. Se ele sugerir uma ação, ela passa pela mesma conferência.
   - Ele já mexe no PC? Só com o modo real ligado. A tela apenas pede; quem confere e faz é o processo principal.
   - Os números do painel são de verdade? Sim, medidos a cada 3 segundos, só com a tela cheia à vista. "—" é sem leitura.
@@ -68,7 +71,7 @@ function dizer(titulo, texto) { $('#est').textContent = titulo; $('#txt').textCo
 
 // Troca o estado: cor, núcleo e frase. Depois de falar, volta a dormir sozinho.
 function ir(estado, texto, aviso = null) {
-  clearTimeout(calar); clearTimeout(sumir); seguro.desistir();
+  clearTimeout(calar); ficar(); seguro.desistir();
   const aberta = largar(); // qualquer outra fala tira a pergunta da tela, então ela é cancelada junto
   if (aberta) window.ultron.responder(aberta, false).catch(() => {});
   if (estado !== 'falando' && estado !== 'preparando') calarVoz(); // qualquer outra coisa interrompe a voz
@@ -79,7 +82,7 @@ function ir(estado, texto, aviso = null) {
   corpo.classList.toggle('avisando', !!aviso);
   corpo.classList.toggle('quieto', estado === 'dormindo'); // com uma área aberta, a fala sai da frente
   raiz.style.setProperty('--cor', estado === 'confirmar' ? '#ffb03a' : estado === 'mudo' ? '#a5a7b3' : ult.bruto ? '#ff5a4b' : '#8c92ff');
-  if (estado === 'dormindo' && desceuSozinha) { desceuSozinha = false; sumirDepois(voz.conversa ? CONVERSA : 300); }
+  if (estado === 'dormindo' && desceuSozinha) { desceuSozinha = false; sumirDepois(voz.conversa ? voz.espera : 300); if (voz.conversa) voz.sumico = sumir; }
   if (estado === 'dormindo') voz.conversa = false; // respondeu tudo: a barra volta para onde estava
   if (estado === 'falando' && !voz.ativa) { voz.desde = Date.now(); descansar(texto); } // com voz, espera ela acabar
 }
@@ -92,8 +95,9 @@ function descansar(texto) {
 // comum: a frase pode usar a voz da internet (ver conversa.js). Sem isso, só a voz deste PC.
 // emVoz: quando a voz diz mais do que cabe escrito, como nos e-mails
 // O texto espera a voz começar, até 1,5 s (ver segurar.js). Erro não espera: use falarJa.
-function falar(texto, comum = false, emVoz = texto) {
-  if (!dizerEmVoz(emVoz, comum)) return ir('falando', texto);
+// chamado: é o "Oi?" a quem só disse o nome, e a escuta continua aberta
+function falar(texto, comum = false, emVoz = texto, chamado = false) {
+  if (!dizerEmVoz(emVoz, comum, chamado)) return ir('falando', texto);
   ir('preparando');
   seguro.guardar(texto);
 }
@@ -101,7 +105,8 @@ function falarJa(texto, comum = false) { dizerEmVoz(texto, comum); ir('falando',
 const comoFalar = (deuCerto) => (deuCerto ? falar : falarJa);
 
 // Depois de abrir um aplicativo, some sozinho. Qualquer novo pedido ou clique no campo cancela.
-function sumirDepois(ms) { clearTimeout(sumir); sumir = setTimeout(() => { if (voz.ativa) sumirDepois(1000); else if (avisos.length) ir('dormindo'); else if (janela === 'barra') window.ultron.estado('escondido'); }, ms); }
+function ficar() { clearTimeout(sumir); sumir = null; }
+function sumirDepois(ms) { ficar(); sumir = setTimeout(() => { if (voz.ativa) sumirDepois(1000); else if (avisos.length) ir('dormindo'); else if (['barra', 'painel'].includes(janela)) window.ultron.estado('escondido'); }, ms); }
 
 // ---- Modo bruto: só muda quando pedem, e fica guardado. Muda aparência e fala, nunca as confirmações ----
 function vestir() { raiz.classList.toggle('bruto', ult.bruto); $('#bruto').textContent = ult.bruto ? 'Modo normal' : 'Modo bruto'; }
@@ -163,11 +168,13 @@ async function contarSaude() {
 // ---- Clima e notícias: quem busca é o processo principal ----
 const lerFora = () => window.ultron.noticiasClima().catch(() => null);
 async function contarFora(tipo) {
+  const naBarra = pelaBarra();
   ir('pensando');
   const d = await lerFora();
   if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
   if (tipo !== 'noticias') return comoFalar(d && d.clima)(tipo === 'chuva' ? fraseDaChuva(d && d.clima) : fraseDoClima(d && d.clima), true);
   if (!d || !d.noticias.length) return falarJa('Não consegui buscar as notícias agora.');
+  if (naBarra) { mostrarLista('Notícias', d.noticias.map((n) => ({ titulo: n.titulo, pe: n.fonte + (n.quando ? `, ${quandoFoi(n.quando)}` : ''), abrir: () => window.ultron.abrirNoticia(n.link) }))); return falar('As notícias estão na tela.', true); }
   if (area) fecharArea(true); // as manchetes ficam no painel, atrás da área
   if (janela !== 'cheia') window.ultron.estado('cheia');
   escreverFora(d);
@@ -177,21 +184,31 @@ async function contarFora(tipo) {
 // ---- Agenda: quem busca é o processo principal ----
 const lerAgenda = () => window.ultron.agenda().catch(() => null);
 async function contarAgenda() {
+  const naBarra = pelaBarra();
   ir('pensando');
   const a = await lerAgenda();
-  if (ult.estado === 'pensando') comoFalar(a && a.eventos)(fraseDaAgenda(a));
+  if (ult.estado !== 'pensando') return;
+  if (naBarra) listarAgenda(a);
+  comoFalar(a && a.eventos)(fraseDaAgenda(a));
+}
+// Um compromisso só já cabe na frase
+function listarAgenda(a) {
+  const restam = a && a.eventos ? aindaVale(a.eventos, Date.now()) : [];
+  if (restam.length > 1) mostrarLista('Hoje', restam.map((e) => ({ titulo: e.titulo, pe: e.diaTodo ? 'dia todo' : quandoFoi(e.inicio) })));
 }
 
 // ---- E-mails: quem lê e resume é o processo principal. A voz é só a deste PC, porque a frase não é marcada como comum ----
 async function contarEmails(p) {
   if (p.recusa) return falar('Só leio e-mails. Não envio nem apago.', true);
   if (p.outro) return falar('Só leio os importantes, de hoje ou de alguém.', true);
+  const naBarra = pelaBarra();
   ir('pensando', 'Lendo seus e-mails.');
   const vez = comecarVoz(); // o resumo demora: assim Esc, pânico, esconder ou outro pedido cancelam, como numa pergunta
   const r = await window.ultron.emails(p.tipo, p.nome).catch(() => null);
   if (vez !== voz.vez) return;
   terminarVoz();
-  if (r && r.emails && r.emails.length) {
+  if (naBarra && r && r.emails && r.emails.length) mostrarLista('E-mails', r.emails.map((e) => ({ titulo: e.assunto, pe: `${e.remetente}. ${e.frase}` })));
+  else if (r && r.emails && r.emails.length) {
     if (area) fecharArea(true); // o painel fica atrás da área
     if (janela !== 'cheia') window.ultron.estado('cheia');
     escreverEmails(r);
@@ -223,12 +240,14 @@ async function contarRotina(id) {
 }
 // Abre a tela cheia, onde estão os painéis, e resume o dia. id: rotina que usa a mesma frase, ou null.
 async function contarDia(cumprimento, id) {
+  const naBarra = pelaBarra();
   ir('pensando');
   if (area) fecharArea(true); // os painéis ficam atrás da área
-  if (janela !== 'cheia') window.ultron.estado('cheia');
+  if (janela !== 'cheia' && !naBarra) window.ultron.estado('cheia');
   const [fora, agenda, lembretes, rotina] = await Promise.all([lerFora(), lerAgenda(), lerLembretes(), id && rodarRotina(id)]);
   escreverFora(fora); escreverAgenda(agenda, lembretes);
   if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
+  if (naBarra) listarAgenda(agenda);
   const vez = Number(guardado('ultron-vez')) || 0;
   gravar('ultron-vez', vez + 1);
   falar(dia.fraseDoDia(cumprimento, { clima: fora && fora.clima, agenda, lembretes }, { bruto: ult.bruto, vez, rotina }));
@@ -382,14 +401,18 @@ async function responder(sim) {
 
 // ---- Avisos: quem decide a hora é o processo principal. Usa a cor da confirmação, com os próprios botões ----
 function mostrarAviso() {
-  const a = avisos[0], botoes = a.tipo === 'evento' ? [['Ok', () => window.ultron.avisoVisto(a.codigo)]]
-    : [['Feito', () => cuidarDoAviso('concluir_lembrete', a)], ['Adiar 10 min', () => cuidarDoAviso('adiar_lembrete', a)]];
+  const a = avisos[0];
+  avisarCom(lembrar.fraseDoAviso(a), a, a.tipo === 'evento' ? [['Ok', () => window.ultron.avisoVisto(a.codigo)]]
+    : [['Feito', () => cuidarDoAviso('concluir_lembrete', a)], ['Adiar 10 min', () => cuidarDoAviso('adiar_lembrete', a)]]);
+}
+// Uma frase com os próprios botões: [[nome, função]]. O primeiro vem em destaque
+function avisarCom(texto, aviso, botoes) {
   document.querySelectorAll('.avisa').forEach((caixa) => caixa.replaceChildren(...botoes.map(([nome, fn], i) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = i ? 'bt' : 'bt sim'; b.textContent = nome; b.onclick = fn;
     return b;
   })));
-  ir('confirmar', lembrar.fraseDoAviso(a), a);
+  ir('confirmar', texto, aviso);
 }
 async function cuidarDoAviso(acao, a) {
   if (naTela !== a) return; // clique repetido
@@ -410,6 +433,7 @@ function pedir(texto) {
   if (ocupado) return;
   let t = semAcento(texto); // em minúsculas
   if (!t) return;
+  tirarLista(true);
   interromper();
   const escuta = entenderEscuta(t);
   if (escuta) return cuidarDaEscuta(escuta);
@@ -450,6 +474,7 @@ function caminho(texto, t, aberta) {
   if (estilo) return faz(() => cuidarDoEstilo(estilo), !!estilo.outro);
   const chrome = navegar.entenderChrome(texto, cadastro, aberta === 'cerebro');
   if (chrome) return faz(() => cuidarDoChrome(chrome), !chrome.acoes);
+  if (chamar.entenderChamado(t)) return faz(() => falar(chamar.resposta('pergunta', ult.bruto), true));
   const num = t.match(/instabilidade\D*(\d{1,3})/), mais = /mais instavel|mais agitado|menos calmo/.test(t), menos = /mais calmo|menos instavel|mais estavel|se acalma/.test(t);
   if (num || mais || menos) return faz(() => {
     const v = instabilidade(num ? +num[1] : +$('#inst').value + (mais ? 20 : -20));
@@ -500,27 +525,30 @@ async function vestirPapel(versao) {
 window.ultron.aoMudar((nome, m) => {
   janela = nome;
   cadastro = m.cadastro; rotinas = m.rotinas; voz.pronta = m.voz; mostrarSempre(m.escuta); lerAtalhos();
+  voz.oferecer = m.oferecer; esperarConversa(m.conversa);
   apresentado = m.apresentado; if (m.leve !== ult.leve) vestirLeve(m.leve);
   vestirPapel(m.papel);
   corpo.classList.toggle('visivel', nome !== 'escondido');
-  if (nome === 'painel') return;            // quem pediu o painel foi a própria animação
+  if (nome === 'painel') return;            // quem pediu o painel foi a própria animação, ou a lista
+  tirarLista();
   if (ocupado) { limparBusca(); ir('dormindo'); } // mudou no meio da animação: ela para
   janelaMudou(nome);
   if (nome !== 'cheia') fecharLaterais();
-  if (nome !== 'barra') { clearTimeout(sumir); desceuSozinha = false; } // foi para outro lugar: esquece o sumiço marcado
+  if (nome !== 'barra') { ficar(); desceuSozinha = false; } // foi para outro lugar: esquece o sumiço marcado
   if (nome === 'escondido') { avisos = []; desceuSozinha = false; if (pendente || naTela || voz.ativa) ir('dormindo'); document.activeElement.blur(); return; } // escondeu: a pergunta é cancelada, e a voz e os avisos se calam
   for (const [k, v] of [['--jx', m.x], ['--jy', m.y], ['--ml', m.largura], ['--ma', m.altura]]) if (nome === 'barra') raiz.style.setProperty(k, v + 'px');
   ult.mini = nome === 'barra';
   corpo.classList.toggle('mini', ult.mini);
   corpo.classList.toggle('cheia-tela', !ult.mini);
   trocarForma();
+  setTimeout(oferecerEscuta, 1500);
   if (ult.mini) document.activeElement.blur(); else { relogio(); mostrarPC(); mostrarFora(); mostrarAgenda(); if (!apresentado && LATERAIS.every((id) => $('#' + id).hidden)) abrirInicio(); }
 });
 
 // ---- Botões, campos e teclas ----
 document.querySelectorAll('.pedido').forEach((f) => { f.onsubmit = (e) => { e.preventDefault(); const c = f.querySelector('input'), t = c.value, lapis = voz.corrigindo; if (ocupado) return; c.value = ''; voz.corrigindo = null; if (lapis && lapis.campo === c && t.trim() && !corrigir.entenderCorrecao(t)) consertar(lapis.texto, t.trim()); else pedir(t); }; });
 // Clicar no campo é o único jeito de a barra receber o teclado
-$('#cmd-barra').addEventListener('pointerdown', () => { clearTimeout(sumir); desceuSozinha = false; if (janela === 'barra') window.ultron.teclado(); });
+$('#cmd-barra').addEventListener('pointerdown', () => { ficar(); desceuSozinha = false; if (ult.mini) window.ultron.teclado(); });
 document.querySelectorAll('.ouvir').forEach((b) => { b.onclick = cliqueNoMicrofone; });
 $('.sempre').onclick = () => { if (!ocupado) cuidarDaEscuta({ ligar: !voz.sempre }); };
 document.querySelectorAll('.corrigir').forEach((b) => { b.onclick = cliqueNoLapis; });

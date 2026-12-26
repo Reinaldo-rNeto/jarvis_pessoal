@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { criarAjustes, criarInicio } = require('../ajustes');
+const { criarAjustes, criarInicio, CONVERSAS } = require('../ajustes');
 const { criarConexoes } = require('../conexoes');
 
 const DIA = 864e5, AGORA = new Date(2026, 11, 24, 12).getTime();
@@ -13,21 +13,21 @@ function pastaTemporaria(t) { const p = fs.mkdtempSync(path.join(os.tmpdir(), 'u
 
 test('sem arquivo vale o padrão, e a escolha sobrevive a reiniciar', (t) => {
   const arquivo = path.join(pastaTemporaria(t), 'ajustes.json'), a = criarAjustes({ arquivo });
-  assert.deepEqual(a.ler(), { microfone: '', leve: false, apresentado: false });
+  assert.deepEqual(a.ler(), { microfone: '', leve: false, conversa: 20, apresentado: false, oferecido: false });
   assert.equal(a.mudar('microfone', 'Headset'), true); assert.equal(a.mudar('leve', true), true);
-  assert.deepEqual(criarAjustes({ arquivo }).ler(), { microfone: 'Headset', leve: true, apresentado: false });
+  assert.deepEqual(criarAjustes({ arquivo }).ler(), { microfone: 'Headset', leve: true, conversa: 20, apresentado: false, oferecido: false });
 });
 test('nome fora da lista ou valor errado não muda nada', (t) => {
   const a = criarAjustes({ arquivo: path.join(pastaTemporaria(t), 'ajustes.json') });
-  for (const [nome, valor] of [['modoReal', true], ['constructor', true], ['__proto__', {}], ['leve', 'sim'], ['leve', 1], ['microfone', 5], ['microfone', 'x'.repeat(201)], ['microfone', 'a\nb'], [null, true]]) assert.equal(a.mudar(nome, valor), false, String(nome));
-  assert.deepEqual(a.ler(), { microfone: '', leve: false, apresentado: false });
+  for (const [nome, valor] of [['modoReal', true], ['constructor', true], ['__proto__', {}], ['leve', 'sim'], ['leve', 1], ['conversa', 10], ['conversa', '20'], ['conversa', null], ['microfone', 5], ['microfone', 'x'.repeat(201)], ['microfone', 'a\nb'], [null, true]]) assert.equal(a.mudar(nome, valor), false, String(nome));
+  assert.deepEqual(a.ler(), { microfone: '', leve: false, conversa: 20, apresentado: false, oferecido: false });
 });
 test('arquivo estragado ou com campo errado: vale o padrão só do que está errado', (t) => {
   const arquivo = path.join(pastaTemporaria(t), 'ajustes.json');
   fs.writeFileSync(arquivo, '{quebrado'); assert.equal(criarAjustes({ arquivo }).ler().leve, false);
   fs.writeFileSync(arquivo, 'null'); assert.equal(criarAjustes({ arquivo }).ler().leve, false);
   fs.writeFileSync(arquivo, '{"leve":true,"microfone":7,"outro":1}');
-  assert.deepEqual(criarAjustes({ arquivo }).ler(), { microfone: '', leve: true, apresentado: false });
+  assert.deepEqual(criarAjustes({ arquivo }).ler(), { microfone: '', leve: true, conversa: 20, apresentado: false, oferecido: false });
 });
 test('sem conseguir gravar, avisa e fica como estava', (t) => {
   const a = criarAjustes({ arquivo: path.join(pastaTemporaria(t), 'nao-existe', 'ajustes.json'), anotar() {} });
@@ -42,7 +42,27 @@ test('iniciar com o Windows: lê e grava sempre com o mesmo comando', () => {
   assert.equal(inicio.ligado(), false);
   assert.equal(inicio.mudar(true), true); assert.equal(inicio.ligado(), true);
   assert.equal(inicio.mudar(false), true); assert.equal(inicio.ligado(), false);
-  assert.ok(pedidos.every((o) => o.path === 'C:\\e\\electron.exe' && o.args.join() === '"C:\\Meus Projetos\\janela"')); // aspas: a pasta tem espaço
+  assert.ok(pedidos.filter((o) => 'openAtLogin' in o).every((o) => o.path === 'C:\\e\\electron.exe' && o.args.join(' ') === '"C:\\Meus Projetos\\janela" --escondido')); // aspas: a pasta tem espaço
+});
+// O Windows de mentira guarda um comando só, como o de verdade
+function windows(comando, permitido = true) {
+  const w = { comando, app: { getLoginItemSettings: (o) => { const seu = w.comando === o.args.join(' '); return { openAtLogin: seu, executableWillLaunchAtLogin: seu && permitido }; }, setLoginItemSettings: (o) => { w.comando = o.openAtLogin ? o.args.join(' ') : null; } } };
+  return w;
+}
+test('quem já abria com o Windows passa a abrir escondido, e só quem já abria', () => {
+  for (const [antes, permitido, depois] of [['"j"', true, '"j" --escondido'], ['"j" --escondido', true, '"j" --escondido'], [null, true, null], ['"j"', false, '"j"']]) {
+    const w = windows(antes, permitido), inicio = criarInicio({ app: w.app, programa: 'x', pasta: 'j' });
+    inicio.atualizar(); assert.equal(w.comando, depois, String(antes));
+  }
+  const w = windows('"j"'), inicio = criarInicio({ app: w.app, programa: 'x', pasta: 'j' });
+  assert.equal(inicio.ligado(), true); assert.equal(inicio.mudar(false), true); assert.equal(w.comando, null);
+});
+test('o tempo da conversa: 8, 20 ou 30, e o mesmo padrão do nome.py', (t) => {
+  const a = criarAjustes({ arquivo: path.join(pastaTemporaria(t), 'ajustes.json') });
+  assert.deepEqual(CONVERSAS, [8, 20, 30]);
+  for (const v of CONVERSAS) { assert.equal(a.mudar('conversa', v), true); assert.equal(a.ler().conversa, v); }
+  assert.match(fs.readFileSync(path.join(__dirname, '..', '..', 'voz', 'nome.py'), 'utf8'), /^CONVERSA = 20 /m);
+  assert.match(fs.readFileSync(path.join(__dirname, '..', 'tela', 'ajustar.js'), 'utf8'), /for \(const v of \[8, 20, 30\]\)/); // a tela oferece os mesmos
 });
 test('desligado no Gerenciador de Tarefas conta como desligado, e falha vira false', () => {
   assert.equal(criarInicio({ app: { getLoginItemSettings: () => ({ openAtLogin: true, executableWillLaunchAtLogin: false }) }, programa: 'x', pasta: 'y' }).ligado(), false);

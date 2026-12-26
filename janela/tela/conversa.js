@@ -19,21 +19,23 @@
   - Ele ouviu errado. E agora? Diga ou escreva "não falei X, falei Y", ou clique no lápis e conserte no campo. Ele refaz o pedido;
     o que já tinha feito não é desfeito. Na segunda correção igual, passa a trocar sozinho (ver corrigir.js e correcoes.js).
   - E sem clicar? Ligue o "Ouvindo sempre" e diga "Ultron" em qualquer ponto da frase. Quem espera o nome é o voz/nome.py; aqui só chega
-    o texto. Depois da resposta, ele ouve mais 8 segundos sem o nome. "Ultron, para" cala. O ponto vermelho mostra que ele está ouvindo.
+    o texto. Depois da resposta, ele ouve mais 8, 20 ou 30 segundos sem o nome (nos Ajustes). "Ultron, para" cala. O ponto vermelho mostra que ele está ouvindo.
   - Ele me chamou à toa, ou não veio? Diga "não te chamei" ou "te chamei e você não ouviu". Só soma os erros (ver chamados.js).
+  - E se eu disser só "Ultron"? Ele responde "Oi?" ou "Estou aqui." e ouve o pedido. Se você já voltou a falar, ele só ouve.
+  - Ele liga o "Ouvindo sempre" sozinho? Não. Oferece uma vez, na barra, e só o seu clique liga.
   - Com uma pergunta de confirmação na tela, o que vale pela voz? Só "não" ou "cancela". O "sim" é no clique.
   - O que é "vez"? O número do pedido atual. Resposta com outro número é de um pedido antigo e é ignorada.
 */
 'use strict';
 const NAO_SEI = 'Ainda não sei fazer isso. Entendo de abrir o que está cadastrado, volume, mídia e print.';
-const voz = { pronta: false, ativa: false, vez: 0, texto: '', desde: 0, mic: '', ouvido: '', corrigindo: null, sempre: false, conversa: false, contexto: '' }; // sempre: "Ouvindo sempre" ligado. conversa: o último pedido veio pelo nome. contexto: o que você disse antes de chamar. ouvido: o último pedido falado. corrigindo: { texto, campo }, com o lápis em uso. ativa: há resposta chegando, voz tocando ou microfone em uso. mic: '', 'abrindo', 'aberto' ou 'lendo'
+const voz = { pronta: false, ativa: false, vez: 0, texto: '', desde: 0, mic: '', ouvido: '', corrigindo: null, sempre: false, conversa: false, contexto: '', peloNome: false, espera: 0, sumico: null, atendendo: false, oferecer: false }; // peloNome: só enquanto o pedido chamado pelo nome começa. espera: ms até a barra sumir com a conversa aberta. sumico: esse sumiço marcado. atendendo: está dizendo "Oi?". oferecer: cabe a oferta do "Ouvindo sempre". sempre: "Ouvindo sempre" ligado. conversa: o último pedido veio pelo nome. contexto: o que você disse antes de chamar. ouvido: o último pedido falado. corrigindo: { texto, campo }, com o lápis em uso. ativa: há resposta chegando, voz tocando ou microfone em uso. mic: '', 'abrindo', 'aberto' ou 'lendo'
 const modoDaVoz = () => (ult.bruto ? 'bruto' : 'normal');
 
 // O texto que espera a voz. Só troca o estado e a frase: o ir() já arrumou o resto ao entrar em "preparando", e aqui cancelaria o sumiço marcado da barra.
 const seguro = segurar.criar({ mostrar: (texto) => { voz.desde = Date.now(); ult.estado = 'falando'; dizer(NOMES.falando, texto); } });
 
 function comecarVoz() { voz.vez++; voz.ativa = true; voz.texto = ''; voz.desde = Date.now(); ult.voz = 0; return voz.vez; }
-function terminarVoz() { voz.ativa = false; ult.voz = null; microfone(''); }
+function terminarVoz() { voz.ativa = false; voz.atendendo = false; ult.voz = null; microfone(''); }
 
 // Cala e invalida o que ainda ia chegar
 function calarVoz() {
@@ -51,11 +53,11 @@ function interromper() {
 }
 
 // Fala uma frase da própria tela. Interrompe o que estava sendo falado. Devolve se havia voz para isso.
-function dizerEmVoz(texto, comum) {
+function dizerEmVoz(texto, comum, chamado = false) {
   calarVoz();
   voz.desde = Date.now();
   if (!voz.pronta || janela === 'escondido') return false;
-  window.ultron.falar(comecarVoz(), texto, modoDaVoz(), comum);
+  window.ultron.falar(comecarVoz(), texto, modoDaVoz(), comum, chamado);
   return true;
 }
 
@@ -72,7 +74,7 @@ async function cliqueNoMicrofone() {
   if (ocupado) return;
   if (voz.mic === 'aberto') return window.ultron.pararDeOuvir(voz.vez);
   if (voz.mic) return ir('dormindo'); // abrindo ou transcrevendo: desiste
-  clearTimeout(sumir); desceuSozinha = false; voz.corrigindo = null;
+  ficar(); desceuSozinha = false; voz.corrigindo = null;
   ir('pensando', 'Abrindo o microfone.');
   const vez = comecarVoz(); microfone('abrindo');
   const foi = await window.ultron.ouvir(vez).catch(() => false);
@@ -82,11 +84,15 @@ async function cliqueNoMicrofone() {
 }
 
 // ---- "Ouvindo sempre": o processo principal liga e desliga; aqui só aparece ----
-const CONVERSA = 9000; // ms que a barra espera antes de sumir: um pouco mais que os 8 segundos do voz/nome.py
+// O tempo vem do ajustes.js, o mesmo que vai para o voz/nome.py. Aqui é só uma garantia: quem encerra a conversa é o "desistiu" de lá.
+function esperarConversa(segundos) { voz.espera = (segundos + 2) * 1000; }
+// O pedido veio pelo nome, com ele na barra? Então a lista aparece embaixo dela, sem abrir a tela cheia nem pegar o teclado.
+const pelaBarra = () => voz.peloNome && ['barra', 'painel'].includes(janela);
 function mostrarSempre({ ligada, situacao, motivo }) {
   const b = $('.sempre'), ouvindo = ligada && situacao === 'ligada';
   voz.sempre = ligada;
   corpo.classList.toggle('esperando', ouvindo);
+  if (!ouvindo && ult.estado === 'ouvindo' && !voz.mic) ir('dormindo'); // a escuta fechou no meio, por exemplo por causa de um jogo
   b.setAttribute('aria-pressed', ligada); b.classList.toggle('falhou', ligada && !ouvindo);
   b.title = !ligada ? 'Ouvindo sempre: desligado' : ouvindo ? 'Ouvindo sempre: diga Ultron' : situacao === 'pausada' ? 'Ouvindo sempre: pausado, há outro programa em tela cheia' : motivo || 'Ouvindo sempre: ligando';
 }
@@ -98,6 +104,13 @@ async function cuidarDaEscuta(e) {
   }
   const frase = await window.ultron.ouvirSempre(e.ligar).catch(() => null);
   ir('falando', frase || 'Não consegui mudar isso.');
+}
+// Uma vez só, com ele à vista e sem nada acontecendo. Quem lembra que já ofereceu é o ajustes.js.
+function oferecerEscuta() {
+  if (!voz.oferecer || !voz.pronta || voz.sempre || !apresentado || janela === 'escondido' || ocupado || naTela || ult.estado !== 'dormindo' || escrevendo()) return;
+  voz.oferecer = false;
+  window.ultron.mudarAjuste('oferecido', true).catch(() => {});
+  avisarCom('Quer me chamar pelo nome, sem clicar?', { tipo: 'oferta' }, [['Ligar', () => cuidarDaEscuta({ ligar: true })], ['Agora não', () => ir('falando', 'Certo. Se mudar de ideia, está nos Ajustes.')]]);
 }
 // Dá para atender um chamado agora? No meio de outra coisa sua, como escrever um pedido, não.
 const escrevendo = () => { const c = document.activeElement; return !!c && c.tagName === 'INPUT' && c.type === 'text' && c.value !== ''; };
@@ -111,16 +124,22 @@ function pedidoPeloNome(m) {
   if (pendente) { if (/^(?:nao|cancela|cancelar|deixa|deixa pra la)$/.test(semAcento(m.valor || '').replace(/[\s,.!?]+$/, ''))) responder(false); return; } // o "sim" é só no clique
   if (!livre()) return;
   if (m.erro) return ir('falando', m.erro);
-  if (!m.valor) return ir('ouvindo'); // só o nome: espera o resto
+  if (!m.valor && m.so_nome === true) { // só o nome, e você está calado: responde e ouve o pedido
+    falar(chamar.resposta('nome', ult.bruto), true, undefined, true);
+    voz.conversa = true; voz.atendendo = voz.ativa;
+    return;
+  }
+  if (!m.valor) return ir('ouvindo'); // já voltou a falar, ou só citou o nome: espera o resto
   const desceu = desceuSozinha;
   desceuSozinha = false; // senão o ouviu() já marcaria a hora de a barra sumir
   voz.corrigindo = null; voz.contexto = typeof m.contexto === 'string' ? m.contexto : '';
-  ouviu({ valor: m.valor, certo: m.certo === true });
+  voz.peloNome = true;
+  try { ouviu({ valor: m.valor, certo: m.certo === true }); } finally { voz.peloNome = false; }
   voz.contexto = ''; voz.conversa = true; desceuSozinha = desceu;
 }
 
 // ---- Correções. A conta e o arquivo ficam no processo principal ----
-const campoDoPedido = () => $(janela === 'barra' ? '#cmd-barra' : '#cmd');
+const campoDoPedido = () => $(ult.mini ? '#cmd-barra' : '#cmd'); // mini: na barra, com ou sem a lista embaixo
 function lembrarOuvido(texto) { voz.ouvido = texto; document.querySelectorAll('.corrigir').forEach((b) => { b.hidden = !texto; }); }
 // Mostra no campo por um instante, para dar tempo de ver o que ele entendeu
 function mostrarNoCampo(texto) {
@@ -132,9 +151,9 @@ function mostrarNoCampo(texto) {
 // O lápis: põe no campo o último pedido falado
 function cliqueNoLapis() {
   if (ocupado || !voz.ouvido) return;
-  clearTimeout(sumir); desceuSozinha = false;
+  ficar(); desceuSozinha = false;
   if (pendente || voz.ativa) ir('dormindo'); // o campo some enquanto há uma pergunta, e um microfone aberto escreveria por cima
-  if (janela === 'barra') window.ultron.teclado();
+  if (ult.mini) window.ultron.teclado();
   const campo = campoDoPedido();
   campo.value = voz.ouvido; voz.corrigindo = { texto: voz.ouvido, campo };
   campo.focus(); campo.select();
@@ -235,13 +254,17 @@ function mostrarResposta(mais, ja = false) {
 }
 
 window.ultron.aoVoz((m) => {
-  if (m.tipo === 'pronto') { voz.pronta = true; return; }
+  if (m.tipo === 'pronto') { voz.pronta = true; oferecerEscuta(); return; }
   if (m.tipo === 'escuta') return mostrarSempre(m);
   if (m.tipo === 'frase') { if (!pendente) ir('falando', m.valor); return; }
   if (m.tipo === 'ajustes') { if (!ocupado) abrirAjustes(); return; } // pelo menu da bandeja
   if (m.tipo === 'chamou') return chamado(m);
   if (m.tipo === 'pediu') return pedidoPeloNome(m);
-  if (m.tipo === 'desistiu') { if (ult.estado === 'ouvindo' && !voz.mic) ir('dormindo'); return; }
+  if (m.tipo === 'desistiu') { // acabou o tempo da conversa: a barra que desceu sozinha já pode subir
+    voz.conversa = false;
+    if (ult.estado === 'ouvindo' && !voz.mic) ir('dormindo'); else if (ult.estado === 'dormindo' && sumir && sumir === voz.sumico) sumirDepois(300);
+    return;
+  }
   if (m.tipo === 'parou') { if (voz.ativa) ir('dormindo'); return; }
   if (m.tipo === 'silencio') { // pânico: apaga a câmera dos gestos, cala a voz e tira a pergunta da tela
     if (AREAS.gestos.pronta) manda('gestos', 'desligar');
@@ -251,7 +274,7 @@ window.ultron.aoVoz((m) => {
   if (m.tipo === 'soltar-camera') { if (AREAS.gestos.pronta) manda('gestos', 'desligar'); return; } // outro programa ocupou a tela
   if (m.tipo === 'caiu') {
     voz.pronta = false;
-    if (!voz.ativa) return;
+    if (!voz.ativa) { if (ult.estado === 'ouvindo') ir('dormindo'); return; }
     terminarVoz(); voz.vez++; seguro.soltar();
     if (['pensando', 'ouvindo'].includes(ult.estado)) falarJa('Perdi o fio. Peça de novo daqui a pouco.'); else if (ult.estado === 'falando') descansar($('#txt').textContent);
     return;
@@ -266,8 +289,10 @@ window.ultron.aoVoz((m) => {
   else if (m.tipo === 'aviso') { if (m.falado) mostrarResposta((voz.texto.trim() ? ' ' : '') + m.valor, true); else if (ult.estado === 'pensando') dizer(NOMES.pensando, m.valor); }
   else if (m.tipo === 'acao') fazerDoCerebro(m.valor);
   else if (m.tipo === 'acabou' && voz.ativa) {
+    const atendeu = voz.atendendo;
     terminarVoz(); seguro.soltar(); // sem som nenhum, o texto ainda esperava
-    if (ult.estado === 'falando') descansar($('#txt').textContent); else if (ult.estado === 'pensando') ir('dormindo');
+    if (atendeu) ir('ouvindo'); // disse "Oi?": agora é a sua vez, até o "desistiu"
+    else if (ult.estado === 'falando') descansar($('#txt').textContent); else if (ult.estado === 'pensando') ir('dormindo');
   }
 });
 

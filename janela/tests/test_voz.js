@@ -60,6 +60,8 @@ test('manda só o formato combinado', (t) => {
   assert.deepEqual(escrito(), [{ tipo: 'microfones', id: 0 }, { tipo: 'microfone', id: 0, nome: 'Headset' }, { tipo: 'microfone', id: 0, nome: '' }]);
   voz.mandar('vigiar', 0, ['Docker', 5], true); voz.mandar('vigiar', 0, [], 'sim'); // só true liga
   assert.deepEqual(escrito(), [{ tipo: 'vigiar', id: 0, ligado: true, dicas: ['Docker'] }, { tipo: 'vigiar', id: 0, ligado: false }]);
+  voz.mandar('vigiar', 0, [], true, 30); voz.mandar('falar', 11, 'Oi?', 'normal', true, true); // os segundos de conversa e o "Oi?" a quem só chamou
+  assert.deepEqual(escrito(), [{ tipo: 'vigiar', id: 0, ligado: true, conversa: 30 }, { tipo: 'falar', id: 11, texto: 'Oi?', modo: 'normal', comum: true, chamado: true }]);
   assert.equal(voz.mandar('ouvir', '5'), false);
   for (const [id, texto] of [['1', 'oi'], [1.5, 'oi'], [1, ''], [1, '  '], [1, { a: 1 }], [1, undefined]]) assert.equal(voz.mandar('pedir', id, texto), false);
   voz.mandar('pedir', 4, 'a'.repeat(9000));

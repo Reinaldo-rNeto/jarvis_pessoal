@@ -47,11 +47,11 @@ function tela({ pronta = true, janela = 'barra' } = {}) {
   const codigo = ler('tela.js'), estados = codigo.slice(codigo.indexOf('const NOMES'), codigo.indexOf('// ---- Modo bruto'));
   const ctx = vm.createContext({
     $: item, corpo: item('corpo'), raiz: { style: { setProperty() {} }, classList: { toggle() {} } }, area: null, ocupado: false,
-    ult: { estado: 'dormindo', bruto: false, voz: null }, largar: () => null, mostrarAviso() {}, document: { querySelectorAll: () => [], querySelector: item },
+    ult: { estado: 'dormindo', bruto: false, voz: null }, largar: () => null, mostrarAviso() {}, document: { querySelectorAll: () => [], querySelector: item, activeElement: null }, apresentado: true, avisarCom: (texto) => { itens.oferta = texto; ctx.ult.estado = 'confirmar'; }, lembrarOuvido() {},
     setTimeout: (fn, ms) => prazos.push({ fn, ms }), clearTimeout: (i) => { if (i) prazos[i - 1].fn = () => {}; },
-    window: { ultron: { aoVoz: (fn) => { receber = fn; }, falar: (id, texto) => mandadas.push(['falar', id, texto]), calar: (id) => mandadas.push(['calar', id]), perguntar: async (id) => { mandadas.push(['pedir', id]); return true; }, responder: async () => {}, estado: (e) => mandadas.push(['estado', e]) } },
+    window: { ultron: { aoVoz: (fn) => { receber = fn; }, mudarAjuste: async (...m) => mandadas.push(['ajuste', ...m]), falar: (id, texto, _modo, _comum, chamado) => mandadas.push(['falar', id, texto, ...(chamado ? ['chamado'] : [])]), calar: (id) => mandadas.push(['calar', id]), perguntar: async (id) => { mandadas.push(['pedir', id]); return true; }, responder: async () => {}, estado: (e) => mandadas.push(['estado', e]) } },
   });
-  vm.runInContext(`${ler('segurar.js')}\n${estados}\n${ler('conversa.js')}\nvoz.pronta = ${pronta}; janela = '${janela}';`, ctx);
+  vm.runInContext(`${ler('segurar.js')}\n${ler('chamar.js')}\n${estados}\n${ler('conversa.js')}\nvoz.pronta = ${pronta}; janela = '${janela}';`, ctx);
   const js = (c) => vm.runInContext(c, ctx);
   return { js, mandadas, prazos, itens, texto: () => itens['#txt'].textContent, estado: () => js('ult.estado'), chega: (m) => receber({ id: js('voz.vez'), ...m }),
     vencer: (ms) => prazos.filter((p) => p.ms === ms).forEach((p) => p.fn()) };
@@ -128,4 +128,47 @@ test('mostrar o texto não cancela o sumiço já marcado da barra', () => {
   t.js("falar('Abrindo o Spotify.', true); sumirDepois(4500)");
   t.chega({ tipo: 'volume', valor: .4 }); t.chega({ tipo: 'acabou' }); t.vencer(4500);
   assert.deepEqual(t.mandadas.at(-1), ['estado', 'escondido']);
+});
+
+// ---- Só o nome, a conversa e a oferta ----
+test('só o nome: diz "Oi?" junto com o texto e depois ouve, até acabar o tempo', () => {
+  const t = tela();
+  t.js('esperarConversa(20)');
+  t.chega({ tipo: 'chamou', conversa: false, desceu: true }); assert.equal(t.estado(), 'ouvindo');
+  t.chega({ tipo: 'pediu', valor: '', contexto: '', certo: true, so_nome: true });
+  const [tipo, , frase, marca] = t.mandadas.at(-1);
+  assert.deepEqual([tipo, marca, t.estado(), t.texto()], ['falar', 'chamado', 'preparando', 'Um instante.']); assert.ok(['Oi?', 'Estou aqui.'].includes(frase));
+  t.chega({ tipo: 'volume', valor: .4 }); assert.deepEqual([t.estado(), t.texto()], ['falando', frase]);
+  t.chega({ tipo: 'acabou' }); assert.equal(t.estado(), 'ouvindo');
+  assert.ok(!t.mandadas.some(([m]) => m === 'calar')); // calar fecharia a escuta
+  t.chega({ tipo: 'desistiu' }); assert.equal(t.estado(), 'dormindo');
+  t.vencer(300); assert.deepEqual(t.mandadas.at(-1), ['estado', 'escondido']);
+});
+test('citou o nome ou já voltou a falar: ele não responde', () => {
+  const t = tela();
+  t.chega({ tipo: 'pediu', valor: '', contexto: '', certo: true });
+  assert.deepEqual([t.estado(), t.mandadas], ['ouvindo', []]);
+});
+test('depois da resposta, a barra espera a conversa e some quando ela acaba', () => {
+  const t = tela();
+  t.js("esperarConversa(30); desceuSozinha = true; voz.conversa = true; ir('dormindo')");
+  assert.equal(t.prazos.at(-1).ms, 32000);
+  t.chega({ tipo: 'desistiu' }); t.vencer(300); assert.deepEqual(t.mandadas.at(-1), ['estado', 'escondido']);
+});
+test('se você clicou no campo durante a conversa, a barra não some', () => {
+  const t = tela();
+  t.js("esperarConversa(20); desceuSozinha = true; voz.conversa = true; ir('dormindo'); ficar()");
+  t.chega({ tipo: 'desistiu' }); t.vencer(300); t.vencer(22000); assert.deepEqual(t.mandadas, []);
+});
+test('a escuta fechou no meio: a tela não fica presa em "ouvindo"', () => {
+  const t = tela();
+  t.js("ir('ouvindo')"); t.chega({ tipo: 'caiu' }); assert.equal(t.estado(), 'dormindo');
+});
+test('oferece o "Ouvindo sempre" uma vez, e só quando cabe', () => {
+  const t = tela();
+  t.js('oferecerEscuta()'); assert.equal(t.itens.oferta, undefined); // o processo principal disse que não cabe
+  for (const c of ["voz.sempre = true", "janela = 'escondido'", "ult.estado = 'falando'", 'voz.pronta = false']) { const o = tela(); o.js(`voz.oferecer = true; ${c}; oferecerEscuta()`); assert.equal(o.itens.oferta, undefined, c); }
+  t.js('voz.oferecer = true; oferecerEscuta()'); assert.match(t.itens.oferta, /pelo nome/);
+  assert.deepEqual(t.mandadas, [['ajuste', 'oferecido', true]]); // só anota que ofereceu: não liga nada
+  delete t.itens.oferta; t.js("ult.estado = 'dormindo'; oferecerEscuta()"); assert.equal(t.itens.oferta, undefined);
 });
