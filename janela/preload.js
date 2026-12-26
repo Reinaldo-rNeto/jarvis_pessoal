@@ -21,8 +21,9 @@ contextBridge.exposeInMainWorld('ultron', {
   acao: (nome, parametros) => ipcRenderer.invoke('acao', nome, parametros), // devolve { resultado, texto }; a lista está em acoes.js
   responder: (codigo, sim) => ipcRenderer.invoke('responder', codigo, sim), // codigo: o que veio na pergunta
   saude: () => ipcRenderer.invoke('saude'), // só números, em porcentagem e graus; a lista está em saude.js
-  noticiasClima: () => ipcRenderer.invoke('noticias-clima'), // textos e números prontos; a lista está em noticias_clima.js
+  noticiasClima: (pediu) => ipcRenderer.invoke('noticias-clima', pediu === true), // pediu: foi uma pergunta sua, e não o painel; textos e números prontos; a lista está em noticias_clima.js
   noticias: (tema, assunto) => ipcRenderer.invoke('noticias', tema, assunto), // manchetes de um tema ou de um assunto; o que não for usado vai null
+  perguntarDaNoticia: (vez, texto, modo, links) => ipcRenderer.invoke('perguntar-da-noticia', vez, texto, modo, links), // a IA responde só com as manchetes desses links
   agenda: () => ipcRenderer.invoke('agenda'), // título e horário dos eventos de hoje; o formato está em agenda.js
   emails: (tipo, nome) => ipcRenderer.invoke('emails', tipo, nome), // remetente, assunto e resumo, só leitura; o formato está em emails.js
   lembretes: () => ipcRenderer.invoke('lembretes'), // assunto e horário dos abertos; para anotar, é pela acao

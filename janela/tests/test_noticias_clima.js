@@ -2,7 +2,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { TEMAS, DESTAQUES, buscaNoGoogle, entenderGoogle, criarNoticiasClima, entenderClima, entenderNoticias, baixar } = require('../noticias_clima');
+const { TEMAS, DESTAQUES, buscaNoGoogle, entenderGoogle, criarNoticiasClima, entenderClima, entenderNoticias, haQuanto, baixar } = require('../noticias_clima');
 
 const [BRASIL, MUNDO, TECNOBLOG, IGN] = DESTAQUES;
 const LUGAR = { cidade: 'Recife', latitude: -8.05, longitude: -34.88 };
@@ -23,13 +23,14 @@ const FEEDS = {
   [TECNOBLOG.feed]: feed(item('Um', 'https://tecnoblog.net/noticias/um/'), item('Dois', 'https://tecnoblog.net/noticias/dois/'), item('Três', 'https://tecnoblog.net/noticias/tres/')),
   [IGN.feed]: feed(item('Quatro', 'https://br.ign.com/jogo/4/quatro'), item('Cinco', 'https://br.ign.com/jogo/5/cinco')),
 };
+const FEEDS_IGN = FEEDS[IGN.feed];
 
 // Internet de mentira: conta os pedidos e pode cair, toda ou só um endereço
-function montar() {
+function montar(mais = {}) {
   const m = { hora: 1e12, pedidos: [], caiu: () => false };
   m.fora = criarNoticiasClima({
-    ...LUGAR, agora: () => m.hora,
-    buscar: async (url) => { m.pedidos.push(url); if (m.caiu(url)) throw new Error('sem internet'); return url.startsWith('https://api.open-meteo.com/') ? CLIMA : FEEDS[url]; },
+    ...LUGAR, ...mais, agora: () => m.hora,
+    buscar: async (url) => { m.pedidos.push(url); await m.segura?.(url); if (m.caiu(url)) throw new Error('sem internet'); return url.startsWith('https://api.open-meteo.com/') ? CLIMA : FEEDS[url]; },
   });
   return m;
 }
@@ -46,8 +47,8 @@ test('clima incompleto não vira número inventado', () => {
 });
 test('lê as manchetes de um site, com fonte e hora', () => {
   assert.deepEqual(entenderNoticias(FEEDS[TECNOBLOG.feed], TECNOBLOG).slice(0, 2), [
-    { titulo: 'Um', link: 'https://tecnoblog.net/noticias/um/', fonte: 'Tecnoblog', quando: Date.UTC(2026, 11, 23, 21, 33, 33) },
-    { titulo: 'Dois', link: 'https://tecnoblog.net/noticias/dois/', fonte: 'Tecnoblog', quando: Date.UTC(2026, 11, 23, 21, 33, 33) },
+    { titulo: 'Um', link: 'https://tecnoblog.net/noticias/um/', fonte: 'Tecnoblog', quando: Date.UTC(2026, 11, 23, 21, 33, 33), resumo: '' },
+    { titulo: 'Dois', link: 'https://tecnoblog.net/noticias/dois/', fonte: 'Tecnoblog', quando: Date.UTC(2026, 11, 23, 21, 33, 33), resumo: '' },
   ]);
   assert.equal(entenderNoticias(feed(item('X', 'https://br.ign.com/x', 'ontem')), IGN)[0].quando, null);
 });
@@ -183,6 +184,45 @@ test('só os últimos assuntos ficam na memória', async () => {
   for (let i = 0; i < 11; i++) { FEEDS[buscaNoGoogle('a' + i)] = feed(); await m.fora.perguntar({ assunto: 'a' + i }); }
   await m.fora.perguntar({ assunto: 'a10' }); assert.equal(m.pedidos.length, 11);
   await m.fora.perguntar({ assunto: 'a0' }); assert.equal(m.pedidos.length, 12);
+});
+
+test('ao perguntar, o dado tem no máximo 5 minutos; o painel continua nos 30', async () => {
+  const m = montar(), url = buscaNoGoogle('nvidia'), deUrl = (u) => m.pedidos.filter((p) => p === u).length;
+  FEEDS[url] = feed(doGoogle('Um', 'G1'));
+  await m.fora.ler(); await m.fora.perguntar({ assunto: 'nvidia' }); await m.fora.perguntar({ tema: 'jogos' });
+  assert.deepEqual([deUrl(url), deUrl(IGN.feed)], [1, 1]); // o que o painel acabou de baixar serve
+  m.hora += 4 * MINUTO; await m.fora.perguntar({ assunto: 'nvidia' }); await m.fora.ler(true, true); assert.deepEqual([deUrl(url), deUrl(IGN.feed)], [1, 1]);
+  m.hora += MINUTO; await m.fora.ler(); assert.equal(deUrl(IGN.feed), 1); // o painel ainda não precisa
+  await m.fora.perguntar({ assunto: 'nvidia' }); await m.fora.perguntar({ tema: 'jogos' }); await m.fora.ler(true, true);
+  assert.deepEqual([deUrl(url), deUrl(IGN.feed), deUrl(BRASIL.feed)], [2, 2, 2]);
+  m.caiu = () => true; m.hora += 6 * MINUTO; // não deu para atualizar: vai o antigo, com a hora dele
+  assert.equal((await m.fora.perguntar({ assunto: 'nvidia' })).noticiasDe, 1e12 + 5 * MINUTO);
+});
+test('site lento não segura a resposta: vale o que chegou', async () => {
+  const m = montar({ espera: 30 }), [g1, bbc] = TEMAS.mundo;
+  FEEDS[g1.feed] = feed(item('Rápida', 'https://g1.globo.com/1')); FEEDS[bbc.feed] = feed(item('Lenta', 'https://www.bbc.com/portuguese/1'));
+  let soltar; m.segura = (u) => (u === bbc.feed ? new Promise((r) => { soltar = r; }) : null);
+  assert.deepEqual((await m.fora.perguntar({ tema: 'mundo' })).noticias.map((n) => n.titulo), ['Rápida']);
+  soltar(); await new Promise(setImmediate);
+  assert.equal((await m.fora.perguntar({ tema: 'mundo' })).noticias.length, 2); // a atrasada serve para a próxima, sem baixar de novo
+  assert.equal(m.pedidos.length, 2);
+  const preso = montar({ espera: 30 }); preso.segura = () => new Promise(() => {});
+  assert.equal(await preso.fora.perguntar({ assunto: 'nada chegou' }), null);
+});
+test('o material da IA: título, resumo do RSS, fonte e há quanto tempo, sem baixar a matéria', async () => {
+  const m = montar(); m.hora = Date.UTC(2026, 11, 23, 23, 40);
+  const resumo = '&lt;img src=&quot;x.jpg&quot;&gt;&lt;p&gt;O jogo&amp;nbsp;sai &amp;quot;em maio&amp;quot;.&lt;/p&gt; <![CDATA[<a href="https://golpe.com">leia</a>]]>';
+  FEEDS[IGN.feed] = feed(item('Jogo adiado', 'https://br.ign.com/1').replace('</item>', `<description>${resumo}</description></item>`), item('Outro', 'https://br.ign.com/2', '?'));
+  const r = await m.fora.perguntar({ tema: 'jogos' }), links = r.noticias.map((n) => n.link);
+  assert.ok(r.noticias.every((n) => !('resumo' in n))); // a tela não precisa dele
+  assert.equal(m.fora.material(links), 'Matéria 1. Fonte: IGN Brasil. Horário: há 2 horas.\nTítulo: Jogo adiado\nResumo: O jogo sai "em maio". leia\n\nMatéria 2. Fonte: IGN Brasil. Horário: sem horário informado.\nTítulo: Outro');
+  for (const ruim of [undefined, 'https://br.ign.com/1', [], ['https://golpe.com/'], [{}]]) assert.equal(m.fora.material(ruim), ''); // só o que foi para a tela
+  assert.equal(m.pedidos.length, 1); // nenhuma página de matéria
+  FEEDS[IGN.feed] = FEEDS_IGN;
+});
+test('há quanto tempo', () => {
+  const h = 3600000;
+  for (const [ms, frase] of [[0, 'agora mesmo'], [-h, 'agora mesmo'], [60000, 'há 1 minuto'], [59 * 60000, 'há 59 minutos'], [h, 'há 1 hora'], [23 * h, 'há 23 horas'], [24 * h, 'há 1 dia'], [72 * h, 'há 3 dias']]) assert.equal(haQuanto(1e12 - ms, 1e12), frase);
 });
 
 test('baixar recusa erro, redirecionamento e resposta grande demais', async () => {

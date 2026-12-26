@@ -22,7 +22,7 @@ function preparar(t, { instalada = true } = {}) {
     r.abertos.push(f);
     return f;
   };
-  r.voz = criarVoz({ python, script, iniciar, agora: () => r.hora, receber: (m) => r.recebidas.push(m), agendar: (fn, ms) => { r.esperas.push([fn, ms]); } });
+  r.voz = criarVoz({ python, script, iniciar, agora: () => r.hora, receber: (m) => r.recebidas.push(m), agendar: (fn, ms) => { r.esperas.push([fn, ms]); }, esperaFiltro: 40 });
   r.diz = async (texto) => { r.abertos.at(-1).stdout.write(texto + '\n'); await new Promise(setImmediate); };
   r.escrito = () => { let tudo = '', p; while ((p = r.abertos.at(-1).stdin.read()) !== null) tudo += p; return tudo.split('\n').filter(Boolean).map((l) => JSON.parse(l)); };
   return r;
@@ -77,6 +77,29 @@ test('entrega o que o serviço diz e ignora o resto', async (t) => {
   for (const lixo of ['um print perdido', 'null', '[]', '{"tipo":"outro"}', '{"tipo":"caiu"}']) await diz(lixo);
   await diz('{"tipo":"texto","id":1,"valor":"Ol\\u00e1."}');
   assert.deepEqual(recebidas, [{ tipo: 'pronto' }, { tipo: 'texto', id: 1, valor: 'Olá.' }]);
+});
+
+test('as matérias só vão junto de uma pergunta', (t) => {
+  const { voz, escrito } = preparar(t);
+  voz.ligar();
+  voz.mandar('pedir', 1, 'oi', 'normal', false, null, 'Matéria 1.'); voz.mandar('pedir', 2, 'oi', 'normal', false, null, ''); voz.mandar('falar', 3, 'Oi.', 'normal', true, null, 'Matéria 1.');
+  assert.deepEqual(escrito().map((m) => m.externo), ['Matéria 1.', undefined, undefined]);
+});
+test('o filtro diz se um assunto pode sair; sem resposta, não pode', async (t) => {
+  const { voz, diz, escrito, recebidas, abertos } = preparar(t);
+  assert.equal(await voz.conferir('Nvidia'), null); // desligada
+  voz.ligar();
+  const um = voz.conferir('Nvidia'), dois = voz.conferir('febre');
+  assert.deepEqual(escrito(), [{ tipo: 'conferir', id: 1, texto: 'Nvidia' }, { tipo: 'conferir', id: 2, texto: 'febre' }]);
+  await diz('{"tipo":"conferido","id":2,"motivo":"saúde"}'); await diz('{"tipo":"conferido","id":1,"motivo":null}'); await diz('{"tipo":"conferido","id":99,"motivo":null}');
+  assert.deepEqual([await um, await dois], [{ motivo: null }, { motivo: 'saúde' }]);
+  assert.deepEqual(recebidas, []); // é assunto do processo principal: não chega à tela
+  const torta = voz.conferir('x'); await diz('{"tipo":"conferido","id":3}');
+  assert.deepEqual(await torta, { motivo: 'undefined' }); // sem um "null" claro, barra
+  assert.equal(await voz.conferir('demora'), null);
+  for (const ruim of ['', ' ', undefined, ['a']]) assert.equal(await voz.conferir(ruim), null);
+  const caindo = voz.conferir('Nvidia'); abertos[0].emit('exit', 1);
+  assert.equal(await caindo, null);
 });
 
 test('se cair, avisa a tela uma vez e religa com espera crescente', async (t) => {

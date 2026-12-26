@@ -17,6 +17,8 @@
     "como está meu pc?"         mede na hora e avisa se algo está no limite
     "como está o tempo?", "vai chover?"
     "quais as notícias?", "notícias de economia", "tem notícia sobre eclipse?"   mostra as manchetes e lê as primeiras (ver noticiar.js)
+    "o que houve com a Nvidia?", "quem ganhou o jogo do Sport?"   mostra as manchetes, e a IA responde só com elas
+    "me explica essa notícia", "e a segunda?", "quem publicou?", "abre a terceira"   sobre a última lista, por 10 minutos
     "o que tenho hoje?"         o próximo compromisso; o painel "Hoje" mostra os outros
     "me lembra de ligar pro banco amanhã às 15h", "me lembra em 20 minutos de tirar o bolo", "quais meus lembretes?"
     "lembra que eu prefiro café sem açúcar", "o que você sabe sobre mim?"
@@ -167,7 +169,7 @@ async function contarSaude() {
 }
 
 // ---- Clima e notícias: quem busca é o processo principal ----
-const lerFora = () => window.ultron.noticiasClima().catch(() => null);
+const lerFora = (pediu = false) => window.ultron.noticiasClima(pediu).catch(() => null);
 async function contarFora(tipo) {
   ir('pensando');
   const d = await lerFora();
@@ -176,13 +178,21 @@ async function contarFora(tipo) {
 }
 const peDaNoticia = (n) => n.fonte + (n.quando ? `, ${quandoFoi(n.quando)}` : '');
 let perguntada = null; // as manchetes de um tema ou assunto ficam no painel até você sair da tela cheia ou pedir as principais
-async function contarNoticias(p) {
+// A última lista que você pediu, para "e a segunda?" e "abre a terceira". vista: a posição da última citada
+const CONTINUA = 10 * 60000;
+let pauta = null; // { noticias, vista, ate }
+const naPauta = () => (pauta && Date.now() < pauta.ate ? pauta.noticias.length : 0);
+async function contarNoticias(p, texto) {
   if (p.outroDia) return falar('Só tenho as notícias mais recentes.', true);
+  if (p.continua) return continuarNoticia(p, texto);
   const naBarra = pelaBarra();
-  ir('pensando', p.geral ? undefined : 'Buscando as notícias.');
-  const d = p.geral ? await lerFora() : await window.ultron.noticias(p.tema || null, p.assunto || null).catch(() => null);
-  if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
+  ir('pensando', 'Buscando as notícias.');
+  const vez = voz.vez; // o ir() acabou de trocar o número: se ele mudar de novo, você pediu outra coisa no meio
+  const d = p.geral ? await lerFora(true) : await window.ultron.noticias(p.tema || null, p.assunto || null).catch(() => null);
+  if (ult.estado !== 'pensando' || vez !== voz.vez) return;
+  if (d && d.barrou) return falarJa(noticiar.fraseDoFiltro(d.barrou));
   if (d && d.noticias.length) {
+    pauta = { noticias: d.noticias, vista: 0, ate: Date.now() + CONTINUA };
     if (naBarra) mostrarLista(noticiar.titulo(p), d.noticias.map((n) => ({ titulo: n.titulo, pe: peDaNoticia(n), abrir: () => window.ultron.abrirNoticia(n.link) })));
     else {
       if (area) fecharArea(true); // as manchetes ficam no painel, atrás da área
@@ -191,8 +201,30 @@ async function contarNoticias(p) {
       if (p.geral) escreverFora(d); else escreverNoticias();
     }
   }
+  if (p.pergunta && d && d.noticias.length) return perguntarDaNoticia(texto, d.noticias);
   // Um assunto que você citou só é falado pela voz deste PC; manchete de tema é pública e pode usar a da internet
   comoFalar(d && (d.noticias.length || p.assunto))(noticiar.fraseDasNoticias(d, p), !p.assunto, noticiar.falaDasNoticias(d, p));
+}
+
+// A IA responde só com estas manchetes, que já estão na tela
+async function perguntarDaNoticia(texto, noticias) {
+  ir('pensando', 'Lendo as notícias.');
+  const vez = comecarVoz();
+  const foi = await window.ultron.perguntarDaNoticia(vez, texto, modoDaVoz(), noticias.map((n) => n.link)).catch(() => false);
+  if (foi || vez !== voz.vez) return;
+  terminarVoz(); // sem o serviço de voz
+  falarJa('Minha IA não está ligada. As notícias estão na tela.');
+}
+// "me explica essa notícia", "e a segunda?", "quem publicou?", "abre a terceira": sobre a última lista, sem buscar de novo
+function continuarNoticia(p, texto) {
+  const total = naPauta();
+  if (!total) return falar('Peça as notícias primeiro.', true);
+  const i = p.n === null ? pauta.vista : p.n < 0 ? total - 1 : p.n - 1, n = pauta.noticias[i];
+  if (!n) return falar(total > 1 ? `São só ${total} notícias.` : 'É só uma notícia.', true);
+  pauta.vista = i;
+  if (p.continua === 'abrir') return window.ultron.abrirNoticia(n.link);
+  if (p.continua === 'quem') return falar(n.quando ? `${n.fonte}, ${quandoFoi(n.quando)}.` : `${n.fonte}.`, true);
+  return perguntarDaNoticia(p.n === null ? texto : 'Me explica esta notícia.', [n]); // só ela vai: "a segunda" confundiria a IA
 }
 
 // ---- Agenda: quem busca é o processo principal ----
@@ -499,11 +531,11 @@ function caminho(texto, t, aberta) {
   if (entenderSaude(t)) return faz(contarSaude);
   const deFora = entenderFora(t);
   if (deFora) return faz(() => contarFora(deFora));
-  const noticia = noticiar.entenderNoticia(texto, t, aberta === 'cerebro');
-  if (noticia) return faz(() => contarNoticias(noticia));
-  if (entenderAgenda(t)) return faz(contarAgenda);
+  const noticia = noticiar.entenderNoticia(texto, t, aberta === 'cerebro', naPauta() > 0);
+  if (noticia) return faz(() => contarNoticias(noticia, texto.trim()), !!noticia.continua); // "abre a terceira" depende da lista de agora: não serve para um atalho
+  if (entenderAgenda(t)) return faz(() => { pauta = null; return contarAgenda(); }); // "a segunda" passa a ser outra coisa
   const email = entenderEmail(t);
-  if (email) return faz(() => contarEmails(email), !email.tipo);
+  if (email) return faz(() => { pauta = null; return contarEmails(email); }, !email.tipo);
   const acao = entenderAcao(t, cadastro);
   if (acao && !acao.semCadastro) return faz(() => pedirAcao(acao), !acao.acao);
   if (/\b(volta|vai)\b.*\bbarra\b/.test(t)) return faz(() => window.ultron.estado('barra'));

@@ -1,12 +1,14 @@
 /*
   Clima e notícias. Só este arquivo e o agenda.js usam a internet, e o agenda.js aproveita o baixar e o guardar daqui.
 
-  O que faz: criarNoticiasClima({ cidade, latitude, longitude }) devolve três funções:
-    ler(buscar)      { clima, noticias, noticiasDe }: o painel, com uma manchete de cada site de DESTAQUES.
-                     Com buscar = false, devolve só o que já tem, sem usar a internet.
+  O que faz: criarNoticiasClima({ cidade, latitude, longitude }) devolve quatro funções:
+    ler(buscar, pediu)   { clima, noticias, noticiasDe }: o painel, com uma manchete de cada site de DESTAQUES.
+                     Com buscar = false, devolve só o que já tem, sem usar a internet. pediu: foi uma pergunta sua, e não o painel.
     perguntar(p)     { noticias, noticiasDe }: até 5 manchetes de um tema ({ tema }, da lista TEMAS) ou de um assunto
                      ({ assunto }, no Google Notícias). null se não conseguiu buscar ou se o pedido não vale.
     materia(link)    { nome, url } se o link é de uma manchete que foi para a tela; senão, null.
+    material(links)  o texto que a IA lê para responder: título, resumo do RSS, fonte e há quanto tempo saiu. Só de manchetes que
+                     foram para a tela. A página da matéria nunca é baixada.
   Em "clima": cidade, temperatura, descricao, maxima, minima, chuva (chance nas próximas 12 horas), chovendo, quando e velho.
   Em "noticias": titulo, link, fonte e quando. O que não veio fica null. noticiasDe só tem valor quando as manchetes são velhas.
   Como testar:  npm test
@@ -18,8 +20,9 @@
   - O que sai do PC? As coordenadas da cidade vão para o Open-Meteo, com duas casas (cerca de 1 km). Os sites veem o seu IP,
     como em qualquer visita. Só quando você pergunta de um assunto fora dos temas, as palavras dele vão para o Google Notícias.
   - Precisa de chave ou conta? Não.
-  - De quanto em quanto tempo busca? O painel, a cada 30 minutos, só com o Ultron à vista. Os temas e os assuntos, só quando você
-    pergunta; repetir em menos de 30 minutos usa o que já veio. Se falhar, tenta de novo depois de 1 minuto.
+  - De quanto em quanto tempo busca? O painel, a cada 30 minutos, só com o Ultron à vista. Quando você pergunta, o que tem mais de
+    5 minutos é buscado na hora. Se falhar, tenta de novo depois de 1 minuto.
+  - E se um site demorar? A resposta sai em até 3 segundos, com o que chegou. O atrasado termina sozinho e serve para a próxima.
   - E sem internet? Fica o último dado, com a hora dele. Se nunca buscou, não inventa nada.
   - Um site pode colocar código na manchete? Pode tentar, mas ela vira texto simples aqui e a tela a escreve como texto.
   - Por que esses endereços dos sites? São as seções só de notícias, abertas uma a uma em 26/12/2026. Ficaram de fora as paradas no
@@ -29,6 +32,8 @@
 */
 'use strict';
 const VALE = 30 * 60000; // ms em que um dado é considerado novo
+const FRESCO = 5 * 60000; // ms; a idade máxima do que responde a uma pergunta
+const ESPERA = 3000; // ms que uma pergunta espera pelos sites
 const RETENTAR = 60000; // ms de espera depois de uma falha
 const PRAZO = 10000; // ms para um site responder tudo
 const LIMITE = 2e6; // bytes; o maior feed usa cerca de 750 mil
@@ -113,7 +118,17 @@ const semCodigos = (t) => t.replace(/&(?:#(\d{1,8})|#x([\da-f]{1,6})|(amp|lt|gt|
   return n <= 0x10ffff ? String.fromCodePoint(n) : '';
 });
 // Texto simples: sem etiquetas, sem caracteres de controle e com tamanho máximo
-const limpar = (t) => semCodigos(t).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim().slice(0, 200);
+const limpar = (t, maximo = 200) => semCodigos(t).replace(/<[^>]*>/g, '').replace(/\s+/g, ' ').replace(/\p{C}/gu, '').trim().slice(0, maximo);
+// O resumo do RSS costuma trazer uma foto e etiquetas antes do texto, às vezes codificadas duas vezes ou cortadas no meio
+const limparResumo = (t) => limpar(semCodigos(t).replace(/<[^>]*>/g, ' ').replace(/<[^>]*$/, ''), 400);
+
+// "há 2 horas", para a IA não precisar fazer conta
+function haQuanto(quando, agora) {
+  if (quando === null) return 'sem horário informado';
+  const min = Math.max(0, Math.floor((agora - quando) / 60000)), h = Math.floor(min / 60), d = Math.floor(h / 24);
+  const conta = (n, um, varios) => `há ${n} ${n > 1 ? varios : um}`;
+  return d ? conta(d, 'dia', 'dias') : h ? conta(h, 'hora', 'horas') : min ? conta(min, 'minuto', 'minutos') : 'agora mesmo';
+}
 
 // Endereço completo, se for uma matéria do próprio site. Senão, null.
 function linkDaFonte(link, fonte) {
@@ -137,7 +152,8 @@ function lerItens(xml, fonte) {
     const quando = Date.parse(campo(item, 'pubDate'));
     const origem = fonte === GOOGLE ? limpar(item.match(/<source [^>]{0,500}>([^<]{0,200})/)?.[1] || '') : '', sobra = ` - ${origem}`;
     if (origem && titulo.endsWith(sobra)) titulo = titulo.slice(0, -sobra.length);
-    if (titulo && link && !EM_SERIE.test(titulo)) certas.push({ titulo, link, fonte: origem || fonte.nome, quando: Number.isFinite(quando) ? quando : null });
+    const resumo = fonte === GOOGLE ? '' : limparResumo(campo(item, 'description')); // no Google, o "resumo" é só o título de novo
+    if (titulo && link && !EM_SERIE.test(titulo)) certas.push({ titulo, link, fonte: origem || fonte.nome, quando: Number.isFinite(quando) ? quando : null, resumo });
     de = xml.indexOf('<item', fim);
   }
   return certas;
@@ -154,10 +170,10 @@ function entenderGoogle(xml) {
 function guardar(url, entender, { buscar, agora, vale = VALE }) {
   const g = { valor: null, quando: 0, tentou: -Infinity, andamento: null };
   const passou = (desde, prazo) => Math.abs(agora() - desde) >= prazo; // abs: o relógio do PC pode voltar
-  g.velho = () => g.valor !== null && passou(g.quando, vale);
-  g.atualizar = () => {
+  g.velho = (idade = vale) => g.valor !== null && passou(g.quando, idade);
+  g.atualizar = (idade = vale) => { // idade: a partir de quantos ms o que está guardado não serve mais
     if (g.andamento) return g.andamento;
-    if ((g.valor !== null && !g.velho()) || !passou(g.tentou, RETENTAR)) return null;
+    if ((g.valor !== null && !g.velho(idade)) || !passou(g.tentou, RETENTAR)) return null;
     g.tentou = agora();
     g.andamento = buscar(url).then((t) => { g.valor = entender(t); g.quando = agora(); })
       .catch(() => { /* fica o último dado bom; a tela mostra a hora dele */ })
@@ -167,13 +183,19 @@ function guardar(url, entender, { buscar, agora, vale = VALE }) {
   return g;
 }
 
-// buscar e agora vêm de fora só para o teste poder usar uma internet e um relógio de mentira
-function criarNoticiasClima({ cidade, latitude, longitude, buscar = baixar, agora = Date.now }) {
+// Espera todos, mas só até o prazo. Quem não chegou continua baixando.
+function noPrazo(promessas, ms) {
+  let relogio;
+  return Promise.race([Promise.all(promessas), new Promise((r) => { relogio = setTimeout(r, ms); })]).finally(() => clearTimeout(relogio));
+}
+
+// buscar, agora e espera vêm de fora só para o teste poder usar uma internet e um relógio de mentira
+function criarNoticiasClima({ cidade, latitude, longitude, buscar = baixar, agora = Date.now, espera = ESPERA }) {
   const previsao = 'https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({
     latitude: latitude.toFixed(2), longitude: longitude.toFixed(2), current: 'temperature_2m,weather_code', hourly: 'precipitation_probability',
     forecast_hours: 12, daily: 'temperature_2m_max,temperature_2m_min', forecast_days: 1, timezone: 'auto',
   });
-  const mostradas = new Map(); // link -> nome do site, de tudo que já foi para a tela
+  const mostradas = new Map(); // link -> { nome do site, noticia }, de tudo que já foi para a tela
 
   const clima = guardar(previsao, entenderClima, { buscar, agora });
   const site = (f) => guardar(f.feed, (xml) => {
@@ -186,35 +208,45 @@ function criarNoticiasClima({ cidade, latitude, longitude, buscar = baixar, agor
   for (const [feed, f] of porFeed) porFeed.set(feed, site(f));
   const sites = DESTAQUES.map((f) => porFeed.get(f.feed));
   const assuntos = new Map(); // assunto -> o que veio do Google; só na memória
-  const idade = (lidos) => { const velhos = lidos.filter((s) => s.velho()).map((s) => s.quando); return velhos.length ? Math.min(...velhos) : null; };
-  const mostrar = (noticias, nome) => { for (const n of noticias) mostradas.set(n.link, nome || n.fonte); return noticias; };
+  const idade = (lidos, prazo) => { const velhos = lidos.filter((s) => s.velho(prazo)).map((s) => s.quando); return velhos.length ? Math.min(...velhos) : null; };
+  // O resumo não vai para a tela: ela não o usa. Fica aqui, para o material()
+  const mostrar = (noticias, nome) => noticias.map((n) => { mostradas.set(n.link, { nome: nome || n.fonte, noticia: n }); const { resumo, ...resto } = n; return resto; });
+  // Para uma pergunta: os que têm até 5 minutos. Se nenhum chegou a tempo, os antigos, e a frase diz de quando são.
+  const frescos = (lidos) => { const novos = lidos.filter((g) => g.valor && !g.velho(FRESCO)); return novos.length ? novos : lidos.filter((g) => g.valor); };
 
-  async function ler(podeBuscar = true) {
-    if (podeBuscar) await Promise.all([clima, ...sites].map((g) => g.atualizar()));
+  async function ler(podeBuscar = true, pediu = false) {
+    if (podeBuscar && pediu) await noPrazo([clima.atualizar(), ...sites.map((g) => g.atualizar(FRESCO))], espera);
+    else if (podeBuscar) await Promise.all([clima, ...sites].map((g) => g.atualizar()));
+    const usados = pediu ? frescos(sites) : sites;
     return {
       clima: clima.valor && { cidade, ...clima.valor, quando: clima.quando, velho: clima.velho() },
-      noticias: mostrar(sites.flatMap((s) => (s.valor || []).slice(0, 1))), noticiasDe: idade(sites),
+      noticias: mostrar(usados.flatMap((s) => (s.valor || []).slice(0, 1))), noticiasDe: idade(usados, pediu ? FRESCO : VALE),
     };
   }
 
   async function perguntar({ tema, assunto } = {}) {
     if (typeof tema === 'string' && Object.hasOwn(TEMAS, tema)) {
-      const lidos = TEMAS[tema].map((f) => porFeed.get(f.feed));
-      await Promise.all(lidos.map((g) => g.atualizar()));
-      const cada = lidos.filter((g) => g.valor).length > 1 ? JUNTOS : NA_LISTA;
-      const noticias = lidos.flatMap((g) => (g.valor || []).slice(0, cada)).sort(maisNovas).slice(0, NA_LISTA);
-      return noticias.length ? { noticias: mostrar(noticias), noticiasDe: idade(lidos) } : null;
+      const doTema = TEMAS[tema].map((f) => porFeed.get(f.feed));
+      await noPrazo(doTema.map((g) => g.atualizar(FRESCO)), espera);
+      const lidos = frescos(doTema), cada = lidos.length > 1 ? JUNTOS : NA_LISTA;
+      const noticias = lidos.flatMap((g) => g.valor.slice(0, cada)).sort(maisNovas).slice(0, NA_LISTA);
+      return noticias.length ? { noticias: mostrar(noticias), noticiasDe: idade(lidos, FRESCO) } : null;
     }
     const procura = typeof assunto === 'string' ? limpar(assunto).slice(0, 80) : '';
     if (!procura) return null;
     const chave = procura.toLowerCase(), g = assuntos.get(chave) || guardar(buscaNoGoogle(procura), entenderGoogle, { buscar, agora });
     assuntos.delete(chave); assuntos.set(chave, g); // o último perguntado vai para o fim da fila
     if (assuntos.size > ASSUNTOS) assuntos.delete(assuntos.keys().next().value);
-    await g.atualizar();
-    return g.valor && { noticias: mostrar(g.valor, GOOGLE.nome), noticiasDe: idade([g]) }; // o link passa pelo Google antes de chegar ao site
+    await noPrazo([g.atualizar(FRESCO)], espera);
+    return g.valor && { noticias: mostrar(g.valor, GOOGLE.nome), noticiasDe: idade([g], FRESCO) }; // o link passa pelo Google antes de chegar ao site
   }
-  const materia = (link) => (mostradas.has(link) ? { nome: mostradas.get(link), url: link } : null);
-  return { ler, perguntar, materia };
+  const materia = (link) => (mostradas.has(link) ? { nome: mostradas.get(link).nome, url: link } : null);
+  // A tela manda só os links. O texto sai do que está guardado aqui, na mesma ordem e com o mesmo número da lista.
+  function material(links) {
+    const lidas = (Array.isArray(links) ? links : []).filter((l) => mostradas.has(l)).slice(0, NA_LISTA).map((l) => mostradas.get(l).noticia);
+    return lidas.map((n, i) => [`Matéria ${i + 1}. Fonte: ${n.fonte}. Horário: ${haQuanto(n.quando, agora())}.`, `Título: ${n.titulo}`, ...(n.resumo ? [`Resumo: ${n.resumo}`] : [])].join('\n')).join('\n\n');
+  }
+  return { ler, perguntar, materia, material };
 }
 
-module.exports = { TEMAS, DESTAQUES, buscaNoGoogle, entenderGoogle, criarNoticiasClima, entenderClima, entenderNoticias, baixar, guardar };
+module.exports = { TEMAS, DESTAQUES, buscaNoGoogle, entenderGoogle, criarNoticiasClima, entenderClima, entenderNoticias, haQuanto, baixar, guardar };

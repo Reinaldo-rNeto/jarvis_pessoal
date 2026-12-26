@@ -69,10 +69,11 @@ require('../../integracoes/gmail').criarGmail = () => ({ situacao: async () => (
 let abreComWindows = false; app.getLoginItemSettings = () => ({ openAtLogin: abreComWindows, executableWillLaunchAtLogin: abreComWindows }); app.setLoginItemSettings = (o) => { abreComWindows = o.openAtLogin; };
 // Voz de mentira: anota o que a tela manda, e o teste responde no lugar do Python. Começa desligada, para não mexer nos outros testes.
 // A frase pronta já ganha o primeiro som, porque o texto espera por ele; com "muda", não ganha.
-const vozFalsa = { ligada: false, muda: false, mandadas: [], responder: null };
-require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada,
-  mandar(tipo, id, texto, modo, comum, estilo) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum, estilo }); if (vozFalsa.ligada && !vozFalsa.muda && tipo === 'falar') setImmediate(receber, { tipo: 'volume', id, valor: .3 }); return vozFalsa.ligada; } }; };
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerNoticias, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, lerAjustes, trocarAjuste, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
+// filtro: o que o voz/privacidade.py diria do assunto de uma busca. null deixa sair.
+const vozFalsa = { ligada: false, filtro: null, muda: false, mandadas: [], responder: null };
+require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada, conferir: async () => ({ motivo: vozFalsa.filtro }),
+  mandar(tipo, id, texto, modo, comum, estilo, externo) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum, estilo, ...(externo && { externo }) }); if (vozFalsa.ligada && !vozFalsa.muda && tipo === 'falar') setImmediate(receber, { tipo: 'volume', id, valor: .3 }); return vozFalsa.ligada; } }; };
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerNoticias, perguntarDaNoticia, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, lerAjustes, trocarAjuste, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -234,6 +235,7 @@ app.whenReady().then(async () => {
     confere('com um tema, a coluna continua cabendo', await js("document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom<=document.querySelector('.pe').getBoundingClientRect().top"));
     await js("void pedir('tem notícia sobre eclipse?')");
     confere('notícias de um assunto, só como texto', await ate(async () => await fala() === 'Eclipse: 5 notícias na tela.', 1500) && await titulos() === 'Eclipse|4' && await js('!window.furou'), `${await fala()} ${await titulos()}`);
+    const antesDoFiltro = buscas; vozFalsa.filtro = 'saúde'; await js("void pedir('notícias sobre febre')"); confere('assunto barrado pelo filtro: avisa e não busca', await ate(async () => await fala() === 'Parece pessoal (saúde). Não busquei.', 1500) && buscas === antesDoFiltro, await fala()); vozFalsa.filtro = null;
     await js("void pedir('notícias sobre nada')"); confere('assunto sem notícia: ele diz', await ate(async () => await fala() === 'Nada sobre nada nesta semana.', 1500), await fala());
     await js("void pedir('notícias de ontem')"); confere('de outro dia: diz que só tem as recentes', await ate(async () => /mais recentes/.test(await fala()), 1500), await fala());
     await js("void pedir('quais as notícias?')"); confere('as principais voltam ao painel', await ate(async () => await titulos() === 'Notícias|4', 1500), await titulos());
@@ -428,7 +430,7 @@ app.whenReady().then(async () => {
     }
     await lapis(true);
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,panico,teclado,acao,responder,saude,noticiasClima,noticias,agenda,emails,lembretes,preferencias,correcoes,atalhos,estilo,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,ouvirSempre,chamadoErrado,ajustes,mudarAjuste,aoVoz,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,panico,teclado,acao,responder,saude,noticiasClima,noticias,perguntarDaNoticia,agenda,emails,lembretes,preferencias,correcoes,atalhos,estilo,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,ouvirSempre,chamadoErrado,ajustes,mudarAjuste,aoVoz,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.
@@ -624,6 +626,17 @@ app.whenReady().then(async () => {
       await espera(500); confere(`e cabe nela: ${nome}`, await cabe()); await foto(win, 'barra-lista-' + nome); responde({ tipo: 'acabou' });
     }
     confere('título com código entra como texto', await js('!window.furou'));
+    // Pergunta sobre notícia: a lista aparece, a IA recebe só as manchetes, e dá para continuar o assunto
+    const peloNome = async (valor) => { await doNome('chamou', { conversa: false }); await doNome('pediu', { valor, contexto: '', certo: true }); };
+    await peloNome('O que houve com a Nvidia?'); await ate(() => ultima().externo, 3000);
+    confere('pergunta livre: mostra a lista e a IA recebe as matérias', ultima().tipo === 'pedir' && ultima().texto === 'O que houve com a Nvidia?' && ultima().externo.split('Título:').length === 6 && /Fonte: Jornal\. Horário: (agora mesmo|há \d+ minutos?)\./.test(ultima().externo) && await naLista() === 5, JSON.stringify(ultima()));
+    responde({ tipo: 'texto', valor: 'Segundo o Jornal, agora mesmo, subiu.' }); responde({ tipo: 'volume', valor: .3 }); await espera(150); confere('a resposta aparece com a lista ainda na tela', await fala() === 'Segundo o Jornal, agora mesmo, subiu.' && await naLista() === 5 && await cabe(), await fala()); await foto(win, 'barra-pergunta-noticia'); responde({ tipo: 'acabou' });
+    await peloNome('E a segunda?'); await ate(() => ultima().externo, 1500); confere('"e a segunda?" manda só ela', /Eclipse 2/.test(ultima().externo) && !/Eclipse 1/.test(ultima().externo), JSON.stringify(ultima())); responde({ tipo: 'acabou' });
+    await peloNome('Quem publicou?'); confere('"quem publicou?" responde sem a IA', ultima().tipo === 'falar' && /^Jornal, \d\d:\d\d\.$/.test(ultima().texto), JSON.stringify(ultima())); responde({ tipo: 'acabou' });
+    const antesDaTerceira = abertos.length; await peloNome('Abre a terceira'); confere('"abre a terceira" abre a matéria', await ate(() => abertos.length === antesDaTerceira + 1, 1500) && abertos.at(-1).endsWith('/3'), abertos.at(-1));
+    const antesDaArea = vozFalsa.mandadas.length; confere('uma área não pergunta sobre notícias, e link de fora não vale', await perguntarDaNoticia({ sender: win.webContents, senderFrame: null }, 1, 'x', 'normal', ['https://news.google.com/rss/articles/1']) === false && await js("window.ultron.perguntarDaNoticia(1,'x','normal',['https://golpe.com/'])") === false && vozFalsa.mandadas.length === antesDaArea);
+    await js('pauta.ate = 0'); await peloNome('Me explica essa notícia'); confere('passados 10 minutos, pede a lista de novo', await fala() === 'Peça as notícias primeiro.', await fala()); responde({ tipo: 'acabou' });
+    await peloNome('quais as notícias?'); await ate(() => naLista(), 3000);
     await js("document.querySelector('#lista-fechar').click()"); confere('fechar devolve a barra', await ate(async () => ver().estado === 'barra' && await naLista() === 0, 1500));
     await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: 'quais as notícias', contexto: '', certo: true }); await ate(() => naLista(), 3000); const antesDaMateria = abertos.length;
     await js("document.querySelector('#lista-itens .noticia, #lista-itens button').click()"); confere('clicar na manchete abre a matéria e recolhe a lista', await ate(async () => abertos.length === antesDaMateria + 1 && ver().estado === 'barra' && await naLista() === 0, 2000), `${abertos.length - antesDaMateria}, ${ver().estado}`);

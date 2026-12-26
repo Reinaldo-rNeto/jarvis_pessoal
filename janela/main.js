@@ -187,9 +187,9 @@ function telaCaiu(motivo) {
 // Abre no máximo um por segundo e vira barra para não cobrir o programa. A tela recebe o nome e se deu certo, para o Ultron avisar.
 let ultimoLink = 0;
 const abrirLink = (url) => abrirFora(linkLiberado(url));
-async function abrirFora(link, daLista = false) { // daLista: manchete clicada na lista embaixo da barra
+async function abrirFora(link, daNoticia = false) { // daNoticia: manchete que já foi mostrada. Vale também na barra, pelo clique na lista ou por "abre a terceira"
   const agora = Date.now();
-  if (!link || (estado !== 'cheia' && !(daLista && estado === 'painel'))) { win.webContents.send('link', '', false); return; }
+  if (!link || (estado !== 'cheia' && !(daNoticia && estado !== 'escondido'))) { win.webContents.send('link', '', false); return; }
   if (agora - ultimoLink < 1000) return;
   ultimoLink = agora;
   try {
@@ -421,9 +421,23 @@ const medirSaude = criarSaude();
 ipcMain.handle('saude', lerSaude);
 async function lerSaude(e) { return confiavel(e) ? medirSaude() : null; }
 ipcMain.handle('noticias-clima', lerFora);
-async function lerFora(e) { return confiavel(e) ? fora.ler(estado !== 'escondido') : null; } // escondido, não usa a internet
+async function lerFora(e, pediu) { return confiavel(e) ? fora.ler(estado !== 'escondido', pediu === true) : null; } // escondido, não usa a internet. pediu: foi uma pergunta sua
 ipcMain.handle('noticias', lerNoticias); // de um tema ou de um assunto; quem confere os dois é o noticias_clima.js
-async function lerNoticias(e, tema, assunto) { return confiavel(e) && estado !== 'escondido' ? fora.perguntar({ tema, assunto }) : null; }
+// Um assunto só sai do PC depois do filtro do voz/privacidade.py. Barrou, ou o filtro não respondeu: não busca.
+async function lerNoticias(e, tema, assunto) {
+  if (!confiavel(e) || estado === 'escondido') return null;
+  if (!tema && assunto) {
+    const filtro = voz ? await voz.conferir(assunto) : null;
+    if (!filtro || filtro.motivo) return { noticias: [], noticiasDe: null, barrou: filtro ? filtro.motivo : 'sem filtro' };
+  }
+  return fora.perguntar({ tema, assunto });
+}
+ipcMain.handle('perguntar-da-noticia', perguntarDaNoticia);
+// A tela manda a pergunta e os links; o texto das matérias sai do noticias_clima.js e entra no cérebro como texto de fora
+async function perguntarDaNoticia(e, vez, texto, modo, links) {
+  const materias = confiavel(e) && fora.material(links);
+  return !!materias && !!voz?.mandar('pedir', vez, texto, modo, false, correcoes.estilo(), materias);
+}
 ipcMain.handle('agenda', lerAgenda);
 async function lerAgenda(e) { return confiavel(e) ? agenda.ler(estado !== 'escondido') : null; }
 ipcMain.handle('emails', lerEmails);
@@ -538,4 +552,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerNoticias, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, lerAjustes, trocarAjuste, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerNoticias, perguntarDaNoticia, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, lerAjustes, trocarAjuste, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
