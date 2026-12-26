@@ -20,6 +20,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import httpx
 import numpy as np
@@ -403,6 +404,107 @@ class Som(unittest.TestCase):
         v.locutor.fim()
         v.locutor.esperar()
         self.assertEqual(len(v.avisos), 1)
+
+
+class WilliamTravado(unittest.TestCase):
+    """O William não dá erro, só demora. Cada frase com "trava" fica presa até soltar()."""
+
+    def setUp(self):
+        self.preso = threading.Event()
+        self.addCleanup(self.preso.set)
+        espera = mock.patch.object(fala, "ESPERA_PRIMEIRO_SOM", .25)
+        espera.start()
+        self.addCleanup(espera.stop)
+        self.v = Vozes()
+        self.terminou = []
+
+        def william(texto):
+            self.v.pedidos.append(("william", texto))
+            if "trava" in texto:
+                self.preso.wait(20)
+                self.terminou.append(texto)
+            return tom()
+        self.v.locutor.william = william
+
+    def responder(self, *frases, esperar=True):
+        for frase in frases:
+            self.v.locutor.falar(frase, False, "normal")
+        self.v.locutor.fim()
+        if esperar:
+            self.v.locutor.esperar()
+
+    def do(self, nome):
+        return [t for n, t in self.v.pedidos if n == nome]
+
+    def test_a_resposta_inteira_sai_pelo_faber(self):
+        inicio = time.monotonic()
+        self.responder("Uma trava.", "Duas.", "Três.")
+        self.assertLess(time.monotonic() - inicio, 5)
+        self.assertEqual(self.do("faber"), ["Uma trava.", "Duas.", "Três."])
+
+    def test_o_download_atrasado_e_descartado(self):
+        self.responder("Uma trava.")
+        antes = sum(map(len, self.v.som))
+        self.preso.set()
+        limite = time.monotonic() + 5
+        while not self.terminou and time.monotonic() < limite:
+            time.sleep(.01)
+        self.v.locutor.esperar()
+        self.assertEqual(self.terminou, ["Uma trava."])
+        self.assertEqual(sum(map(len, self.v.som)), antes)
+
+    def test_o_pedido_seguinte_tenta_o_william_de_novo(self):
+        self.responder("Uma trava.")
+        self.responder("Outra.")
+        self.assertIn("Outra.", self.do("william"))
+        self.assertNotIn("Outra.", self.do("faber"))
+        self.assertEqual(self.v.avisos, [])
+
+    def test_os_presos_nao_ocupam_o_lugar_do_pedido_seguinte(self):
+        self.responder(*[f"Frase {i} trava." for i in range(fala.JUNTAS + 1)])
+        self.responder("Outra.")
+        self.assertNotIn("Outra.", self.do("faber"))
+
+    def test_duas_travadas_seguidas_bloqueiam_por_um_minuto(self):
+        self.responder("Uma trava.")
+        self.responder("Duas trava.")
+        self.responder("Três.")
+        self.assertNotIn("Três.", self.do("william"))
+        self.assertAlmostEqual(self.v.locutor.sem_william_ate - time.monotonic(), fala.PAUSA_WILLIAM, delta=10)
+        self.assertEqual(len(self.v.avisos), 1)
+
+    def test_uma_resposta_boa_no_meio_zera_a_conta(self):
+        for frase in ("Uma trava.", "Boa.", "Duas trava.", "Três."):
+            self.responder(frase)
+        self.assertIn("Três.", self.do("william"))
+        self.assertEqual(self.v.avisos, [])
+
+    def test_se_ja_comecou_a_falar_espera_o_william_como_antes(self):
+        self.responder("Uma.", "Duas trava.", esperar=False)
+        time.sleep(1)                        # bem mais que o limite do primeiro som
+        self.assertEqual(self.do("faber"), [])
+        self.preso.set()
+        self.v.locutor.esperar()
+        self.assertEqual(self.do("faber"), [])
+
+    def test_frase_pronta_nao_troca_a_voz_no_meio(self):
+        with tempfile.TemporaryDirectory() as pasta:
+            prontas = fala.Prontas(Path(pasta))
+            prontas.guardar("Pronto.", "normal", *fala.efeito(tom(), "normal"))
+            self.v.locutor.prontas = prontas
+            self.responder("Uma trava.", "Pronto.")
+        self.assertEqual(self.do("faber"), ["Uma trava.", "Pronto."])
+
+    def test_calar_durante_a_espera_nao_conta_como_travada(self):
+        with mock.patch.object(fala, "ESPERA_PRIMEIRO_SOM", 10):
+            self.v.locutor.falar("Uma trava.", False, "normal")
+            time.sleep(.1)
+            self.v.locutor.parar()
+            inicio = time.monotonic()
+            self.responder("Outra.")
+        self.assertLess(time.monotonic() - inicio, 5)
+        self.assertEqual(self.do("faber"), [])
+        self.assertEqual(self.v.locutor.travadas, 0)
 
 
 if __name__ == "__main__":

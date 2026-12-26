@@ -9,6 +9,8 @@ COMO USAR (dentro da pasta voz)
     .venv\\Scripts\\python medir.py              tudo, em cerca de 1 minuto
     .venv\\Scripts\\python medir.py --sem-ia     só as respostas prontas
     .venv\\Scripts\\python medir.py --preparado  carrega o Faber antes, como o Ultron faz ao abrir
+    .venv\\Scripts\\python medir.py --travado    finge que o William travou, para ver quanto o Faber demora a assumir
+    .venv\\Scripts\\python medir.py --chamado    do fim da sua fala em "Ultron, está aí?" até o primeiro som da resposta
 
 O QUE É CADA COLUNA, em segundos
     texto     do pedido até o texto ficar pronto (na resposta pronta é zero)
@@ -24,6 +26,8 @@ PERGUNTAS RÁPIDAS
     Guarda alguma coisa?        Não. Os números só aparecem no terminal.
     E se o William falhar?      A linha conta a espera e diz em quantas o Faber assumiu.
     Por que há "1ª vez"?        A primeira frase depois de abrir ainda carrega bibliotecas e o modelo da voz.
+    E o --chamado me ouve?      Não abre o microfone. Quem diz a frase é a voz Faber, entregue ao vigia do nome no ritmo de uma
+                                fala de verdade. O detector, o Whisper e o resto são os mesmos do uso normal.
     E o caminho até a tela?     Não entra na conta: são poucos milésimos entre os dois processos.
 """
 import statistics
@@ -31,8 +35,13 @@ import sys
 import threading
 import time
 
+import numpy as np
+from scipy.signal import resample_poly
+
 import cerebro
 import fala
+import nome
+import ouvir
 from servico import Servico
 
 ESPERA = 15  # segundos até desistir de um pedido
@@ -100,7 +109,7 @@ class Medidor:
     def pedir(self, id_, tipo, texto, comum, local):
         c = self.servico.c
         c.limpar()
-        self.servico.locutor.sem_william_ate = 0.0  # uma falha não pode fazer o Faber responder pelas próximas medidas
+        self.servico.locutor.travadas, self.servico.locutor.sem_william_ate = 0, 0.0  # uma falha não pode fazer o Faber responder pelas próximas medidas
         antes, c.so_local = c.so_local, c.so_local or local
         self.marcas, self.inicio = {}, time.perf_counter()
         self.tocou.clear()
@@ -128,8 +137,97 @@ def linha(nome, medidas):
     print(f"{nome:<32}" + "".join(f"{v:>10.2f}" for v in colunas) + f"{pior:>10.2f}")
 
 
+def travado(texto):
+    """O William de mentira do --travado: prende bem mais que o limite e só então responde."""
+    time.sleep(fala.ESPERA_PRIMEIRO_SOM + 2)
+    return np.zeros(fala.TAXA, np.float32) + .1
+
+
+class MicrofoneFalso:
+    """Entrega a frase ao vigia no ritmo de uma fala, com chiado baixo antes e depois."""
+
+    def __init__(self, som):
+        self.som, self.fim, self.aberto = som, 0.0, True
+
+    def abrir(self, receber):
+        threading.Thread(target=self.tocar, args=(receber,), daemon=True).start()
+        return self
+
+    def close(self):
+        self.aberto = False
+
+    def tocar(self, receber):
+        passo, chiado = ouvir.TAXA // 20, np.random.default_rng(1)
+        som = np.concatenate([np.zeros(2 * ouvir.TAXA), self.som, np.zeros(15 * ouvir.TAXA)]).astype(np.float32)
+        som += chiado.normal(0, .0005, len(som)).astype(np.float32)
+        comeco, fim = time.perf_counter(), 2 * ouvir.TAXA + len(self.som)
+        for i in range(0, len(som) - passo, passo):
+            if not self.aberto:
+                return
+            time.sleep(max(0, comeco + (i + passo) / ouvir.TAXA - time.perf_counter()))
+            receber(som[i:i + passo])
+            if i < fim <= i + passo:
+                self.fim = time.perf_counter()
+
+
+def uma_vez(som, resposta, escritor, detector):
+    """Um chamado do começo ao fim, com um serviço novo. Devolve as marcas e o microfone, que sabe quando a frase acabou."""
+    marcas, tocou, mic, caixa = {}, threading.Event(), MicrofoneFalso(som), fala.CaixaDeSom()
+
+    def receber(m):
+        if m["tipo"] == "pediu" and "pediu" not in marcas:
+            marcas["pediu"], marcas["texto"] = time.perf_counter(), m.get("valor", "")
+            pedido = {"tipo": "falar", "id": 1, "texto": resposta, "comum": True, "chamado": m.get("so_nome") is True}
+            threading.Thread(target=servico.receber, args=(pedido,), daemon=True).start()   # a janela responde de outro processo
+
+    def tocar(bloco):
+        marcas.setdefault("som", time.perf_counter())
+        caixa(bloco * 0)
+        tocou.set()
+
+    def criar_vigia(avisar, **o):
+        return nome.Vigia(avisar, abrir=mic.abrir, detector=detector, tela_cheia=lambda: False, **{**o, "escritor": escritor})
+    servico = Servico(cerebro.montar_cerebro(), receber, tocar=tocar, criar_vigia=criar_vigia,
+                      criar_locutor=lambda **o: fala.Locutor(prontas=fala.Prontas(), **o))
+    servico.receber({"tipo": "vigiar", "id": 0, "ligado": True})
+    tocou.wait(12)
+    servico.vigia.desligar()
+    servico.locutor.parar()
+    servico.locutor.esperar()
+    return marcas, mic
+
+
+def chamar(frase, resposta, vezes=4):
+    """Mede do fim da frase até o primeiro som. Faz o papel da janela: ao receber o pedido, manda a resposta pronta."""
+    som = resample_poly(fala.voz_faber(frase), 2, 3)   # de 24 para 16 mil amostras
+    com_voz = np.flatnonzero(np.abs(som) > .024 * np.abs(som).max())
+    som, medidas = som[:com_voz[-1]], []                # sem o silêncio do fim, que não é fala
+    escritor, detector = ouvir.Escritor(), nome.criar_detector()
+    escritor.preparar()
+    for vez in range(vezes):
+        marcas, mic = uma_vez(som, resposta, escritor, detector)
+        if "som" not in marcas:
+            print(f"  {frase} vez {vez + 1}: sem resposta ({marcas.get('texto', 'não ouviu o nome')})")
+            continue
+        medidas.append((marcas["pediu"] - mic.fim, marcas["som"] - marcas["pediu"], marcas["som"] - mic.fim))
+        print(f"  {frase} vez {vez + 1}: entendeu \"{marcas['texto']}\" em {medidas[-1][0]:.2f} s, som em {medidas[-1][2]:.2f} s")
+    if medidas:
+        ate_entender, ate_soar, total = (statistics.median(c) for c in zip(*medidas))
+        print(f"{frase:<20} mediana: {total:.2f} s = {ouvir.SILENCIO:.2f} s de silêncio que encerra a fala + "
+              f"{ate_entender - ouvir.SILENCIO:.2f} s para entender + {ate_soar:.2f} s até o som. Pior: {max(m[2] for m in medidas):.2f} s\n")
+
+
 def main():
     sys.stdout.reconfigure(encoding="utf-8")
+    if "--chamado" in sys.argv:
+        prontas = fala.Prontas()
+        prontas.preparar()   # as frases do chamado já ficam em disco, como depois de o Ultron abrir
+        fala.aquecer()
+        chamar("Ultron, está aí?", "Estou aqui.")
+        chamar("Ultron.", "Oi?", 3)
+        return
+    if "--travado" in sys.argv:
+        fala.voz_william = travado
     if "--preparado" in sys.argv:
         inicio = time.perf_counter()
         fala.aquecer()

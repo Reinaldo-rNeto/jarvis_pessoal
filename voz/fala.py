@@ -23,6 +23,9 @@ PERGUNTAS RÁPIDAS
                                 de pasta, site ou rotina saem só pelo Faber.
     E se o Faber faltar?        A frase sensível fica só na tela. Nunca vai para o William.
     E sem internet?             O Faber assume, e o William só é tentado de novo depois de 1 minuto.
+    E se o William demorar?     Passou de ESPERA_PRIMEIRO_SOM sem o primeiro som, a resposta inteira sai pelo Faber e o que o
+                                William mandar depois é jogado fora. O pedido seguinte tenta o William de novo. Só depois de
+                                2 demoras seguidas ele fica 1 minuto de fora. Se ele já começou a falar, a resposta espera.
     Onde mudo as pausas?        Em PAUSA_CURTA e PAUSA, em segundos. Maior = mais silêncio.
     Grava o que ele fala?       Só as frases fixas de FIXAS, na pasta prontas (fora do git). O resto fica na memória, a menos que você
                                 use --salvar. Frase com dado seu não está na lista, então nunca é guardada.
@@ -46,7 +49,7 @@ import re
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from functools import lru_cache
 from math import gcd
 from pathlib import Path
@@ -69,6 +72,8 @@ ESPERA_WILLIAM = 8           # segundos até desistir da internet
 REFORCO_WILLIAM = 1.6        # segundos até pedir a mesma frase de novo: o normal é 1,3, mas às vezes o servidor prende
 TENTATIVAS = 3               # quantas vezes pedir a mesma frase, no máximo
 JUNTAS = 3                   # quantas frases baixar ao mesmo tempo
+ESPERA_PRIMEIRO_SOM = 2.5    # segundos, do pedido até o William entregar a primeira frase. Passou, a resposta é do Faber
+TRAVADAS = 2                 # quantas respostas seguidas podem passar desse limite antes da pausa
 PAUSA_WILLIAM = 60           # segundos sem tentar o William depois de uma falha
 WILLIAM = "en-AU-WilliamMultilingualNeural"
 FABER = Path(__file__).resolve().parent / "vozes" / "pt_BR-faber-medium.onnx"
@@ -92,7 +97,8 @@ PRONUNCIA = {"Reynas": "Rêinas", "Steam": "Istíme"}
 # Têm de ser iguais às da janela, letra por letra: um teste compara.
 FIXAS = ("Estou aqui.", "Ouvindo.", "Modo bruto ativado.", "Modo normal. Voltei.", "Já estou no modo bruto.",
          "Já estou no modo normal.", "Instabilidade no máximo.", "Totalmente calmo.", "As notícias estão na tela.",
-         "Pronto.", "Som desligado.", "Pesquisa aberta.", "Aba nova aberta.")
+         "Pronto.", "Som desligado.", "Pesquisa aberta.", "Aba nova aberta.",
+         "Oi?", "Sempre aqui.", "Pode falar.", "Fala.", "Ainda aqui.")   # estas respondem ao chamado (janela/tela/chamar.js)
 
 # Avisos que respondem ao pedido e por isso são falados. Os outros são técnicos e ficam só na tela.
 AVISOS_FALADOS = {cerebro.NADA_FEITO, cerebro.ACAO_DESCARTADA, cerebro.AVISOS["ollama"], cerebro.AVISOS["sem_modelo"]}
@@ -370,46 +376,76 @@ class Locutor:
         self.acabou = acabou         # chamada quando a resposta inteira terminou de tocar
         self.tocar = tocar or CaixaDeSom()
         self.vez = 0                 # muda a cada parar(): o que é da vez antiga é jogado fora
+        self.resposta = 0            # muda a cada resposta: a voz não troca no meio de uma
+        self.no_faber = None         # a resposta que o William demorou a começar: ela sai inteira pelo Faber
+        self.travadas = 0            # respostas seguidas em que isso aconteceu
         self.sem_william_ate = 0.0
         self.frases, self.sons = queue.Queue(), queue.Queue()
-        self.downloads = ThreadPoolExecutor(JUNTAS)
+        self.downloads, self.trocando = ThreadPoolExecutor(JUNTAS), threading.Lock()
         for trabalho in (self._gerar, self._tocar):
             threading.Thread(target=trabalho, daemon=True).start()
 
+    def _sem_william(self, resposta):
+        return resposta == self.no_faber or time.monotonic() < self.sem_william_ate
+
     def falar(self, frase, sigiloso, modo):
-        vez, download = self.vez, None
+        vez, resposta, download = self.vez, self.resposta, None
         pronta = self.prontas.ler(frase, modo) if self.prontas and not sigiloso else None
-        if pronta is None and not sigiloso and time.monotonic() >= self.sem_william_ate:   # frase sigilosa nunca chega no William
-            download = self.downloads.submit(self._baixar, vez, frase)
-        self.frases.put((vez, frase, download, modo, pronta))
+        if pronta is None and not sigiloso and not self._sem_william(resposta):   # frase sigilosa nunca chega no William
+            with self.trocando:
+                download = self.downloads.submit(self._baixar, vez, resposta, frase)
+        self.frases.put((vez, resposta, time.monotonic(), frase, download, modo, pronta))
 
     def fim(self):
         """Acabou a resposta: deixa o eco da última frase terminar."""
-        self.frases.put((self.vez, None, None, "normal", None))
+        self.frases.put((self.vez, self.resposta, 0.0, None, None, "normal", None))
+        self.resposta += 1
 
     def parar(self):
         self.vez += 1
+        self.resposta += 1
 
     def esperar(self):
         self.frases.join()
         self.sons.join()
 
-    def _baixar(self, vez, frase):
+    def _baixar(self, vez, resposta, frase):
         """Roda à parte. Se mandaram calar ou o William falhou enquanto esperava na fila, a frase nem é enviada."""
-        if vez != self.vez or time.monotonic() < self.sem_william_ate:
+        if vez != self.vez or self._sem_william(resposta):
             return None
         return self.william(pronunciar(frase))
 
-    def _voz(self, frase, download):
-        """O som da frase ou None. Sem download, a frase é do Faber."""
-        if download and time.monotonic() >= self.sem_william_ate:
-            try:
-                som = download.result()
-                if som is not None:
-                    return som
-            except Exception:
-                self.sem_william_ate = time.monotonic() + PAUSA_WILLIAM
-                self.avisar("A voz William não respondeu. Vou usar o Faber.")
+    def _travou(self, resposta):
+        """O William não começou a tempo. O que ele mandar depois não é lido por ninguém."""
+        self.no_faber = resposta
+        self.travadas += 1
+        with self.trocando:          # os downloads presos ficam na fila velha, sem ocupar o lugar do próximo pedido
+            self.downloads.shutdown(wait=False)
+            self.downloads = ThreadPoolExecutor(JUNTAS)
+        if self.travadas >= TRAVADAS:
+            self.travadas = 0
+            self.sem_william_ate = time.monotonic() + PAUSA_WILLIAM
+            self.avisar("A voz William está demorando. Vou usar o Faber por 1 minuto.")
+
+    def _voz(self, vez, resposta, pedida, frase, download, comecou):
+        """O som da frase ou None. Sem download, a frase é do Faber. comecou: esta resposta já tem som saindo."""
+        if download and not self._sem_william(resposta):
+            limite = float("inf") if comecou else pedida + ESPERA_PRIMEIRO_SOM
+            while not download.done() and vez == self.vez and time.monotonic() < limite:
+                wait([download], timeout=max(0, min(.05, limite - time.monotonic())))   # curto, para calar na hora
+            if vez != self.vez:
+                return None
+            if not download.done():
+                self._travou(resposta)
+            else:
+                try:
+                    som = download.result()
+                    if som is not None:
+                        self.travadas = 0
+                        return som
+                except Exception:
+                    self.sem_william_ate = time.monotonic() + PAUSA_WILLIAM
+                    self.avisar("A voz William não respondeu. Vou usar o Faber.")
         try:
             return self.faber(pronunciar(frase))
         except Exception:
@@ -418,8 +454,9 @@ class Locutor:
 
     def _gerar(self):
         vez_do_eco, eco = 0, np.zeros(0, np.float32)
+        com_som = None               # a última resposta que já mandou som para a caixa
         while True:
-            vez, frase, download, modo, pronta = self.frases.get()
+            vez, resposta, pedida, frase, download, modo, pronta = self.frases.get()
             try:
                 if vez != vez_do_eco:
                     vez_do_eco, eco = vez, eco[:0]
@@ -430,8 +467,8 @@ class Locutor:
                     self.sons.put((vez, None))
                     eco = eco[:0]
                     continue
-                if pronta is None:
-                    voz = self._voz(frase, download)
+                if pronta is None or resposta == self.no_faber:   # a frase pronta é do William: não entra no meio do Faber
+                    voz = self._voz(vez, resposta, pedida, frase, download, resposta == com_som)
                     if voz is None:
                         continue
                     pronta = efeito(voz, modo)
@@ -439,6 +476,7 @@ class Locutor:
                 som[:len(eco)] += eco[:len(som)]   # o eco da frase anterior termina por cima desta
                 corte = tamanho + int((PAUSA_CURTA if len(frase) < 18 else PAUSA) * TAXA)
                 self.sons.put((vez, som[:corte]))
+                com_som = resposta
                 eco = som[corte:]
             except Exception as e:
                 self.avisar(f"Não consegui falar esta frase ({type(e).__name__}).")
