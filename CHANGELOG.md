@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.2.1 (26/12/2026)
+
+### Corrigido
+- Chamado pelo nome, a resposta longa sobre uma notícia aparecia cortada na barra. Agora ela aparece inteira em cima da lista.
+
+### Mudou
+- Demonstração do README refeita, com o chamado pelo nome, as notícias e as abas do Chrome.
+
 ## 1.2.0 (26/12/2026)
 
 ### Novo
