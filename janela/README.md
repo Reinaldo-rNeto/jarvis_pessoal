@@ -92,11 +92,14 @@ O download completo passa de 3 GB, quase tudo da voz. Para instalar só a janela
 
 Para remover, use o `desinstalar.bat`: ele pergunta antes e só apaga os seus dados se você escrever APAGAR.
 
-Para cadastrar seus programas, copie o modelo na pasta `janela`, edite os caminhos e abra o Ultron de novo:
+Para cadastrar seus programas, na pasta `janela`: copie o modelo e dê dois cliques em `cadastrar.bat`. Ele acha o que está instalado, mostra a lista e pergunta o que incluir. Depois, abra o Ultron de novo:
 
 ```powershell
 Copy-Item config.exemplo.json config.json
+.\cadastrar.bat
 ```
+
+Pastas, sites e rotinas entram à mão, no `config.json`.
 
 > [!IMPORTANT]
 > Ele começa no **modo simulado**. Para valer de verdade, troque para `"modoReal": true` no `config.json`, sem aspas no `true`.
@@ -107,6 +110,9 @@ Copy-Item config.exemplo.json config.json
 |---|---|
 | Mostrar ou esconder | `Ctrl+Alt+U`, ou clique no ícone perto do relógio |
 | Abrir algo cadastrado | "abre o spotify" |
+| Abrir abas no Chrome | "abre uma aba do youtube", "abre as abas do gmail e do github", "nova aba", "abre globo ponto com" |
+| Pesquisar | "pesquisa receita de bolo", "pesquisa lo-fi no youtube", "procura farmácia no maps" |
+| Digitar no Chrome | clico no campo e digo "digita bom dia, pessoal"; com "e aperta enter" no fim, ele pede o meu ok |
 | Fechar um programa | "fecha o spotify", e confirmo |
 | Mexer no som | "volume em 40", "aumenta o volume", "tira o som" |
 | Controlar a música | "pausa", "próxima música" |
@@ -144,6 +150,7 @@ Na tela cheia, `C`, `E` e `D` abrem segundo cérebro, escritório e dashboard. `
 ## Segurança
 
 - **Lista fechada.** Só roda o que está em `acoes.js`. O pedido leva o nome de algo já cadastrado, nunca um caminho ou comando.
+- **No Chrome, só o que você pede.** Abrir aba, pesquisar e digitar não estão na lista da IA: um texto de fora não consegue usá-los. Endereço novo só em `https`. Ele digita só com o Chrome na frente, para se outra janela aparecer, e o Enter sempre pede o seu ok. Não digita em senha por conta própria, mas escreve no campo em que o cursor estiver: confira antes.
 - **Tela sem poder.** Ela roda isolada e só pede. As áreas nem isso conseguem.
 - **Telas sem internet.** As páginas não acessam rede, microfone nem câmera e não baixam arquivos. Para fora, só abrem nota no Obsidian, página do GitHub e a matéria de uma manchete.
 - **Uma exceção, fora das telas.** Para o clima, as notícias, a agenda e os e-mails, o processo principal consulta três sites e, se você ligar a agenda ou o Gmail, o Google. O Open-Meteo recebe as coordenadas da cidade, e ele, o Tecnoblog e o IGN Brasil veem o seu IP. Seus pedidos, notas e medidas do PC não saem.
@@ -324,7 +331,13 @@ Ele faz o mesmo que clicar no X, então o programa pode perguntar se você quer 
 <details>
 <summary><b>Por que não abre um aplicativo da Microsoft Store?</b></summary>
 <br>
-O cadastro só aceita arquivos <code>.exe</code>.
+Agora abre. Rode o <code>cadastrar.bat</code>: ele descobre o código do aplicativo e o põe no <code>config.json</code>, no campo <code>aplicativo</code>. Para fechar, alguns não funcionam, como a Calculadora, porque o Windows os desenha dentro de outra janela.
+</details>
+
+<details>
+<summary><b>Ele digitou no lugar errado, ou não digitou. Por quê?</b></summary>
+<br>
+Ele escreve no campo do Chrome em que o cursor está. Clique no campo primeiro e depois peça, de preferência pela voz: assim o Chrome continua na frente. Com várias janelas do Chrome, vale a última que você usou. Se o Windows não deixar trazer o Chrome para a frente, ele avisa e não digita nada.
 </details>
 
 <details>
@@ -354,6 +367,7 @@ janela/
 ├── main.js          janela, atalhos, bandeja e bloqueios
 ├── preload.js       a ponte entre a tela e o processo principal
 ├── acoes.js         lista de ações, rotinas, confirmação e trava
+├── cadastrar.js     acha os programas instalados e os põe no config.json
 ├── executores.js    o que mexe de verdade no PC
 ├── saude.js         mede processador, memória, placa de vídeo e disco
 ├── noticias_clima.js  busca o clima e as manchetes

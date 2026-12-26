@@ -1,5 +1,13 @@
 # Mudanças
 
+## 1.1.0 (em andamento)
+
+### Novo
+- Chrome: abrir uma ou várias abas, pesquisar no Google, no YouTube e no Maps, e digitar no campo em que o cursor está. Com Enter, pede o ok.
+- `cadastrar.bat`: acha os programas instalados e os cadastra, com a sua escolha.
+- Aplicativos da Microsoft Store, como o Claude, já podem ser abertos.
+- Sites do cadastro abrem no Chrome, se ele estiver cadastrado.
+
 ## 1.0.0 (25/12/2026)
 
 Primeira versão completa do Ultron.
