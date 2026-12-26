@@ -10,6 +10,7 @@
   - Por que "comum"? Marca a frase que pode usar a voz da internet. Sem a marca, só o Faber, neste PC. É o caso da
     agenda, dos lembretes e das preferências. O voz/servico.py ainda confere a frase antes.
   - E sem a voz instalada? Tudo aparece só escrito, como antes.
+  - Por que o texto espera um pouco? Para sair junto com a voz, com limite de 1,5 s (ver segurar.js). Até lá, o estado é "preparando".
   - Como falo com ele? Clique no microfone, espere o "Pode falar." e fale. Ele percebe o fim; outro clique também encerra.
   - Como desisto? Esc, esconder a janela, o pânico ou um pedido escrito: o microfone fecha e o som é jogado fora.
   - E o que falei vai para onde? Vira texto neste PC (voz/ouvir.py) e segue como um pedido escrito. Se ele não tiver certeza,
@@ -28,6 +29,9 @@ const NAO_SEI = 'Ainda não sei fazer isso. Entendo de abrir o que está cadastr
 const voz = { pronta: false, ativa: false, vez: 0, texto: '', desde: 0, mic: '', ouvido: '', corrigindo: null, sempre: false, conversa: false, contexto: '' }; // sempre: "Ouvindo sempre" ligado. conversa: o último pedido veio pelo nome. contexto: o que você disse antes de chamar. ouvido: o último pedido falado. corrigindo: { texto, campo }, com o lápis em uso. ativa: há resposta chegando, voz tocando ou microfone em uso. mic: '', 'abrindo', 'aberto' ou 'lendo'
 const modoDaVoz = () => (ult.bruto ? 'bruto' : 'normal');
 
+// O texto que espera a voz. Só troca o estado e a frase: o ir() já arrumou o resto ao entrar em "preparando", e aqui cancelaria o sumiço marcado da barra.
+const seguro = segurar.criar({ mostrar: (texto) => { voz.desde = Date.now(); ult.estado = 'falando'; dizer(NOMES.falando, texto); } });
+
 function comecarVoz() { voz.vez++; voz.ativa = true; voz.texto = ''; voz.desde = Date.now(); ult.voz = 0; return voz.vez; }
 function terminarVoz() { voz.ativa = false; ult.voz = null; microfone(''); }
 
@@ -43,14 +47,16 @@ function calarVoz() {
 function interromper() {
   if (!voz.ativa) return;
   calarVoz();
-  if (['pensando', 'ouvindo'].includes(ult.estado)) ir('dormindo'); else if (ult.estado === 'falando') descansar($('#txt').textContent);
+  if (['pensando', 'preparando', 'ouvindo'].includes(ult.estado)) ir('dormindo'); else if (ult.estado === 'falando') descansar($('#txt').textContent);
 }
 
-// Fala uma frase da própria tela. Interrompe o que estava sendo falado.
+// Fala uma frase da própria tela. Interrompe o que estava sendo falado. Devolve se havia voz para isso.
 function dizerEmVoz(texto, comum) {
   calarVoz();
   voz.desde = Date.now();
-  if (voz.pronta && janela !== 'escondido') window.ultron.falar(comecarVoz(), texto, modoDaVoz(), comum);
+  if (!voz.pronta || janela === 'escondido') return false;
+  window.ultron.falar(comecarVoz(), texto, modoDaVoz(), comum);
+  return true;
 }
 
 // ---- Microfone ----
@@ -72,7 +78,7 @@ async function cliqueNoMicrofone() {
   const foi = await window.ultron.ouvir(vez).catch(() => false);
   if (foi || vez !== voz.vez) return;
   terminarVoz();
-  falar('Minha voz e meu ouvido não estão ligados. A instalação está no README.');
+  falarJa('Minha voz e meu ouvido não estão ligados. A instalação está no README.');
 }
 
 // ---- "Ouvindo sempre": o processo principal liga e desliga; aqui só aparece ----
@@ -187,7 +193,7 @@ async function refazer(texto, troca) {
   // Palavra pequena ou dado sensível: vale para este pedido, mas não é guardado
   if (troca && corrigir.aprendivel(troca.de, troca.para) && !preferir.ehSensivel(troca.de) && !preferir.ehSensivel(troca.para)) {
     const r = await window.ultron.acao('guardar_correcao', { de: troca.de, para: troca.para }).catch(() => null);
-    if (!r || r.resultado !== 'feita') { campoDoPedido().value = texto; return falar('Não aprendi. Aperte Enter para refazer.'); }
+    if (!r || r.resultado !== 'feita') { campoDoPedido().value = texto; return falarJa('Não aprendi. Aperte Enter para refazer.'); }
     mostrarPreferencias();
   }
   mostrarNoCampo(texto);
@@ -214,13 +220,18 @@ async function perguntarAoCerebro(texto) {
   const foi = await window.ultron.perguntar(vez, texto, modoDaVoz()).catch(() => false);
   if (foi || vez !== voz.vez) return;
   terminarVoz(); // sem o serviço de voz
-  falar(NAO_SEI);
+  falarJa(NAO_SEI);
 }
 
-function mostrarResposta(mais) {
+// Antes do primeiro som, o que chega fica seguro. Depois, aparece direto. ja: um erro, que não espera a voz.
+function mostrarResposta(mais, ja = false) {
   if (!voz.texto.trim()) voz.desde = Date.now();
   voz.texto += mais;
-  if (voz.texto.trim()) ir('falando', voz.texto.trim());
+  const texto = voz.texto.trim();
+  if (!texto) return;
+  if (ja || ult.estado === 'falando') return ir('falando', texto);
+  if (!seguro.ativo()) ir('preparando');
+  seguro.guardar(texto);
 }
 
 window.ultron.aoVoz((m) => {
@@ -241,21 +252,21 @@ window.ultron.aoVoz((m) => {
   if (m.tipo === 'caiu') {
     voz.pronta = false;
     if (!voz.ativa) return;
-    terminarVoz(); voz.vez++;
-    if (['pensando', 'ouvindo'].includes(ult.estado)) falar('Perdi o fio. Peça de novo daqui a pouco.'); else if (ult.estado === 'falando') descansar(voz.texto);
+    terminarVoz(); voz.vez++; seguro.soltar();
+    if (['pensando', 'ouvindo'].includes(ult.estado)) falarJa('Perdi o fio. Peça de novo daqui a pouco.'); else if (ult.estado === 'falando') descansar($('#txt').textContent);
     return;
   }
   if (m.id !== voz.vez) return;
-  if (m.tipo === 'origem') voz.texto = ''; // a nuvem caiu no meio e o modelo do PC recomeçou
+  if (m.tipo === 'origem') { voz.texto = ''; if (seguro.ativo()) { seguro.desistir(); ult.estado = 'pensando'; } } // a nuvem caiu no meio e o modelo do PC recomeçou
   else if (m.tipo === 'texto') mostrarResposta(m.valor);
-  else if (m.tipo === 'volume') { if (voz.ativa) ult.voz = m.valor; }
+  else if (m.tipo === 'volume') { if (voz.ativa) { ult.voz = m.valor; seguro.soltar(); } } // o primeiro volume é o primeiro som
   else if (m.tipo === 'ouvindo') { if (voz.ativa) mostrarEscuta('aberto', 'ouvindo', FRASES[modoDaVoz()].ouvindo); }
   else if (m.tipo === 'transcrevendo') { if (voz.ativa) mostrarEscuta('lendo', 'pensando', 'Entendendo o que você disse.'); }
   else if (m.tipo === 'ouvi') { if (voz.ativa) ouviu(m); }
-  else if (m.tipo === 'aviso') { if (m.falado) mostrarResposta((voz.texto.trim() ? ' ' : '') + m.valor); else if (ult.estado === 'pensando') dizer(NOMES.pensando, m.valor); }
+  else if (m.tipo === 'aviso') { if (m.falado) mostrarResposta((voz.texto.trim() ? ' ' : '') + m.valor, true); else if (ult.estado === 'pensando') dizer(NOMES.pensando, m.valor); }
   else if (m.tipo === 'acao') fazerDoCerebro(m.valor);
   else if (m.tipo === 'acabou' && voz.ativa) {
-    terminarVoz();
+    terminarVoz(); seguro.soltar(); // sem som nenhum, o texto ainda esperava
     if (ult.estado === 'falando') descansar($('#txt').textContent); else if (ult.estado === 'pensando') ir('dormindo');
   }
 });

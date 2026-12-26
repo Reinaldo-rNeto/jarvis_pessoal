@@ -89,7 +89,7 @@ async function escreverAjustes() {
 async function mudarAjuste(nome, valor) {
   const r = await window.ultron.mudarAjuste(nome, valor).catch(() => null);
   if (r && r.ok && nome === 'leve') vestirLeve(valor);
-  falar(r ? r.texto : 'Não consegui mudar isso.');
+  comoFalar(r && r.ok)(r ? r.texto : 'Não consegui mudar isso.');
   if (!document.querySelector('#ajustes').hidden) escreverAjustes();
 }
 function vestirLeve(sim) { ult.leve = sim; document.documentElement.classList.toggle('leve', sim); medir(); }

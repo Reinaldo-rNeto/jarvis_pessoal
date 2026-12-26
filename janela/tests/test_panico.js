@@ -64,7 +64,7 @@ test('a leitura de e-mails é largada no meio, e a próxima funciona', async () 
 function silencioNaTela({ gestos = true, ativa = false, pendente = null } = {}) {
   let receber; const feitos = [];
   const tela = vm.createContext({ window: { ultron: { aoVoz: (fn) => { receber = fn; } } }, AREAS: { gestos: { pronta: gestos } }, manda: (...m) => feitos.push(m.join()), ir: (e) => feitos.push(e), pendente });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'tela', 'conversa.js'), 'utf8') + `\nvoz.ativa = ${ativa};`, tela);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'tela', 'segurar.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'tela', 'conversa.js'), 'utf8') + `\nvoz.ativa = ${ativa};`, tela);
   receber({ tipo: 'silencio' });
   return feitos;
 }

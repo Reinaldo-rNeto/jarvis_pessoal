@@ -43,7 +43,7 @@ test('a tela só reabre se não parou agora há pouco', () => {
 function naTela(mensagem, pronta) {
   let receber; const feitos = [];
   const tela = vm.createContext({ window: { ultron: { aoVoz: (fn) => { receber = fn; } } }, AREAS: { gestos: { pronta } }, manda: (...m) => feitos.push(m.join()), ir: (e) => feitos.push(e), pendente: null });
-  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'tela', 'conversa.js'), 'utf8') + '\nvoz.ativa = true;', tela);
+  vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'tela', 'segurar.js'), 'utf8') + fs.readFileSync(path.join(__dirname, '..', 'tela', 'conversa.js'), 'utf8') + '\nvoz.ativa = true;', tela);
   receber(mensagem);
   return feitos;
 }

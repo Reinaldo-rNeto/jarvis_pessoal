@@ -19,7 +19,7 @@ const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches; // Windows
 const ult = { estado: 'dormindo', mini: true, busca: false, canto: false, bruto: false, leve: false, dose: 1.7, voz: null }; // canto: encolhido, com uma área aberta. voz: volume da fala, de 0 a 1, ou null sem voz
 // agitação, velocidade, brilho e cores próprias (só quando fogem do azul e roxo)
 const ES = {
-  dormindo: [.03, .16, .42], ouvindo: [.12, .5, .95], pensando: [.2, 1.8, 1.05], falando: [.16, .75, 1.15],
+  dormindo: [.03, .16, .42], ouvindo: [.12, .5, .95], pensando: [.2, 1.8, 1.05], preparando: [.2, 1.8, 1.05], falando: [.16, .75, 1.15],
   confirmar: [.07, .35, 1.05, [1, .68, .22], [1, .5, .14]], mudo: [.02, .05, .42, [.5, .51, .56], [.42, .43, .48]],
 };
 const CORES = { normal: [[.36, .6, 1], [.4, .22, 1]], bruto: [[1, .3, .16], [.92, .015, .05]] };
@@ -109,13 +109,13 @@ new ResizeObserver(medir).observe(cv);
 addEventListener('resize', medir);
 
 // ---- Instabilidade: pulso duplo com intervalo irregular e falhas curtas, sorteadas ----
-const INST = { dormindo: .45, ouvindo: .8, pensando: 1.35, falando: 1, confirmar: .55, mudo: .12 };
+const INST = { dormindo: .45, ouvindo: .8, pensando: 1.35, preparando: 1.35, falando: 1, confirmar: .55, mudo: .12 };
 let ins = .3, bat = 0, prox = .6, choque = 0, falha = 0, proxF = 4, pulso = 0, onda = 1;
 function viver(dt) {
   ins += (INST[ult.estado] * ult.dose / .6 * .62 * (ult.bruto ? 1.3 : 1) - ins) * Math.min(1, dt * 2.5);
   if (calmo) ins = Math.min(ins, .15);
   bat += dt;
-  if (bat > prox) { bat = 0; prox = (ult.estado === 'pensando' ? .62 : ult.estado === 'dormindo' ? 2 : 1.15) * (.8 + Math.random() * .5) / (1 + Math.max(0, ins - .6) * .35); }
+  if (bat > prox) { bat = 0; prox = (['pensando', 'preparando'].includes(ult.estado) ? .62 : ult.estado === 'dormindo' ? 2 : 1.15) * (.8 + Math.random() * .5) / (1 + Math.max(0, ins - .6) * .35); }
   const go = (x, l) => Math.exp(-x * x / l), alvoP = go(bat - .09, .004) + .55 * go(bat - .31, .006);
   pulso += (alvoP - pulso) * Math.min(1, dt * 22);
   proxF -= dt;

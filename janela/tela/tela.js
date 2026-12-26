@@ -53,10 +53,10 @@ const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 const guardado = (k) => { try { return localStorage.getItem(k); } catch { return null; } };
 const gravar = (k, v) => { try { localStorage.setItem(k, v); } catch { /* segue sem guardar */ } };
 
-const NOMES = { dormindo: 'Dormindo', ouvindo: 'Ouvindo', pensando: 'Pensando', falando: 'Falando', confirmar: 'Precisa do seu ok', mudo: 'Microfone desligado' };
+const NOMES = { dormindo: 'Dormindo', ouvindo: 'Ouvindo', pensando: 'Pensando', preparando: 'Preparando', falando: 'Falando', confirmar: 'Precisa do seu ok', mudo: 'Microfone desligado' };
 const FRASES = {
-  normal: { dormindo: 'Estou aqui. Escreva quando precisar.', ouvindo: 'Pode falar.', pensando: 'Um instante.', falando: 'Pronto.', confirmar: 'Preciso da sua confirmação.', mudo: 'Não estou ouvindo.' },
-  bruto: { dormindo: 'Estou aqui.', ouvindo: 'Fala.', pensando: 'Um segundo.', falando: 'Feito.', confirmar: 'Preciso da sua confirmação.', mudo: 'Não estou ouvindo.' },
+  normal: { dormindo: 'Estou aqui. Escreva quando precisar.', ouvindo: 'Pode falar.', pensando: 'Um instante.', preparando: 'Um instante.', falando: 'Pronto.', confirmar: 'Preciso da sua confirmação.', mudo: 'Não estou ouvindo.' },
+  bruto: { dormindo: 'Estou aqui.', ouvindo: 'Fala.', pensando: 'Um segundo.', preparando: 'Um segundo.', falando: 'Feito.', confirmar: 'Preciso da sua confirmação.', mudo: 'Não estou ouvindo.' },
 };
 let cadastro = []; // nomes e apelidos do que está no config.json, sem os caminhos
 let rotinas = []; // { id, nome, frases } de cada rotina, sem os passos
@@ -68,10 +68,10 @@ function dizer(titulo, texto) { $('#est').textContent = titulo; $('#txt').textCo
 
 // Troca o estado: cor, núcleo e frase. Depois de falar, volta a dormir sozinho.
 function ir(estado, texto, aviso = null) {
-  clearTimeout(calar); clearTimeout(sumir);
+  clearTimeout(calar); clearTimeout(sumir); seguro.desistir();
   const aberta = largar(); // qualquer outra fala tira a pergunta da tela, então ela é cancelada junto
   if (aberta) window.ultron.responder(aberta, false).catch(() => {});
-  if (estado !== 'falando') calarVoz(); // qualquer outra coisa interrompe a voz
+  if (estado !== 'falando' && estado !== 'preparando') calarVoz(); // qualquer outra coisa interrompe a voz
   if (estado === 'dormindo' && avisos.length && janela !== 'escondido') return mostrarAviso(); // em vez de descansar, o próximo aviso
   ult.estado = estado; naTela = aviso;
   dizer(aviso ? 'Aviso' : NOMES[estado], texto || FRASES[ult.bruto ? 'bruto' : 'normal'][estado]);
@@ -91,7 +91,14 @@ function descansar(texto) {
 }
 // comum: a frase pode usar a voz da internet (ver conversa.js). Sem isso, só a voz deste PC.
 // emVoz: quando a voz diz mais do que cabe escrito, como nos e-mails
-function falar(texto, comum = false, emVoz = texto) { dizerEmVoz(emVoz, comum); ir('falando', texto); }
+// O texto espera a voz começar, até 1,5 s (ver segurar.js). Erro não espera: use falarJa.
+function falar(texto, comum = false, emVoz = texto) {
+  if (!dizerEmVoz(emVoz, comum)) return ir('falando', texto);
+  ir('preparando');
+  seguro.guardar(texto);
+}
+function falarJa(texto, comum = false) { dizerEmVoz(texto, comum); ir('falando', texto); }
+const comoFalar = (deuCerto) => (deuCerto ? falar : falarJa);
 
 // Depois de abrir um aplicativo, some sozinho. Qualquer novo pedido ou clique no campo cancela.
 function sumirDepois(ms) { clearTimeout(sumir); sumir = setTimeout(() => { if (voz.ativa) sumirDepois(1000); else if (avisos.length) ir('dormindo'); else if (janela === 'barra') window.ultron.estado('escondido'); }, ms); }
@@ -123,12 +130,12 @@ async function pedirAcao(p, doCerebro = false) {
   if (p.duvida) return falar(`Qual deles: ${p.duvida.join(' ou ')}?`);
   if (p.semCadastro) return falar(`Falta cadastrar ${p.semCadastro.slice(0, 40)}. Inclua no config.json, seguindo o config.exemplo.json.`);
   let r;
-  try { r = await window.ultron.acao(p.acao, p.parametros); } catch { return falar('Não consegui fazer esse pedido. Tente de novo.'); }
+  try { r = await window.ultron.acao(p.acao, p.parametros); } catch { return falarJa('Não consegui fazer esse pedido. Tente de novo.'); }
   if (r.resultado === 'confirmar') return perguntar(r);
   const tipo = p.acao.startsWith('abrir_') && p.acao.slice(6), item = tipo && cadastro.find((c) => c.tipo === tipo && c.id === p.parametros[tipo]);
   const i = item && ['simulada', 'feita'].includes(r.resultado) ? iconeDe(item) : -1;
   if (i >= 0) abrir(i, item.nome, r.resultado === 'feita' ? 'Abrindo' : 'Simulando', r.texto);
-  else if (!(doCerebro && r.resultado === 'feita' && voz.texto.trim())) falar(r.texto, !/lembrete|preferencia|correcao|atalho|rotina/.test(p.acao)); // não deu certo ou foi simulado: a frase dele não vale
+  else if (!(doCerebro && r.resultado === 'feita' && voz.texto.trim())) comoFalar(['feita', 'simulada'].includes(r.resultado))(r.texto, !/lembrete|preferencia|correcao|atalho|rotina/.test(p.acao)); // não deu certo ou foi simulado: a frase dele não vale
 }
 
 // ---- Chrome: uma ação, ou várias abas em sequência ----
@@ -142,7 +149,7 @@ async function cuidarDoChrome(c) {
     if (!ultima || ultima.resultado !== 'feita') break; // simulado, travado ou falhou: não insiste nas outras
     abertas++;
   }
-  falar(abertas === c.acoes.length ? `Abri ${abertas} abas.` : abertas ? `Abri ${abertas} de ${c.acoes.length} abas.` : ultima ? ultima.texto : 'Não consegui fazer esse pedido. Tente de novo.');
+  comoFalar(abertas === c.acoes.length)(abertas === c.acoes.length ? `Abri ${abertas} abas.` : abertas ? `Abri ${abertas} de ${c.acoes.length} abas.` : ultima ? ultima.texto : 'Não consegui fazer esse pedido. Tente de novo.');
 }
 
 // ---- Saúde do PC: quem mede é o processo principal ----
@@ -150,7 +157,7 @@ const lerPC = () => window.ultron.saude().catch(() => null);
 async function contarSaude() {
   ir('pensando');
   const m = await lerPC();
-  if (ult.estado === 'pensando') falar(fraseDaSaude(m), true); // se você pediu outra coisa no meio, não atropela
+  if (ult.estado === 'pensando') comoFalar(m)(fraseDaSaude(m), true); // se você pediu outra coisa no meio, não atropela
 }
 
 // ---- Clima e notícias: quem busca é o processo principal ----
@@ -159,8 +166,8 @@ async function contarFora(tipo) {
   ir('pensando');
   const d = await lerFora();
   if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
-  if (tipo !== 'noticias') return falar(tipo === 'chuva' ? fraseDaChuva(d && d.clima) : fraseDoClima(d && d.clima), true);
-  if (!d || !d.noticias.length) return falar('Não consegui buscar as notícias agora.');
+  if (tipo !== 'noticias') return comoFalar(d && d.clima)(tipo === 'chuva' ? fraseDaChuva(d && d.clima) : fraseDoClima(d && d.clima), true);
+  if (!d || !d.noticias.length) return falarJa('Não consegui buscar as notícias agora.');
   if (area) fecharArea(true); // as manchetes ficam no painel, atrás da área
   if (janela !== 'cheia') window.ultron.estado('cheia');
   escreverFora(d);
@@ -172,7 +179,7 @@ const lerAgenda = () => window.ultron.agenda().catch(() => null);
 async function contarAgenda() {
   ir('pensando');
   const a = await lerAgenda();
-  if (ult.estado === 'pensando') falar(fraseDaAgenda(a));
+  if (ult.estado === 'pensando') comoFalar(a && a.eventos)(fraseDaAgenda(a));
 }
 
 // ---- E-mails: quem lê e resume é o processo principal. A voz é só a deste PC, porque a frase não é marcada como comum ----
@@ -189,7 +196,7 @@ async function contarEmails(p) {
     if (janela !== 'cheia') window.ultron.estado('cheia');
     escreverEmails(r);
   }
-  falar(fraseDosEmails(r, p), false, falaDosEmails(r, p));
+  comoFalar(r && r.emails)(fraseDosEmails(r, p), false, falaDosEmails(r, p));
 }
 // Tudo entra com textContent: o que vem num e-mail nunca vira HTML nem link
 function escreverEmails({ emails, aviso }) {
@@ -212,7 +219,7 @@ const rodarRotina = (rotina) => window.ultron.acao('rodar_rotina', { rotina }).c
 async function contarRotina(id) {
   ir('pensando');
   const r = await rodarRotina(id);
-  if (!pendente) falar(r.texto); // se já há uma pergunta na tela, ela não é apagada
+  if (!pendente) comoFalar(['feita', 'simulada'].includes(r.resultado))(r.texto); // se já há uma pergunta na tela, ela não é apagada
 }
 // Abre a tela cheia, onde estão os painéis, e resume o dia. id: rotina que usa a mesma frase, ou null.
 async function contarDia(cumprimento, id) {
@@ -234,7 +241,7 @@ async function cuidarDoLembrete(l) {
   if (l.lista) {
     ir('pensando');
     const r = await lerLembretes();
-    if (ult.estado === 'pensando') falar(lembrar.fraseDosLembretes(r, l.lista));
+    if (ult.estado === 'pensando') comoFalar(r && r.itens)(lembrar.fraseDosLembretes(r, l.lista));
     return;
   }
   if (l.falta === 'texto') return falar('Lembrar de quê? Peça de novo, com o assunto.');
@@ -275,7 +282,7 @@ async function cuidarDaPreferencia(p) {
     if (estilo && !tem && !quantas && !at.length && r && r.itens) return falar(`${estilos.linha(estilos.ESTILOS[estilo].nome)}.`); // só há o estilo para contar
     return falar(corrigir.comCorrecoes(preferir.fraseDasPreferencias(r), quantas, tem, at.length));
   }
-  if (!r || !r.itens || !r.itens.length) return falar(preferir.fraseDasPreferencias(r));
+  if (!r || !r.itens || !r.itens.length) return comoFalar(r && r.itens)(preferir.fraseDasPreferencias(r));
   const achadas = p.esquecer === null ? [r.itens.includes(citada) ? citada : r.itens[r.itens.length - 1]] : preferir.procurar(p.esquecer, r.itens);
   if (!achadas.length) return falar('Não achei isso nas preferências.');
   if (achadas.length > 1) {
@@ -369,7 +376,7 @@ async function responder(sim) {
   if (sim) ir('pensando'); // fechar um programa pode levar alguns segundos
   let r;
   try { r = await window.ultron.responder(codigo, sim); } catch { r = { texto: 'Não consegui fazer esse pedido. Tente de novo.' }; }
-  if (!pendente) falar(r.texto); // se já há outra pergunta na tela, ela não é apagada
+  if (!pendente) comoFalar(['feita', 'cancelada'].includes(r.resultado))(r.texto); // se já há outra pergunta na tela, ela não é apagada
   mostrarPreferencias(); // o ok pode ter apagado uma
 }
 

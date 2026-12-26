@@ -64,9 +64,10 @@ pecasEmail.criarEmails = () => criarEmails({ anotar() {}, gmail: { buscar: async
 require('../../integracoes/gmail').criarGmail = () => ({ situacao: async () => ({ ligado: true, vencido: false, vence: Date.now() + 1000 * 60 * 60 }) });
 let abreComWindows = false; app.getLoginItemSettings = () => ({ openAtLogin: abreComWindows, executableWillLaunchAtLogin: abreComWindows }); app.setLoginItemSettings = (o) => { abreComWindows = o.openAtLogin; };
 // Voz de mentira: anota o que a tela manda, e o teste responde no lugar do Python. Começa desligada, para não mexer nos outros testes.
-const vozFalsa = { ligada: false, mandadas: [], responder: null };
+// A frase pronta já ganha o primeiro som, porque o texto espera por ele; com "muda", não ganha.
+const vozFalsa = { ligada: false, muda: false, mandadas: [], responder: null };
 require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada,
-  mandar(tipo, id, texto, modo, comum, estilo) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum, estilo }); return vozFalsa.ligada; } }; };
+  mandar(tipo, id, texto, modo, comum, estilo) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum, estilo }); if (vozFalsa.ligada && !vozFalsa.muda && tipo === 'falar') setImmediate(receber, { tipo: 'volume', id, valor: .3 }); return vozFalsa.ligada; } }; };
 const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, lerAjustes, trocarAjuste, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -434,13 +435,15 @@ app.whenReady().then(async () => {
     vozFalsa.ligada = true; vozFalsa.responder({ tipo: 'pronto' });
     await pedido('por que o céu é azul?');
     confere('o que ele não entende vai para o cérebro', ultima().tipo === 'pedir' && ultima().texto === 'por que o céu é azul?' && await estadoDele() === 'pensando');
-    responde({ tipo: 'origem', valor: 'nuvem' }); responde({ tipo: 'texto', valor: 'A luz azul ' }); responde({ tipo: 'texto', valor: 'se espalha mais.' }); responde({ tipo: 'volume', valor: 0.7 }); await espera(150);
+    responde({ tipo: 'origem', valor: 'nuvem' }); responde({ tipo: 'texto', valor: 'A luz azul ' }); responde({ tipo: 'texto', valor: 'se espalha mais.' }); await espera(100);
+    confere('o texto espera a voz começar', await estadoDele() === 'preparando' && !/luz azul/.test(await fala()), await fala()); responde({ tipo: 'volume', valor: 0.7 }); await espera(150);
     confere('a resposta aparece e o núcleo usa o volume da voz', await fala() === 'A luz azul se espalha mais.' && await js('ult.voz') === 0.7 && await estadoDele() === 'falando');
     await foto(win, 'barra-voz');
     const antiga = ultima().id; await esc(); await espera(100);
     confere('Esc cala, também na barra', ultima().tipo === 'calar' && await estadoDele() === 'dormindo' && await js('ult.voz') === null && ver().estado === 'barra');
     vozFalsa.responder({ tipo: 'texto', id: antiga, valor: 'Atrasada.' }); await espera(100);
     confere('resposta de pedido antigo é ignorada', !/Atrasada/.test(await fala()));
+    vozFalsa.muda = true; await js("falar('Sem som.')"); confere('sem som, o texto aparece em 1,5 s', await fala() !== 'Sem som.' && await ate(async () => await fala() === 'Sem som.', 2500), await fala()); vozFalsa.muda = false;
     await pedido('quais meus lembretes?'); await ate(async () => ultima().tipo === 'falar', 2000);
     confere('lembrete é falado sem autorizar a internet', ultima().tipo === 'falar' && ultima().comum === false, JSON.stringify(ultima()));
     responde({ tipo: 'acabou' }); await espera(100); confere('acabou de falar: o texto ainda fica para ler', await estadoDele() === 'falando' && await js('ult.voz') === null);

@@ -45,7 +45,7 @@ function carregarArea(k) {
     if (janela === 'escondido') { setTimeout(vencer, PRAZO); return; }
     a.falhou = true;
     situacao(k, 'Não encontrado');
-    if (esperando && esperando.k === k) { esperando = null; falar(a.falta); }
+    if (esperando && esperando.k === k) { esperando = null; falarJa(a.falta); }
   };
   setTimeout(vencer, PRAZO);
 }
@@ -54,7 +54,7 @@ function abrirArea(k, extra = {}) {
   if (ocupado) return;
   const a = AREAS[k];
   esperando = null;
-  if (a.falhou) { falar(a.falta); return; }
+  if (a.falhou) { falarJa(a.falta); return; }
   if (!a.pronta) { esperando = { k, extra }; ir('pensando', 'Ainda estou carregando. Abro em um instante.'); return; }
   if (janela !== 'cheia') { esperando = { k, extra }; veioDaBarra = true; window.ultron.estado('cheia'); return; } // continua em janelaMudou
   mostrarArea(k, extra);
@@ -109,7 +109,7 @@ function marcarBotoes() {
 function janelaMudou(nome) {
   if (nome !== 'cheia' && AREAS.gestos.pronta) manda('gestos', 'desligar');
   if (nome !== 'cheia') { 
-    if (area && ult.estado === 'falando') ir('dormindo'); // a frase era sobre a área que está fechando
+    if (area && ['falando', 'preparando'].includes(ult.estado)) ir('dormindo'); // a frase era sobre a área que está fechando
     if (area || nome === 'escondido') fecharArea(true);
     return;
   }
@@ -139,7 +139,7 @@ function fazerGesto(tipo, sentido) {
   if (tipo === 'fechar') { veioDaBarra = false; fecharArea(); } // fica na tela cheia, senão a câmera desligaria
   const acao = tipo === 'volume' ? (lado > 0 ? 'volume_aumentar' : 'volume_baixar') : tipo === 'print' ? 'tirar_print' : null;
   // O volume manda vários passos seguidos: só fala quando não deu certo
-  if (acao) window.ultron.acao(acao, {}).then((r) => { if (r.resultado !== 'feita' || tipo === 'print') falar(r.texto); }).catch(() => {});
+  if (acao) window.ultron.acao(acao, {}).then((r) => { if (r.resultado !== 'feita' || tipo === 'print') comoFalar(r.resultado === 'feita')(r.texto); }).catch(() => {});
 }
 
 // Mensagens das páginas. Só vale a que vem de uma das três, do endereço dela.
@@ -162,7 +162,7 @@ addEventListener('message', (e) => {
 document.querySelectorAll('[data-area]').forEach((b) => { b.onclick = () => alternarArea(b.dataset.area); });
 // Link dentro de uma área: o main.js abre só Obsidian e GitHub. O resto é barrado, por ele ou pelo navegador (frame-src).
 const linkBarrado = () => { if (area) falar('Esse link eu não abro.'); };
-window.ultron.aoLink((nome, abriu) => { if (!nome) linkBarrado(); else falar(abriu ? `Abri no ${nome}.` : `Não consegui abrir no ${nome}.`); });
+window.ultron.aoLink((nome, abriu) => { if (!nome) linkBarrado(); else comoFalar(abriu)(abriu ? `Abri no ${nome}.` : `Não consegui abrir no ${nome}.`); });
 document.addEventListener('securitypolicyviolation', (e) => { if (e.effectiveDirective === 'frame-src') linkBarrado(); });
 
 // Uma de cada vez, depois do núcleo, para a barra não engasgar ao ligar
