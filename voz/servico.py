@@ -5,7 +5,10 @@ O QUE FAZ
     A janela abre este programa e conversa com ele pela entrada e pela saída padrão, uma linha de JSON por vez.
     Recebe da janela:
       {"tipo": "pedir", "id": 1, "texto": "...", "modo": "normal"}                  pergunta para o cérebro; pode ter
-                                                                                    "estilo": "curto" (ver cerebro.py)
+                                                                                    "estilo": "curto" (ver cerebro.py) e
+                                                                                    "externo": "...", as matérias de uma notícia
+      {"tipo": "conferir", "id": 1, "texto": "..."}                                 este assunto pode ir ao Google Notícias? Não
+                                                                                    cala a voz nem troca o pedido atual
       {"tipo": "falar", "id": 2, "texto": "...", "modo": "normal", "comum": false}  frase pronta da janela. Com "chamado": true, é
                                                                                     o "Oi?" a quem só disse o nome
       {"tipo": "calar", "id": 3}                                                    silêncio, e esquece a resposta
@@ -25,6 +28,7 @@ O QUE FAZ
       ouvindo, transcrevendo    o microfone abriu; o microfone já fechou
       ouvi                      o texto e se é certo, ou o erro (ver ouvir.py)
       microfones                a lista de nomes (este também vem sem id)
+      conferido                 resposta ao "conferir": "motivo" é o que barrou (ver privacidade.py), ou nulo se pode sair
     Com o "Ouvindo sempre" ligado, também sem id:
       escuta, chamou, pediu, desistiu, parou       ver a classe Vigia, em nome.py
     E, sempre que mudar, também sem id:
@@ -221,7 +225,7 @@ class Servico:
 
     def receber(self, m):
         """Uma mensagem da janela. O que veio fora do formato é ignorado."""
-        if not isinstance(m, dict) or type(m.get("id")) is not int or m.get("tipo") not in ("pedir", "falar", "calar", "ouvir", "parar", "vigiar", "microfones", "microfone"):
+        if not isinstance(m, dict) or type(m.get("id")) is not int or m.get("tipo") not in ("pedir", "falar", "calar", "ouvir", "parar", "vigiar", "microfones", "microfone", "conferir"):
             return
         if m["tipo"] == "vigiar":
             self._vigiar(m)
@@ -233,6 +237,10 @@ class Servico:
             self._escolher_microfone(m.get("nome"))
             return
         texto = m.get("texto")
+        if m["tipo"] == "conferir":  # texto fora do formato também barra
+            motivo = privacidade.motivo_de_busca(texto, self.c.nomes) if isinstance(texto, str) and texto.strip() else "vazio"
+            self.enviar({"tipo": "conferido", "id": m["id"], "motivo": motivo})
+            return
         if m["tipo"] in ("pedir", "falar") and not (isinstance(texto, str) and texto.strip()):
             return
         modo = "bruto" if m.get("modo") == "bruto" else "normal"
@@ -266,7 +274,10 @@ class Servico:
                 estilo = m.get("estilo")
                 if not isinstance(estilo, str) or estilo not in cerebro.ESTILOS:  # só nome da lista
                     estilo = None
-                self.perguntas.put((self.id, texto[:TEXTO_MAXIMO], modo, estilo))
+                externo = m.get("externo")
+                if not isinstance(externo, str) or not externo.strip():
+                    externo = None
+                self.perguntas.put((self.id, texto[:TEXTO_MAXIMO], modo, estilo, externo))
             else:
                 self._falar(texto[:TEXTO_MAXIMO], modo, m.get("comum") is True)
 
@@ -282,13 +293,15 @@ class Servico:
     def _pensar(self):
         """Um pedido por vez, em outra linha, para continuar ouvindo a janela enquanto o modelo responde."""
         while True:
-            id_, texto, modo, estilo = self.perguntas.get()
+            id_, texto, modo, estilo, externo = self.perguntas.get()
             self.pensando = True
             try:
                 if id_ != self.id:
                     continue
                 self.c.modo, self.c.estilo = modo, estilo
-                eventos = por_palavra(fala.acompanhar(self.c, self.c.responder(texto), VozDoPedido(self, id_)))
+                # da janela, texto de fora é sempre notícia: não gera ação nem fica no histórico
+                resposta = self.c.responder(texto, externo, noticia=True) if externo else self.c.responder(texto)
+                eventos = por_palavra(fala.acompanhar(self.c, resposta, VozDoPedido(self, id_)))
                 for tipo, valor in eventos:
                     extra = {"falado": valor in fala.AVISOS_FALADOS} if tipo == "aviso" else {}
                     if not self._mandar(id_, tipo, valor=valor, **extra):

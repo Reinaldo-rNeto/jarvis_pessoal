@@ -4,6 +4,7 @@ Filtro de privacidade: decide, neste PC, se um texto pode ir para a nuvem.
 O QUE FAZ
     motivo(texto, nomes) devolve o assunto que prende o texto no PC ("saúde", "dinheiro"...)
     ou None, se ele pode sair. Não guarda nem registra nada.
+    motivo_de_busca(texto, nomes) faz o mesmo com um assunto que vai ao Google Notícias.
 
 COMO USAR (dentro da pasta voz)
     .venv\\Scripts\\python privacidade.py "quanto eu devo no cartão?"
@@ -131,6 +132,18 @@ def motivo(texto, nomes=()):
         if simples(m[1]) not in CONHECIDOS:
             return "possível nome"
     return None
+
+
+def motivo_de_busca(texto, nomes=()):
+    """O mesmo filtro, para um assunto que vai ao Google Notícias. Só a regra "maiúscula é nome" não vale aqui.
+
+    Notícia é quase sempre sobre um nome próprio: com aquela regra, "Sport" e "Petrobras" nunca seriam buscados.
+    A sua lista, os nomes comuns, os assuntos e os formatos continuam barrando.
+    """
+    texto = texto.lower()
+    achado = motivo(texto, nomes)
+    # "São Paulo" é lugar e time, não o Paulo. A sua lista já conferiu o texto inteiro.
+    return motivo(re.sub(r"\bs[aã]o paulo\b", "cidade", texto), nomes) if achado == "nome de pessoa" else achado
 
 
 if __name__ == "__main__":

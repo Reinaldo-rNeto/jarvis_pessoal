@@ -37,6 +37,7 @@ MODELOS_NUVEM = [
     "qwen/qwen4-35b-a3b",
 ]
 MODELOS_LOCAIS = ["qwen3.5:4b", "qwen3.5:2b"]  # o primeiro é o padrão
+TEMPERATURA = 0.7  # quanto a resposta varia; nas notícias o cérebro pede menos, para inventar menos
 
 
 class Falha(Exception):
@@ -56,13 +57,13 @@ def ler_env(arquivo=PASTA / ".env"):
     return {k.strip(): v.strip().strip("\"'") for k, v in pares}
 
 
-def nuvem(cliente, chave, modelo, mensagens, espera=ESPERA):
+def nuvem(cliente, chave, modelo, mensagens, espera=ESPERA, temperatura=TEMPERATURA):
     if not chave:
         raise Falha("sem_chave")
     if not re.fullmatch(r"[\x21-\x7e]+", chave):  # chave colada com acento ou espaço
         raise Falha("chave")
     corpo = {"model": modelo, "messages": mensagens, "stream": True, "max_tokens": MAXIMO,
-             "temperature": 0.7, "top_p": 0.95,
+             "temperature": temperatura, "top_p": 0.95,
              "chat_template_kwargs": {"enable_thinking": False}}  # sem raciocínio: responde mais rápido
     inicio, falou = time.monotonic(), False
     try:
@@ -93,11 +94,11 @@ def nuvem(cliente, chave, modelo, mensagens, espera=ESPERA):
         raise Falha("erro")
 
 
-def local(cliente, modelo, mensagens):
+def local(cliente, modelo, mensagens, temperatura=TEMPERATURA):
     if "cloud" in modelo.lower():  # o Ollama também oferece modelos que rodam no servidor dele
         raise Falha("sem_modelo")
     corpo = {"model": modelo, "messages": mensagens, "stream": True, "think": False, "keep_alive": "10m",
-             "options": {"num_ctx": 4096, "num_predict": MAXIMO, "temperature": 0.7}}
+             "options": {"num_ctx": 4096, "num_predict": MAXIMO, "temperature": temperatura}}
     falou = False
     try:
         # Espera longa: na primeira vez ele ainda carrega o modelo na placa de vídeo
