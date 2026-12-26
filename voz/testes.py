@@ -118,6 +118,28 @@ class Privacidade(unittest.TestCase):
         for trecho in ("febre", "segredo42", "quanto tempo dura"):
             self.assertNotIn(trecho, enviado)
 
+    def test_resposta_do_pc_que_viu_algo_sensivel_fica_fora_da_nuvem(self):
+        """A nuvem cai, o modelo do PC responde vendo o histórico inteiro, e a nuvem volta."""
+        rede = Rede(nuvem=lambda: httpx.ConnectError("sem rede"), local=lambda: ollama("Descanse, segredo42."))
+        c = criar(rede)
+        conversar(c, "estou com febre desde ontem")
+        self.assertEqual(conversar(c, "agora me explique como funciona um motor elétrico simples")["origem"], ["local"])
+        rede.respostas["nuvem"], c.sem_nuvem_ate = (lambda: sse("Da nuvem.")), 0.0
+        self.assertEqual(conversar(c, "agora me explique como funciona uma turbina de avião moderna")["origem"], ["nuvem"])
+        self.assertNotIn("segredo42", json.dumps(rede.recebido["nuvem"][-1][1], ensure_ascii=False))
+
+    def test_resposta_do_pc_com_nome_do_cadastro_ou_o_meu_fica_fora_da_nuvem(self):
+        for resposta in ("Está na pasta Fotos da família.", "Claro, Reynas."):
+            with self.subTest(resposta):
+                rede = Rede(nuvem=lambda: httpx.ConnectError("sem rede"), local=lambda: ollama(resposta))
+                c = criar(rede)
+                conversar(c, "me explique como funciona um motor elétrico simples")
+                rede.respostas["nuvem"], c.sem_nuvem_ate = (lambda: sse("Da nuvem.")), 0.0
+                self.assertEqual(conversar(c, "agora me explique como funciona uma turbina de avião moderna")["origem"], ["nuvem"])
+                enviado = json.dumps(rede.recebido["nuvem"][-1][1], ensure_ascii=False)
+                self.assertNotIn("Fotos da família", enviado)
+                self.assertNotIn("Reynas", enviado)
+
     def test_nuvem_nao_recebe_meu_nome_nem_pasta_site_e_rotina(self):
         rede = Rede()
         conversar(criar(rede), "por que o céu é azul")
