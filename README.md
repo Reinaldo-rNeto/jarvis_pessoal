@@ -7,7 +7,7 @@
 ![Windows](https://img.shields.io/badge/Windows-11-6C72E8?style=for-the-badge)
 ![Electron](https://img.shields.io/badge/Electron-45-2B2E6B?style=for-the-badge&logo=electron&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.12%20a%203.14-2B2E6B?style=for-the-badge&logo=python&logoColor=white)
-![Versão](https://img.shields.io/badge/versão-1.2.0-2B2E6B?style=for-the-badge)
+![Versão](https://img.shields.io/badge/versão-1.2.1-2B2E6B?style=for-the-badge)
 
 **Um assistente pessoal para Windows que ouve, responde e age no PC, sempre dentro de uma lista fechada.**<br>
 O que é sensível fica no computador, e o que incomoda só acontece com o seu clique.
@@ -21,7 +21,7 @@ O que é sensível fica no computador, e o que incomoda só acontece com o seu c
 ## Ver funcionando
 
 <div align="center">
-<img src="janela/docs/demo.webp" alt="A barra recebe um pedido, procura o Spotify, vira tela cheia, pede confirmação e abre o segundo cérebro e o dashboard" width="100%">
+<img src="janela/docs/demo.webp" alt="O Ultron responde ao chamado, conta uma notícia, abre abas, vira tela cheia, pede confirmação, muda para o modo bruto e mostra o segundo cérebro e o dashboard" width="100%">
 </div>
 
 As imagens usam dados fictícios, e nenhuma ação foi executada.
@@ -47,7 +47,7 @@ Abre programas e pastas, mexe no som e roda as suas rotinas. No Chrome, abre aba
 <td width="50%" valign="top">
 
 ### Cuida do seu dia
-Junta agenda, lembretes, tempo e e-mails, avisa na hora marcada e conta as notícias do tema que você pedir.
+Junta agenda, lembretes, tempo e e-mails, avisa na hora marcada e responde perguntas sobre as notícias.
 
 </td>
 <td width="50%" valign="top">
@@ -71,7 +71,7 @@ Notas, projetos e escritório em 3D abrem dentro da própria janela.
 <td width="50%"><img width="100%" src="janela/docs/segundo-cerebro.jpg" alt="Notas desenhadas como estrelas, com uma nota aberta no painel da direita"><br><sub>Segundo cérebro.</sub></td>
 </tr>
 <tr>
-<td colspan="2"><img width="100%" src="janela/docs/noticias.jpg" alt="Barra no topo com cinco notícias de ciência embaixo e o botão Fechar"><br><sub>"Ultron, notícias de ciência": a resposta aparece embaixo da barra.</sub></td>
+<td colspan="2"><img width="100%" src="janela/docs/noticias.jpg" alt="Barra no topo com a resposta sobre um festival fictício e as três notícias usadas, com fonte e hora"><br><sub>"Tem novidade do Festival Exemplo?": ele responde e mostra de onde tirou, sem pegar o teclado.</sub></td>
 </tr>
 </table>
 

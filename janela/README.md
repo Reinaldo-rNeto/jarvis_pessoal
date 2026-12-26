@@ -7,7 +7,7 @@
 ![Windows](https://img.shields.io/badge/Windows-11-6C72E8?style=for-the-badge)
 ![Electron](https://img.shields.io/badge/Electron-45-2B2E6B?style=for-the-badge&logo=electron&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-sem%20framework-2B2E6B?style=for-the-badge&logo=javascript&logoColor=white)
-![Versão](https://img.shields.io/badge/versão-1.2.0-2B2E6B?style=for-the-badge)
+![Versão](https://img.shields.io/badge/versão-1.2.1-2B2E6B?style=for-the-badge)
 
 **Um assistente que desce do topo da tela, atende o pedido e some.**<br>
 Abre programas, controla o som e mostra suas notas e projetos, sem tirar o teclado de quem está digitando.
@@ -21,7 +21,7 @@ Abre programas, controla o som e mostra suas notas e projetos, sem tirar o tecla
 ## Ver funcionando
 
 <div align="center">
-<img src="docs/demo.webp" alt="A barra recebe um pedido, procura o Spotify, vira tela cheia, pede confirmação, muda para o modo bruto e abre o segundo cérebro e o dashboard" width="100%">
+<img src="docs/demo.webp" alt="O Ultron responde ao chamado, conta uma notícia, abre abas, vira tela cheia, pede confirmação, muda para o modo bruto e mostra o segundo cérebro e o dashboard" width="100%">
 </div>
 
 As imagens desta página usam dados fictícios, e nenhuma ação foi executada. "Simulado" é o modo em que ele só diz o que faria.
@@ -78,7 +78,7 @@ Segundo cérebro, escritório e dashboard ficam carregados e abrem dentro da pr�
 <td colspan="2"><img width="100%" src="docs/aviso.jpg" alt="Núcleo laranja com o lembrete Ligar pro banco e os botões Feito e Adiar 10 min"><br><sub>Aviso de um lembrete na hora marcada.</sub></td>
 </tr>
 <tr>
-<td colspan="2"><img width="100%" src="docs/noticias.jpg" alt="Barra no topo com cinco notícias de ciência embaixo e o botão Fechar"><br><sub>"Ultron, notícias de ciência": a lista aparece embaixo da barra, sem pegar o teclado.</sub></td>
+<td colspan="2"><img width="100%" src="docs/noticias.jpg" alt="Barra no topo com a resposta sobre um festival fictício e as três notícias usadas, com fonte e hora"><br><sub>"Tem novidade do Festival Exemplo?": ele responde e mostra de onde tirou, sem pegar o teclado.</sub></td>
 </tr>
 </table>
 
