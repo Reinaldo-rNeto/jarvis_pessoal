@@ -6,8 +6,9 @@ O QUE FAZ
     2. procura o nome, neste PC (DetectorWhisper);
     3. achou: avisa a janela na hora, espera você terminar e transcreve o que veio antes e depois do nome;
     4. separa o pedido do nome e do assunto anterior, e entrega para a janela, que trata como um pedido escrito;
-    5. depois que o Ultron responde, ouve mais 8 segundos sem precisar do nome;
-    6. enquanto ele fala, só atende "Ultron, para".
+    5. depois que o Ultron responde, ouve mais um pouco sem precisar do nome (8, 20 ou 30 segundos, pelos ajustes da janela);
+    6. enquanto ele fala, só atende "Ultron, para";
+    7. se você disser só o nome, ele responde "Oi?" e ouve o pedido, sem perder o que você já começou a falar.
 
 COMO USAR (dentro da pasta voz)
     .venv\\Scripts\\python nome.py             escuta pelo terminal e mostra o que entendeu, até o Ctrl+C
@@ -19,6 +20,8 @@ PERGUNTAS RÁPIDAS
                                  de privacidade. O que foi dito logo antes do nome vai junto, para ele entender o assunto.
     E o resto do que é dito?     Passa pela memória e some em 30 segundos, sem virar texto guardado.
     E a voz dele mesmo?          É ignorada: enquanto ele fala, só vale o nome junto com "para", "chega" ou "silêncio".
+    E se eu falar junto do "Oi?"? Nada se perde: o som continua guardado enquanto ele responde. Só o "Oi?" dele é tirado do texto.
+                                 Se você já voltou a falar antes do "Oi?", ele nem responde: só ouve.
     Falar confirma uma ação?     Não. A confirmação é só por clique ou teclado, na janela.
     E com um jogo aberto?        Com outro programa em tela cheia, o microfone fecha e o detector sai da placa. Volta depois.
     Disse o nome sem chamar?     "O Ultron fez isso" não é chamado: a barra aparece e ele não fala nada.
@@ -46,9 +49,10 @@ LEMBRADAS = 4         # o nome vale se aparecer em 2 destas últimas procuras
 ANTES = 12            # segundos antes do nome que podem fazer parte do assunto
 PAUSA_DO_ASSUNTO = 1.5  # silêncio maior que isto separa o assunto anterior
 PEDIDO_MAXIMO = 18    # segundos esperando você terminar
-CONVERSA = 8          # segundos ouvindo sem o nome, depois que ele responde
+CONVERSA = 20         # segundos ouvindo sem o nome, depois que ele responde. A janela manda o seu ajuste (janela/ajustes.js)
 FALA_MINIMA = 0.3     # menos que isto não conta como fala, na conversa
 ECO = 0.4             # o fim da voz dele ainda chega ao microfone por este tempo
+RESPOSTA_MAXIMA = 12  # segundos esperando o fim do "Oi?". Passou, ele volta a ouvir de qualquer jeito
 MUDO = 3              # segundos sem receber som: o microfone caiu
 NOVA_TENTATIVA = 10   # segundos até tentar abrir o microfone de novo
 OLHAR_A_TELA = 2      # segundos entre uma conferida e outra no programa em tela cheia
@@ -60,6 +64,7 @@ NOME_ESCRITO = re.compile(rf"{NOME.pattern}|\b(?:o\s?tron|outron|ultr[oô]n)\b",
 # "o Ultron", "do Ultron": falou dele, não com ele
 CITADO = re.compile(r"\b(?:o|do|no|ao|pro|pelo|com|que|sobre)\s+$", re.IGNORECASE)
 PARE = re.compile(r"\b(?:para|pare|parou|chega|sil[eê]ncio|cala|quieto)\b", re.IGNORECASE)
+SO_PARE = re.compile(rf"\W*(?:{PARE.pattern})\W*", re.IGNORECASE)   # o pedido inteiro é "para"
 
 
 # ---- Texto ----
@@ -88,6 +93,15 @@ def separar(texto):
     if not pedido and antes:
         pedido = [antes.pop()]
     return " ".join(pedido), " ".join(a for a in antes if re.search(r"\w", a)), "chamou"
+
+
+def sem_a_resposta(texto, dita, no_fim=False):
+    """Tira do texto o "Oi?" que o próprio Ultron disse e o microfone pegou. no_fim: você já falava quando ele começou."""
+    dita = r"\W+".join(map(re.escape, re.findall(r"\w+", dita)))
+    texto, tirou = re.subn(rf"^\W*{dita}\b\W*", "", texto, flags=re.IGNORECASE)
+    if no_fim and not tirou:
+        texto = re.sub(rf"[\s,]+{dita}\W*$", "", texto, flags=re.IGNORECASE)
+    return texto
 
 
 # ---- Som ----
@@ -193,7 +207,8 @@ class Vigia:
     """Escuta sem parar enquanto estiver ligado. avisar(tipo, **dados) recebe:
         escuta     valor: "ligada", "pausada", "desligada" ou "falhou" (com a frase em motivo)
         chamou     ouviu o nome; ou, com conversa=True, você voltou a falar logo depois da resposta
-        pediu      valor (o pedido, vazio se foi só o nome), contexto (o assunto anterior) e certo; ou erro
+        pediu      valor (o pedido, vazio se foi só o nome), contexto (o assunto anterior) e certo; ou erro. so_nome=True: você
+                   só chamou e está calado, então cabe um "Oi?" (ver responder)
         desistiu   ninguém falou mais nada
         parou      você disse "Ultron, para"
     falando(): a voz do Ultron está tocando?   ocupado(): o microfone do botão está em uso?
@@ -212,13 +227,15 @@ class Vigia:
         self.trabalho = None
         self.trava = threading.Lock()
         self.quer_conversa = False
+        self.conversa = CONVERSA  # segundos: vem dos ajustes da janela, pelo ligar()
+        self.passando = threading.Lock()  # o responder() não pode entrar no meio de um passo()
         self.trocou = False       # escolheram outro microfone: fecha este e abre o novo
         self._recomecar()
 
     # ---- Ligar e desligar ----
-    def ligar(self, dicas=()):
+    def ligar(self, dicas=(), conversa=CONVERSA):
         with self.trava:
-            self.dicas = dicas
+            self.dicas, self.conversa = dicas, conversa
             if not self.sai.is_set():
                 return
             self.sai = threading.Event()
@@ -240,11 +257,30 @@ class Vigia:
 
     def conversar(self):
         """Ele terminou de responder: ouve mais um pouco, sem o nome."""
-        self.quer_conversa = True
+        if self.resposta is not None:   # foi o "Oi?": o som dessa hora ainda vai ser olhado
+            self.resposta_acabou = True
+        else:
+            self.quer_conversa = True
+
+    def responder(self, frase):
+        """Ele vai dizer "Oi?" a quem só chamou. Devolve False se você já voltou a falar: aí ele não diz nada."""
+        with self.passando:
+            if self.estado != "conversa":
+                return False
+            self.resposta, self.resposta_acabou = frase, False
+            self.pediu_resposta, self.voz_de, self.voz_ate = self.memoria.total, None, None
+            return True
+
+    def soou(self):
+        """Um pedaço do "Oi?" acabou de ir para a caixa de som."""
+        if self.resposta is not None:
+            self.voz_ate = self.memoria.total
+            if self.voz_de is None:
+                self.voz_de = self.voz_ate - int(FOLGA * TAXA)
 
     def encerrar_conversa(self):
         """Você mandou calar ou pediu outra coisa: só volta a ouvir com o nome."""
-        self.quer_conversa = False
+        self.quer_conversa, self.resposta = False, None
         if self.estado == "conversa":
             self._recomecar()
 
@@ -322,12 +358,21 @@ class Vigia:
         self.nome = None          # posição do nome no pedido em andamento; None na conversa sem o nome
         self.inicio = self.ate = self.piso
         self.parando = 0          # até onde esperar a palavra "para", depois do nome
+        self.resposta = None      # o "Oi?" que ele está dizendo a quem só chamou
+        self.resposta_acabou = False
+        self.dita = None          # (o "Oi?", você já falava antes dele?), quando ele pode estar no mesmo som do pedido
         self.detector.limpar()
 
     def passo(self):
         """Uma volta: roda a cada INTERVALO com o microfone aberto."""
+        with self.passando:
+            self._passar()
+
+    def _passar(self):
         if self.ocupado():
             self._recomecar()
+        elif self.resposta is not None:
+            self._passo_resposta()
         elif self.falando():
             self._passo_falando()
         elif self.quer_conversa:
@@ -377,7 +422,30 @@ class Vigia:
 
     def _conversa(self, desde):
         self._recomecar(desde)
-        self.estado, self.ate = "conversa", self.piso + CONVERSA * TAXA
+        self.estado, self.ate = "conversa", max(self.piso, self.memoria.total) + self.conversa * TAXA
+
+    def _passo_resposta(self):
+        """Ele está dizendo "Oi?". O som continua guardado; quando ele termina, decide o que ali é seu.
+
+        É seu o que começou antes da voz dele ou continuou depois dela. O resto é só o "Oi?" voltando pelo microfone.
+        """
+        total = self.memoria.total
+        if (self.falando() or not self.resposta_acabou) and total - self.pediu_resposta < RESPOSTA_MAXIMA * TAXA:
+            return
+        frase, de, ate = self.resposta, self.voz_de, self.voz_ate
+        fim_dele = self.piso if ate is None else min(total, ate + int(ECO * TAXA))
+        inicio, som = self.memoria.trecho(self.piso)
+        minhas = [(inicio + a, inicio + b) for a, b in self.falas(som)]
+        minhas = [(a, b) for a, b in minhas if b > fim_dele or (de is not None and a < de)]
+        if not minhas:
+            self._conversa(fim_dele)
+            return
+        comeco = minhas[0][0]
+        self._recomecar(max(self.piso, comeco - int(FOLGA * TAXA)))
+        self.estado, self.inicio = "pedido", total
+        if comeco < fim_dele and de is not None:
+            self.dita = (frase, comeco < de)
+        self.avisar("chamou", conversa=True)
 
     def _passo_conversa(self):
         total = self.memoria.total
@@ -403,7 +471,7 @@ class Vigia:
         self._transcrever(total)
 
     def _transcrever(self, fim):
-        com_nome = self.nome is not None
+        com_nome, dita = self.nome is not None, self.dita
         inicio, som = self.memoria.trecho(max(self.piso, self.nome - ANTES * TAXA) if com_nome else self.piso, fim)
         falas = [(inicio + a, inicio + b) for a, b in self.falas(som)]
         if com_nome:  # vai para trás a partir do nome, enquanto a conversa for a mesma
@@ -422,11 +490,16 @@ class Vigia:
         except Exception as e:
             self.avisar("pediu", erro=f"Não consegui entender o som ({type(e).__name__}).")
             return
+        if dita:
+            texto = sem_a_resposta(texto, *dita)
         pedido, contexto, nome = separar(texto)
         if not pedido:
-            self.avisar("pediu", valor="", contexto="", certo=True)
-            if nome == "chamou":  # só o nome: espera você continuar, sem perder o que já começou a dizer
+            if nome == "chamou" or dita:  # espera você continuar, sem perder o que já começou a dizer
                 self._conversa(fim)
+            so_nome = nome == "chamou" and not self.falas(self.memoria.trecho(fim)[1])
+            self.avisar("pediu", valor="", contexto="", certo=True, **({"so_nome": True} if so_nome else {}))
+        elif nome == "chamou" and SO_PARE.fullmatch(pedido):  # "Ultron, para" com ele já calado: não é um pedido
+            self.avisar("desistiu")
         else:
             # O modelo maior não viu o nome: pode ter sido engano, então não segue sozinho
             self.avisar("pediu", valor=pedido, contexto=contexto, certo=certo and (nome == "chamou" or not com_nome))

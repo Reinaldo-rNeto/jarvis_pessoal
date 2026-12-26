@@ -20,6 +20,7 @@ import unittest
 from pathlib import Path
 
 import fala
+import nome
 import ouvir
 from servico import Servico, preparar
 from testes import Rede, criar, sse
@@ -309,7 +310,35 @@ class OuvindoSempre(unittest.TestCase):
         self.assertIsNone(j.servico.vigia)
         j.mandar("vigiar", 0, ligado=True, dicas=["Docker", 5])
         j.mandar("vigiar", 0, ligado=False)
-        self.assertEqual((feito, j.servico.id, j.mic), ([("ligar", ["Docker"]), ("desligar",)], 0, []))
+        self.assertEqual((feito, j.servico.id, j.mic), ([("ligar", ["Docker"], nome.CONVERSA), ("desligar",)], 0, []))
+
+    def test_tempo_da_conversa_vem_da_janela(self):
+        j, feito = self.janela()
+        for segundos in (8, 30, "8", True, 0, 999):
+            j.mandar("vigiar", 0, ligado=True, conversa=segundos)
+        self.assertEqual([f[2] for f in feito], [8, 30] + [nome.CONVERSA] * 4)
+
+    def test_oi_nao_encerra_a_escuta_e_marca_onde_a_voz_dele_soou(self):
+        j, feito = self.janela()
+        j.mandar("vigiar", 0, ligado=True)
+        j.servico.vigia.responder = lambda frase: feito.append(("responder", frase)) or True
+        j.servico.vigia.avisar("pediu", valor="", contexto="", certo=True, so_nome=True)
+        feito.clear()
+        j.mandar("falar", 1, "Oi?", comum=True, chamado=True)
+        j.esperar(1)
+        time.sleep(0.05)
+        self.assertEqual((feito[0], feito[-1]), (("responder", "Oi?"), ("conversar",)))
+        self.assertEqual({f[0] for f in feito[1:-1]}, {"soou"})
+        j.mandar("falar", 2, "Volume em 30%.")   # um pedido comum volta a encerrar
+        self.assertIn(("encerrar_conversa",), feito)
+
+    def test_se_voce_ja_voltou_a_falar_ele_nao_diz_oi(self):
+        j, feito = self.janela()
+        j.mandar("vigiar", 0, ligado=True)
+        j.servico.vigia.responder = lambda frase: False
+        feito.clear()
+        j.mandar("falar", 1, "Oi?", comum=True, chamado=True)
+        self.assertEqual((j.tipos(1), j.pedidos, feito), (["acabou"], [], []))
 
     def test_avisos_vao_para_a_janela_sem_id(self):
         j, _ = self.janela()

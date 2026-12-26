@@ -6,11 +6,13 @@ O QUE FAZ
     Recebe da janela:
       {"tipo": "pedir", "id": 1, "texto": "...", "modo": "normal"}                  pergunta para o cérebro; pode ter
                                                                                     "estilo": "curto" (ver cerebro.py)
-      {"tipo": "falar", "id": 2, "texto": "...", "modo": "normal", "comum": false}  frase pronta da janela
+      {"tipo": "falar", "id": 2, "texto": "...", "modo": "normal", "comum": false}  frase pronta da janela. Com "chamado": true, é
+                                                                                    o "Oi?" a quem só disse o nome
       {"tipo": "calar", "id": 3}                                                    silêncio, e esquece a resposta
       {"tipo": "ouvir", "id": 4, "dicas": ["Docker"]}                               abre o microfone; dicas é opcional
       {"tipo": "parar", "id": 4}                                                    terminei de falar (o id é o do ouvir)
-      {"tipo": "vigiar", "id": 0, "ligado": true, "dicas": ["Docker"]}              "Ouvindo sempre": espera o nome (ver nome.py)
+      {"tipo": "vigiar", "id": 0, "ligado": true, "dicas": ["Docker"], "conversa": 20}  "Ouvindo sempre": espera o nome (ver nome.py).
+                                                                                    conversa: segundos sem o nome depois da resposta
       {"tipo": "microfones", "id": 0}                                               pede a lista de microfones
       {"tipo": "microfone", "id": 0, "nome": "Headset"}                             usa este; vazio é o padrão do Windows
     Devolve, com o "id" do pedido:
@@ -69,6 +71,7 @@ VOLUME_CHEIO = 4  # a fala sai com força média de 0,14 (veja o efeito em fala.
 TEXTO_MAXIMO = 2000
 TOCANDO = 0.5  # segundos depois do último pedaço de som em que ele ainda conta como falando
 SEM_USO = 30  # segundos sem pedido até os modelos poderem sair da memória, com um jogo aberto
+AUDIVEL = 0.03  # força do som abaixo da qual só resta o eco da voz dele
 VALE_CONVERSA = 60  # segundos: a resposta a um chamado abre a conversa sem o nome só até aqui
 DICAS, LETRAS_DA_DICA = 20, 60  # palavras corrigidas que vão para o Whisper: quantas e de que tamanho
 
@@ -131,6 +134,7 @@ class Servico:
         self.no_botao = False             # o microfone do botão está em uso?
         self.criar_vigia, self.vigia = criar_vigia, None  # só existe depois que você liga o "Ouvindo sempre"
         self.tocou = self.chamado = float("-inf")  # quando saiu o último som e quando veio o último pedido pelo nome
+        self.respondendo = False          # está dizendo "Oi?" a quem só chamou?
         self.pensando = False             # o cérebro está respondendo?
         self.usado = float("-inf")        # quando veio o último pedido, ou terminou a última resposta
         self.perguntas = queue.Queue()
@@ -164,7 +168,8 @@ class Servico:
             # O mesmo modelo grande serve ao botão e ao nome: dois não cabem na placa
             self.vigia = self.criar_vigia(self._do_vigia, falando=lambda: time.monotonic() - self.tocou < TOCANDO,
                                           ocupado=lambda: self.no_botao, escritor=getattr(self.ouvido, "escritor", None))
-        self.vigia.ligar(limpar_dicas(m.get("dicas")))
+        segundos = m.get("conversa")
+        self.vigia.ligar(limpar_dicas(m.get("dicas")), segundos if type(segundos) is int and 1 <= segundos <= 60 else nome.CONVERSA)
 
     def _do_vigia(self, tipo, **dados):
         if tipo == "pediu":
@@ -210,6 +215,8 @@ class Servico:
         self.tocou, id_ = time.monotonic(), self.id   # o id de antes: se trocarem de pedido agora, este som não é do novo
         self.caixa(bloco)
         forca = float(np.sqrt((bloco ** 2).mean())) if len(bloco) else 0.0
+        if self.respondendo and forca > AUDIVEL and self.vigia:
+            self.vigia.soou()
         self._mandar(id_, "volume", valor=round(min(1.0, forca * VOLUME_CHEIO), 2))
 
     def receber(self, m):
@@ -232,11 +239,19 @@ class Servico:
         if m["tipo"] == "parar":
             self.ouvido.parar(m["id"])
             return
+        # O "Oi?" não encerra a escuta: o que você disser junto dele ainda conta
+        self.respondendo = m["tipo"] == "falar" and m.get("chamado") is True and self.vigia is not None
+        if self.respondendo and not self.vigia.responder(texto):  # você já voltou a falar: ele só ouve
+            self.respondendo = False
+            with self.trava:
+                self.id = m["id"]
+                self._mandar(self.id, "acabou")
+            return
         self.ouvido.cancelar()  # qualquer pedido novo fecha o microfone do botão
         self.no_botao = m["tipo"] == "ouvir"
         if m["tipo"] != "calar":
             self.usado = time.monotonic()
-        if self.vigia:
+        if self.vigia and not self.respondendo:
             self.vigia.encerrar_conversa()
             if m["tipo"] in ("calar", "ouvir"):
                 self.chamado = float("-inf")
