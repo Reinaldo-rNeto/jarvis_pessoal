@@ -70,7 +70,7 @@ let janela = 'escondido', papelAtual = null, temPapel = false, calar, sumir;
 let pendente = null; // a pergunta aberta: { codigo, relogio }
 let avisos = [], naTela = null, desceuSozinha = false; // avisos por responder, o que está à vista e se a barra só desceu por causa deles
 
-function dizer(titulo, texto) { $('#est').textContent = titulo; $('#txt').textContent = texto; $('#txt2').textContent = texto; $('#txt2').title = texto; }
+function dizer(titulo, texto) { $('#est').textContent = titulo; $('#txt').textContent = texto; $('#txt2').textContent = texto; $('#txt2').title = texto; respostaInteira(texto); }
 
 // Troca o estado: cor, núcleo e frase. Depois de falar, volta a dormir sozinho.
 function ir(estado, texto, aviso = null) {

@@ -5,6 +5,7 @@
   Usa a mesma janela alta da animação dos aplicativos ('painel'), que nunca recebe o foco.
 
   mostrarLista(titulo, itens)   itens: [{ titulo, pe, abrir }]. pe: a linha menor. abrir: o que o clique faz, se fizer algo
+  respostaInteira(texto)        com a lista aberta, mostra em cima dela a frase que não coube na barra, como a resposta de uma notícia
   tirarLista()                  tira da tela. Com true, também devolve a barra ao tamanho normal
 
   Perguntas rápidas:
@@ -26,12 +27,19 @@ function mostrarLista(titulo, itens) {
     if (pe) { const x = document.createElement('small'); x.textContent = pe; linha.append(x); }
     return linha;
   }));
+  document.querySelector('#lista-resposta').hidden = true; // a resposta era da lista anterior
   document.querySelector('#lista').hidden = false;
   document.querySelector('#lista-itens').scrollTop = 0;
   listando = true;
   document.body.classList.add('listando');
   window.ultron.estado('painel');
   fecharDepois = setTimeout(() => tirarLista(true), FICA);
+}
+// Só entra a frase que a barra cortou. Uma frase curta depois dela não a apaga: você ainda pode estar lendo.
+function respostaInteira(texto) {
+  const naBarra = document.querySelector('#txt2'), inteira = document.querySelector('#lista-resposta');
+  if (!listando || naBarra.scrollWidth <= naBarra.clientWidth) return;
+  inteira.textContent = texto; inteira.hidden = false;
 }
 function tirarLista(encolher = false) {
   if (!listando) return;

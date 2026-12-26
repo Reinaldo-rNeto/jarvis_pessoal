@@ -47,7 +47,8 @@ function tela({ pronta = true, janela = 'barra' } = {}) {
   const codigo = ler('tela.js'), estados = codigo.slice(codigo.indexOf('const NOMES'), codigo.indexOf('// ---- Modo bruto'));
   const ctx = vm.createContext({
     $: item, corpo: item('corpo'), raiz: { style: { setProperty() {} }, classList: { toggle() {} } }, area: null, ocupado: false,
-    ult: { estado: 'dormindo', bruto: false, voz: null }, largar: () => null, mostrarAviso() {}, document: { querySelectorAll: () => [], querySelector: item, activeElement: null }, apresentado: true, avisarCom: (texto) => { itens.oferta = texto; ctx.ult.estado = 'confirmar'; }, lembrarOuvido() {},
+    ult: { estado: 'dormindo', bruto: false, voz: null }, largar: () => null, mostrarAviso() {}, document: { querySelectorAll: () => [], querySelector: item, activeElement: null }, apresentado: true, avisarCom: (texto) => { itens.oferta = texto; ctx.ult.estado = 'confirmar'; }, lembrarOuvido() {}, respostaInteira() {}, // a do listar.js: aqui não há lista
+   
     setTimeout: (fn, ms) => prazos.push({ fn, ms }), clearTimeout: (i) => { if (i) prazos[i - 1].fn = () => {}; },
     window: { ultron: { aoVoz: (fn) => { receber = fn; }, mudarAjuste: async (...m) => mandadas.push(['ajuste', ...m]), falar: (id, texto, _modo, _comum, chamado) => mandadas.push(['falar', id, texto, ...(chamado ? ['chamado'] : [])]), calar: (id) => mandadas.push(['calar', id]), perguntar: async (id) => { mandadas.push(['pedir', id]); return true; }, responder: async () => {}, estado: (e) => mandadas.push(['estado', e]) } },
   });
