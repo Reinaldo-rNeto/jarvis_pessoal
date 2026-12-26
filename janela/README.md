@@ -7,7 +7,7 @@
 ![Windows](https://img.shields.io/badge/Windows-11-6C72E8?style=for-the-badge)
 ![Electron](https://img.shields.io/badge/Electron-45-2B2E6B?style=for-the-badge&logo=electron&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-sem%20framework-2B2E6B?style=for-the-badge&logo=javascript&logoColor=white)
-![Versão](https://img.shields.io/badge/versão-1.1.0-2B2E6B?style=for-the-badge)
+![Versão](https://img.shields.io/badge/versão-1.2.0-2B2E6B?style=for-the-badge)
 
 **Um assistente que desce do topo da tela, atende o pedido e some.**<br>
 Abre programas, controla o som e mostra suas notas e projetos, sem tirar o teclado de quem está digitando.
@@ -128,6 +128,8 @@ Pastas, sites e rotinas entram à mão, no `config.json`.
 | Ver as notícias | "quais as notícias?"; ele lê as três primeiras, e clicar na manchete abre a matéria no navegador |
 | Notícias de um tema | "notícias de economia", "o que aconteceu no mundo hoje?", "notícias de Pernambuco" |
 | Notícias de outro assunto | "tem notícia sobre eclipse?", "notícias do Sport" |
+| Perguntar sobre uma notícia | "o que houve com a Nvidia?", "tem novidade do GTA 6?", "quem ganhou o jogo do Sport?" |
+| Continuar o assunto | "me explica essa notícia", "e a segunda?", "quem publicou?", "abre a terceira", por até 10 minutos |
 | Saber meus compromissos | "o que tenho hoje?" |
 | Ler meus e-mails | "tenho e-mail importante?", "e-mails de hoje", "e-mails da Maria"; mostra até 5 na tela cheia e lê o resumo em voz alta |
 | Anotar um lembrete | "me lembra de ligar pro banco amanhã às 15h", "me lembra em 20 minutos de tirar o bolo" |
@@ -160,7 +162,8 @@ Na tela cheia, `C`, `E` e `D` abrem segundo cérebro, escritório e dashboard. `
 - **Tela sem poder.** Ela roda isolada e só pede. As áreas nem isso conseguem.
 - **Telas sem internet.** As páginas não acessam rede, microfone nem câmera e não baixam arquivos. Para fora, só abrem nota no Obsidian, página do GitHub e a matéria de uma manchete.
 - **Uma exceção, fora das telas.** Para o clima, as notícias, a agenda e os e-mails, o processo principal consulta sites de uma lista fechada: Open-Meteo, Agência Brasil, G1, ge, BBC News Brasil, Tecnoblog, IGN Brasil e Google Notícias. Se você ligar a agenda ou o Gmail, também o Google. O Open-Meteo recebe as coordenadas da cidade, e todos veem o seu IP. Notas e medidas do PC não saem.
-- **Notícia de um assunto é uma pesquisa.** Fora dos temas prontos, as palavras do assunto vão para o Google Notícias. Pedido com "meu" ou "minha" não vira pesquisa. A resposta sobre um assunto só usa a voz deste PC, e o assunto não fica gravado.
+- **Notícia de um assunto é uma pesquisa.** Fora dos temas prontos, as palavras do assunto vão para o Google Notícias. Pedido com "meu" ou "minha" não vira pesquisa, e o assunto passa antes pelo filtro de privacidade da pasta `voz`: se ele barrar, ou não responder, nada é buscado. A lista de um assunto só usa a voz deste PC. A resposta a uma pergunta segue a regra da conversa: a nuvem e a voz William, se a pergunta passar no filtro. O assunto não fica gravado.
+- **Notícia não dá ordem.** A IA recebe só a pergunta e as manchetes achadas, sem a lista de ações. Se uma manchete mandar abrir algo e a IA obedecer, o pedido é descartado. Nada da notícia fica na conversa, então o pedido seguinte funciona normalmente. A página da matéria nunca é baixada.
 - **Agenda só para leitura.** O endereço secreto do Google fica no `config.json` e não chega à tela, que recebe só título e horário dos eventos de hoje. Um convite de outra pessoa entra como texto simples, e uma repetição com listas enormes é ignorada, para não travar o Ultron.
 - **E-mail só para leitura.** Só quando você pede e com o Ultron à vista. A permissão da conta não deixa enviar, apagar nem marcar como lido. O texto vai do Google para este PC, o resumo é feito aqui, pelo Ollama, e a voz é a do PC, sem internet. O login fica cifrado e não chega à tela. Nada do e-mail é gravado, e link vira "[link]".
 - **Lembretes numa nota só.** Ele mexe só em `pessoal/Lembretes.md`, dentro do seu vault: acrescenta linhas, marca a caixa no "Feito" e troca o horário no "Adiar". O resto da nota fica como está.
@@ -260,7 +263,13 @@ Sim, medidos a cada 3 segundos com a tela cheia aberta, e só neste PC. Os da pl
 <details>
 <summary><b>De onde vêm o clima e as notícias?</b></summary>
 <br>
-O clima vem do <a href="https://open-meteo.com">Open-Meteo</a>, sem chave nem conta. As notícias vêm do RSS gratuito dos sites, também sem chave:<br><br><b>Brasil:</b> Agência Brasil e G1.<br><b>Mundo:</b> G1 e BBC News Brasil.<br><b>Economia:</b> G1 e Agência Brasil.<br><b>Tecnologia:</b> Tecnoblog e G1.<br><b>Ciência e Pernambuco:</b> G1.<br><b>Esportes:</b> ge.<br><b>Jogos:</b> IGN Brasil.<br><b>Outro assunto:</b> Google Notícias, só os últimos 7 dias.<br><br>O painel mostra uma manchete de Brasil, mundo, tecnologia e jogos, e se renova a cada 30 minutos, só com o Ultron à vista. Tema e assunto são buscados só quando você pede. Ele lê as manchetes como os sites escreveram, sem resumir com IA. Sem internet, fica o último dado, com a hora dele.
+O clima vem do <a href="https://open-meteo.com">Open-Meteo</a>, sem chave nem conta. As notícias vêm do RSS gratuito dos sites, também sem chave:<br><br><b>Brasil:</b> Agência Brasil e G1.<br><b>Mundo:</b> G1 e BBC News Brasil.<br><b>Economia:</b> G1 e Agência Brasil.<br><b>Tecnologia:</b> Tecnoblog e G1.<br><b>Ciência e Pernambuco:</b> G1.<br><b>Esportes:</b> ge.<br><b>Jogos:</b> IGN Brasil.<br><b>Outro assunto:</b> Google Notícias, só os últimos 7 dias.<br><br>O painel mostra uma manchete de Brasil, mundo, tecnologia e jogos, e se renova a cada 30 minutos, só com o Ultron à vista. Tema e assunto são buscados só quando você pede: o que tem mais de 5 minutos é buscado na hora, e um site lento não segura a resposta por mais de 3 segundos. Num pedido de lista, ele lê as manchetes como os sites escreveram, sem IA. Sem internet, fica o último dado, com a hora dele.
+</details>
+
+<details>
+<summary><b>Ele responde perguntas sobre as notícias?</b></summary>
+<br>
+Sim. Em "o que houve com a Nvidia?", ele mostra as manchetes, e a IA responde em 2 ou 3 frases, dizendo a fonte e há quanto tempo saiu. Ela só usa o título, o resumo do RSS, a fonte e o horário. O Google Notícias não traz resumo, então ali a resposta sai só dos títulos. Se eles não bastarem, ele diz <b>As notícias que achei não explicam isso</b>, e a lista fica na tela.<br><br>Cada frase é conferida antes de aparecer: a que traz número ou nome que não está nas matérias é cortada. A conferência não pega tudo. Uma ligação errada entre dois fatos das manchetes pode passar, mais com o modelo do PC do que com o da nuvem.<br><br>Ele só busca se o assunto parecer público, como uma empresa, um time ou um lugar. "O que houve com você?" continua sendo conversa. Se ele não buscar algo que devia, diga "notícias sobre" e o assunto.<br><br>O filtro erra para o lado seguro: palavras como "banco", "juros" ou "Real" contam como dinheiro, e ele avisa que não buscou.
 </details>
 
 <details>

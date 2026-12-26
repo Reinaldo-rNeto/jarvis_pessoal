@@ -1,5 +1,22 @@
 # Mudanças
 
+## 1.2.0 (26/12/2026)
+
+### Novo
+- Perguntas sobre notícias: "o que houve com a Nvidia?", "tem novidade do GTA 6?", "quem ganhou o jogo do Sport?". A IA responde em 2 ou 3 frases, só com as manchetes achadas, e diz a fonte e há quanto tempo saiu.
+- Se as manchetes não responderem, ele diz isso e deixa a lista na tela.
+- `voz/fiel.py`: confere cada frase da IA antes de ela aparecer. Número ou nome que não está nas matérias derruba a frase.
+- "Me explica essa notícia", "e a segunda?", "quem publicou?" e "abre a terceira" usam a última lista, por até 10 minutos.
+- `voz/medir.py --noticias`: mede da pergunta ao primeiro som, com a nuvem e com o PC.
+
+### Mudou
+- Ao perguntar, notícia com mais de 5 minutos é buscada na hora, e um site lento não segura a resposta por mais de 3 segundos. O painel continua a cada 30 minutos.
+- Quando não dá para atualizar, a frase diz isso em vez de "Sem internet", que nem sempre era o motivo.
+
+### Segurança
+- O assunto passa pelo filtro de privacidade antes de ir ao Google Notícias. Se o filtro barrar ou não responder, ele avisa e não busca. Sem a pasta `voz` instalada, só os temas prontos funcionam.
+- A IA lê a notícia sem a lista de ações e sem a conversa, e qualquer ação que ela sugerir é descartada. Nada da notícia fica na conversa.
+
 ## 1.1.0 (26/12/2026)
 
 ### Novo

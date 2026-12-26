@@ -7,7 +7,7 @@
 ![Windows](https://img.shields.io/badge/Windows-11-6C72E8?style=for-the-badge)
 ![Electron](https://img.shields.io/badge/Electron-45-2B2E6B?style=for-the-badge&logo=electron&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.12%20a%203.14-2B2E6B?style=for-the-badge&logo=python&logoColor=white)
-![Versão](https://img.shields.io/badge/versão-1.1.0-2B2E6B?style=for-the-badge)
+![Versão](https://img.shields.io/badge/versão-1.2.0-2B2E6B?style=for-the-badge)
 
 **Um assistente pessoal para Windows que ouve, responde e age no PC, sempre dentro de uma lista fechada.**<br>
 O que é sensível fica no computador, e o que incomoda só acontece com o seu clique.
@@ -107,6 +107,7 @@ Para remover, use o `desinstalar.bat`. Os seus dados só são apagados se você 
 | Abrir algo cadastrado | "abre o spotify" |
 | Usar o Chrome | "abre as abas do gmail e do github", "pesquisa receita de bolo", "digita bom dia no chrome" |
 | Saber das notícias | "quais as notícias?", "notícias de economia", "tem notícia sobre eclipse?" |
+| Perguntar sobre uma notícia | "o que houve com a Nvidia?", "quem ganhou o jogo do Sport?", e depois "e a segunda?" ou "abre a terceira" |
 | Começar o dia | "bom dia" |
 | Anotar um lembrete | "me lembra de ligar pro banco amanhã às 15h" |
 | Chamar pelo nome | ligo o "Ouvindo sempre" e digo "Ultron, vai chover?" |
@@ -118,7 +119,7 @@ A lista completa está no [README da janela](janela/README.md#como-usar).
 
 - **O som não sai do PC.** Ele fica na memória, vira texto aqui mesmo e some.
 - **O que é sensível fica no PC.** Um filtro separa saúde, dinheiro, notas e os nomes que você listar: a resposta vem do modelo local, e a voz também. O filtro não pega todos os casos.
-- **O resto da conversa usa a internet.** Com a chave configurada, o texto comum vai para a NVIDIA. A frase falada comum vai para a Microsoft. Notícia de um assunto que você citar é buscada no Google Notícias.
+- **O resto da conversa usa a internet.** Com a chave configurada, o texto comum vai para a NVIDIA. A frase falada comum vai para a Microsoft. Notícia de um assunto que você citar é buscada no Google Notícias, depois de passar pelo filtro de privacidade.
 - **E-mail, agenda e lembretes não vão para a IA da nuvem.** O Gmail é só leitura, e o resumo é feito no PC.
 - **Só um caminho para agir.** Texto, voz, rotina e gesto pedem; `janela/acoes.js` confere, confirma e registra.
 - **Voz e gesto podem cancelar, nunca confirmar.** Fechar programa, bloquear, suspender e apagar pedem o seu clique ou teclado.
