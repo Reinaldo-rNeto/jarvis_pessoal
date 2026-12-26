@@ -123,9 +123,9 @@ def carregar_whisper(aparelho, nome=None):
     if pasta is None or not (pasta / "model.bin").exists():
         raise FileNotFoundError(nome or "modelo do Whisper")
     # As bibliotecas da placa vêm pelo pip e precisam estar no PATH antes de o modelo carregar
-    for pasta in (Path(sys.prefix) / "Lib" / "site-packages" / "nvidia").glob("*/bin"):
-        if str(pasta) not in os.environ["PATH"]:
-            os.environ["PATH"] = f"{pasta}{os.pathsep}{os.environ['PATH']}"
+    for bibliotecas in (Path(sys.prefix) / "Lib" / "site-packages" / "nvidia").glob("*/bin"):
+        if str(bibliotecas) not in os.environ["PATH"]:
+            os.environ["PATH"] = f"{bibliotecas}{os.pathsep}{os.environ['PATH']}"
     from faster_whisper import WhisperModel
     modelo = WhisperModel(str(pasta), device=aparelho, compute_type="int8_float16" if aparelho == "cuda" else "int8", local_files_only=True)
     list(modelo.transcribe(np.zeros(TAXA, np.float32), language="pt")[0])  # a primeira transcrição é a mais lenta: gasta uma à toa

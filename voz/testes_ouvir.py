@@ -17,6 +17,7 @@ import time
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest import mock
 
 import numpy as np
 
@@ -182,6 +183,29 @@ class EscolherMicrofone(unittest.TestCase):
             ouvir.escolher_microfone("Headset")
             ouvir.escolher_microfone(ruim)
             self.assertEqual(ouvir.escolhido, "")
+
+
+class CarregarWhisper(unittest.TestCase):
+    def test_bibliotecas_da_placa_nao_trocam_a_pasta_do_modelo(self):
+        """Com as pastas da NVIDIA instaladas, o Whisper ainda recebe a pasta do modelo. Já falhou de verdade."""
+        with tempfile.TemporaryDirectory() as base:
+            base = Path(base)
+            nvidia = base / "Lib" / "site-packages" / "nvidia" / "cudnn" / "bin"
+            modelo = base / "modelos" / "small"
+            for p in (nvidia, modelo):
+                p.mkdir(parents=True)
+            (modelo / "model.bin").touch()
+            pedidos = []
+
+            def falso(pasta, **_):
+                pedidos.append(pasta)
+                return SimpleNamespace(transcribe=lambda *a, **k: ([], None))
+
+            with mock.patch.object(ouvir, "MODELOS", base / "modelos"), mock.patch.object(ouvir.sys, "prefix", str(base)), \
+                    mock.patch.dict("os.environ"), mock.patch.dict("sys.modules", faster_whisper=SimpleNamespace(WhisperModel=falso)):
+                ouvir.carregar_whisper("cpu", "small")
+                self.assertIn(str(nvidia), ouvir.os.environ["PATH"])
+            self.assertEqual(pedidos, [str(modelo)])
 
 
 class Escritor(unittest.TestCase):
