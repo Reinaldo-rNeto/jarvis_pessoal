@@ -253,7 +253,8 @@ button.painel small { color: var(--txt2); font-size: 13px; }
 /* Telas baixas: a lista de preferências ou de e-mails fica no lugar da instabilidade enquanto está aberta */
 @media (max-height: 880px) { .cheia:has(:is(#sabe, #emails, #ajustes, #funcoes, #inicio):not([hidden])) #painel-inst { display: none; } }
 /* Telas baixas: manchete em uma linha e, nas menores, só a primeira de cada site */
-@media (max-height: 820px) { .noticia span { -webkit-line-clamp: 1; } }
+/* Três compromissos e quatro manchetes não podem cobrir os botões de baixo: primeiro cada manchete fica com uma linha, depois sobram duas */
+@media (max-height: 960px) { .noticia span { -webkit-line-clamp: 1; } }
 @media (max-height: 790px) { .noticia:nth-child(even) { display: none; } }
 /* Modo leve: sem desfoque nem lente, então o vidro escurece para o texto continuar legível */
 .leve :is(.vidro, .pe button, .pe input, #janela, .app) { backdrop-filter: none; --noitev: .72; }
