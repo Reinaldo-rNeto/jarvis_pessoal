@@ -357,7 +357,7 @@
         <p>Skill pronta que ensina o Jarvis a ler e escrever no seu vault já existente &mdash; notas, frontmatter, backlinks &mdash; sem reinventar nada.</p>
         <ul>
           <li>Skill "obsidian-skills" (kepano)</li>
-          <li>Vault: <code>C:\Users\kingo\Documents\Reynas</code></li>
+          <li>Vault: <code>C:\caminho\do\vault</code></li>
           <li>Base pra um digest diário, se você quiser depois</li>
         </ul>
         <div class="status" style="color:var(--memory)">&#9679; pronto pra instalar</div>
@@ -396,22 +396,20 @@
       <div class="phase" data-n="3">
         <span class="tag memory">memória</span>
         <h3>Ligar o Obsidian</h3>
-        <p>Instalar a skill obsidian-skills apontando pro vault em <code>C:\Users\kingo\Documents\Reynas</code>. Testar pedindo pro Jarvis criar e buscar uma nota. Definir um formato padrão (frontmatter, tags).</p>
+        <p>Instalar a skill obsidian-skills apontando pro vault em <code>C:\caminho\do\vault</code>. Testar pedindo pro Jarvis criar e buscar uma nota. Definir um formato padrão (frontmatter, tags).</p>
       </div>
       <div class="phase" data-n="4">
         <span class="tag memory">memória</span>
         <h3>Espelhar no segundo notebook</h3>
         <p>Instalar o OpenJarvis também na outra máquina (mesmos passos da fase 1), com a mesma <code>ANTHROPIC_API_KEY</code>. Sincronizar o vault com <strong>Syncthing</strong> entre os dois &mdash; direto entre as máquinas, sem depender de nuvem de terceiro, e sem o problema de "arquivo fantasma" que o OneDrive tem (importante pro Jarvis, que lê/escreve nota sozinho). Cada notebook mantém seu próprio Ollama local &mdash; funciona mesmo offline ou com o outro desligado.</p>
         <p style="margin-top:10px"><span class="tag ok" style="margin-bottom:0; background:var(--ok-soft); color:var(--ok)">sincronizado nos dois &mdash; feito</span></p>
-        <pre style="margin-top:6px">Notebook 1 (DESKTOP-F9ONJ98):
-  ID:      M3CILB2-EANXKNK-TMP2WP3-EGPPYKM-4SGHYTQ-DJCTUKD-4TZHW6Z-P5F3OAO
-  Vault:   C:\Users\kingo\Documents\Reynas
+        <pre style="margin-top:6px">Notebook 1:
+  Vault:   C:\caminho\do\vault
 
-Notebook 2 (DESKTOP-BCUP0AC):
-  ID:      ACB2Q5G...
-  Vault:   C:\Users\Reynas\Documents\Reynas
+Notebook 2:
+  Vault:   C:\caminho\do\vault
 
-Pasta compartilhada "Memoria Parcial Jarvis" (id: inwiy-nvknh)
+Pasta compartilhada do vault
   Estado: Em sincronia &middot; 210 arquivos &middot; ~1,79 MiB</pre>
       </div>
       <div class="phase" data-n="5">
@@ -453,7 +451,7 @@ jarvis doctor
 jarvis ask "quem é você?"
 
 <span class="c"># adicionar a skill do Obsidian, apontando pro seu vault</span>
-jarvis skill install github:kepano/obsidian-skills --vault "C:\Users\kingo\Documents\Reynas"</pre>
+jarvis skill install github:kepano/obsidian-skills --vault "C:\caminho\do\vault"</pre>
 
     <p class="section-intro" style="margin-top:28px">Sincronizar o vault entre os dois notebooks (Syncthing, em cada um):</p>
 
@@ -462,7 +460,7 @@ winget install Syncthing.Syncthing
 
 <span class="c"># abre o painel em localhost:8384 &mdash; nele você pareia os dois</span>
 <span class="c"># notebooks (troca de ID) e compartilha a pasta:</span>
-<span class="c">C:\Users\kingo\Documents\Reynas</span></pre>
+<span class="c">C:\caminho\do\vault</span></pre>
 
     <p class="section-intro" style="margin-top:28px">Pra abrir o núcleo pra fora (Claude + busca na web), em <code>~/.openjarvis/config.toml</code>:</p>
 
