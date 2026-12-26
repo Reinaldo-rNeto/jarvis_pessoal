@@ -1,6 +1,6 @@
 # Mudanças
 
-## 1.1.0 (em andamento)
+## 1.1.0 (26/12/2026)
 
 ### Novo
 - Chrome: abrir uma ou várias abas, pesquisar no Google, no YouTube e no Maps, e digitar no campo em que o cursor está. Com Enter, pede o ok.
@@ -15,9 +15,14 @@
 - "Ultron, está aí?", "está me ouvindo?" e parecidas têm resposta na hora, sem IA.
 - Só "Ultron": ele responde "Oi?" ou "Estou aqui." e ouve o pedido, sem perder o que você já começou a dizer.
 - Aberto pelo Windows, começa só na bandeja. Aberto por você, continua mostrando a barra.
+- Notícias por tema: Brasil, mundo, economia, tecnologia, ciência, esportes, jogos e Pernambuco. Qualquer outro assunto vem do Google Notícias.
+- Ele lê as três primeiras manchetes em voz alta, e o painel mostra as principais do Brasil, do mundo, de tecnologia e de jogos.
 - Chamado pelo nome, mostra notícias, compromissos e e-mails embaixo da barra, sem pegar o teclado.
 - Depois da resposta, ouve 20 segundos sem o nome. O tempo muda nos Ajustes: 8, 20 ou 30.
 - Oferece ligar o "Ouvindo sempre" uma vez. Nunca liga sozinho.
+
+### Corrigido
+- Em telas com menos de 960 pixels de altura, a última manchete não cobre mais os botões de baixo.
 
 ## 1.0.0 (25/12/2026)
 
