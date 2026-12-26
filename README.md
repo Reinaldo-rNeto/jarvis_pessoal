@@ -7,7 +7,7 @@
 ![Windows](https://img.shields.io/badge/Windows-11-6C72E8?style=for-the-badge)
 ![Electron](https://img.shields.io/badge/Electron-45-2B2E6B?style=for-the-badge&logo=electron&logoColor=white)
 ![Python](https://img.shields.io/badge/Python-3.12%20a%203.14-2B2E6B?style=for-the-badge&logo=python&logoColor=white)
-![Versão](https://img.shields.io/badge/versão-1.0.0-2B2E6B?style=for-the-badge)
+![Versão](https://img.shields.io/badge/versão-1.1.0-2B2E6B?style=for-the-badge)
 
 **Um assistente pessoal para Windows que ouve, responde e age no PC, sempre dentro de uma lista fechada.**<br>
 O que é sensível fica no computador, e o que incomoda só acontece com o seu clique.
@@ -33,13 +33,13 @@ As imagens usam dados fictícios, e nenhuma ação foi executada.
 <td width="50%" valign="top">
 
 ### Atende por texto ou voz
-Escreva na barra, clique no microfone ou ligue o "Ouvindo sempre" e diga "Ultron".
+Escreva na barra, clique no microfone ou ligue o "Ouvindo sempre" e diga "Ultron": ele responde sem abrir a interface.
 
 </td>
 <td width="50%" valign="top">
 
 ### Age no PC
-Abre programas, pastas e sites, mexe no som, controla a música e roda as suas rotinas.
+Abre programas e pastas, mexe no som e roda as suas rotinas. No Chrome, abre abas, pesquisa e digita.
 
 </td>
 </tr>
@@ -47,7 +47,7 @@ Abre programas, pastas e sites, mexe no som, controla a música e roda as suas r
 <td width="50%" valign="top">
 
 ### Cuida do seu dia
-Junta agenda, lembretes, tempo, notícias e e-mails, e avisa na hora marcada.
+Junta agenda, lembretes, tempo e e-mails, avisa na hora marcada e conta as notícias do tema que você pedir.
 
 </td>
 <td width="50%" valign="top">
@@ -70,12 +70,16 @@ Notas, projetos e escritório em 3D abrem dentro da própria janela.
 <td width="50%"><img width="100%" src="janela/docs/ajustes.jpg" alt="Painel Ajustes com microfone, iniciar com o Windows, modo leve e Ouvindo sempre"><br><sub>Ajustes, sem editar arquivo.</sub></td>
 <td width="50%"><img width="100%" src="janela/docs/segundo-cerebro.jpg" alt="Notas desenhadas como estrelas, com uma nota aberta no painel da direita"><br><sub>Segundo cérebro.</sub></td>
 </tr>
+<tr>
+<td colspan="2"><img width="100%" src="janela/docs/noticias.jpg" alt="Barra no topo com cinco notícias de ciência embaixo e o botão Fechar"><br><sub>"Ultron, notícias de ciência": a resposta aparece embaixo da barra.</sub></td>
+</tr>
 </table>
 
 ## Instalar
 
 1. Dê dois cliques em `instalar.bat`. Ele confere o que falta, diz o tamanho e só baixa com o seu ok.
 2. Dê dois cliques em `janela\abrir.bat`. A barra aparece no topo.
+3. Para ele abrir os seus programas, copie `janela\config.exemplo.json` como `config.json`, na mesma pasta, e dê dois cliques em `janela\cadastrar.bat`. Ele acha o que está instalado e pergunta o que incluir. Depois, abra o Ultron de novo.
 
 Quer só ver o que falta, sem baixar nada?
 
@@ -101,9 +105,11 @@ Para remover, use o `desinstalar.bat`. Os seus dados só são apagados se você 
 | Mostrar ou esconder | `Ctrl+Alt+U` |
 | Ver tudo o que ele sabe fazer | "o que você sabe fazer?" |
 | Abrir algo cadastrado | "abre o spotify" |
+| Usar o Chrome | "abre as abas do gmail e do github", "pesquisa receita de bolo", "digita bom dia no chrome" |
+| Saber das notícias | "quais as notícias?", "notícias de economia", "tem notícia sobre eclipse?" |
 | Começar o dia | "bom dia" |
 | Anotar um lembrete | "me lembra de ligar pro banco amanhã às 15h" |
-| Chamar pelo nome | ligo o "Ouvindo sempre" e digo "Ultron" |
+| Chamar pelo nome | ligo o "Ouvindo sempre" e digo "Ultron, vai chover?" |
 | Parar tudo | `Ctrl+Alt+Backspace` |
 
 A lista completa está no [README da janela](janela/README.md#como-usar).
@@ -112,7 +118,7 @@ A lista completa está no [README da janela](janela/README.md#como-usar).
 
 - **O som não sai do PC.** Ele fica na memória, vira texto aqui mesmo e some.
 - **O que é sensível fica no PC.** Um filtro separa saúde, dinheiro, notas e os nomes que você listar: a resposta vem do modelo local, e a voz também. O filtro não pega todos os casos.
-- **O resto da conversa usa a internet.** Com a chave configurada, o texto comum vai para a NVIDIA. A frase falada comum vai para a Microsoft.
+- **O resto da conversa usa a internet.** Com a chave configurada, o texto comum vai para a NVIDIA. A frase falada comum vai para a Microsoft. Notícia de um assunto que você citar é buscada no Google Notícias.
 - **E-mail, agenda e lembretes não vão para a IA da nuvem.** O Gmail é só leitura, e o resumo é feito no PC.
 - **Só um caminho para agir.** Texto, voz, rotina e gesto pedem; `janela/acoes.js` confere, confirma e registra.
 - **Voz e gesto podem cancelar, nunca confirmar.** Fechar programa, bloquear, suspender e apagar pedem o seu clique ou teclado.
