@@ -219,7 +219,19 @@ Instale a pasta <code>voz</code>; os comandos estão no topo de <code>voz/cerebr
 <details>
 <summary><b>Pesa no PC?</b></summary>
 <br>
-Num notebook com 16 GB e RTX 4050, usou cerca de 500 MB de memória na barra e 1,1 GB na tela cheia, com um quarto da placa de vídeo. Escondido, não usa a placa.
+Num notebook com 16 GB e RTX 4050, usou cerca de 500 MB de memória na barra e 1,1 GB na tela cheia, com um quarto da placa de vídeo. Escondido, não usa a placa.<br><br>Com um jogo ou outro programa em tela cheia, ele tira os modelos da placa de vídeo e desliga a câmera dos gestos. Se você pedir algo no meio, o modelo volta para responder e sai depois de uns 30 segundos sem uso. Isso depende da voz ligada.<br><br>Para medir no seu PC, abra o Ultron e rode <code>npm run medir</code> em outro terminal: em 30 segundos, ele mostra a memória e o processador de cada parte.
+</details>
+
+<details>
+<summary><b>E se uma parte dele cair?</b></summary>
+<br>
+A voz, os coletores e a tela se religam sozinhos, e um aviso aparece perto do relógio. Se a mesma parte continuar falhando, ele não fica repetindo o aviso. Se a tela parar duas vezes em 1 minuto, ele pede para você fechar e abrir de novo.
+</details>
+
+<details>
+<summary><b>Por que os gestos aparecem como experimentais?</b></summary>
+<br>
+Porque o acerto ainda não foi medido com uma webcam de verdade. Um gesto pode disparar sem querer e mudar o volume, tirar um print, trocar ou fechar uma área ou acionar o pânico. Nenhum gesto confirma uma ação.
 </details>
 
 <details>
@@ -349,6 +361,8 @@ janela/
 ├── correcoes.js     guarda as palavras que ele ouviu errado, os atalhos e o estilo de fala
 ├── avisos.js        decide a hora de avisar de lembretes e compromissos
 ├── observadores.js  mantém os dados das áreas atualizados
+├── quedas.js        avisa quando a voz ou a tela param
+├── medir.js         mede o peso do Ultron aberto
 ├── voz.js           liga o cérebro, a fala e o microfone, da pasta voz
 ├── chamados.js      conta os chamados pelo nome e os erros, sem guardar o que foi dito
 ├── acompanhar.py    encerra os coletores junto com o Ultron
@@ -360,9 +374,10 @@ janela/
 ```powershell
 npm test
 npm run test:janela
+npm run medir
 ```
 
-O segundo abre a janela por pouco mais de 1 minuto. Não use o PC até ele terminar.
+O segundo abre a janela por cerca de 2 minutos e meio. Não use o PC até ele terminar. O terceiro mede o Ultron já aberto.
 
 ---
 
