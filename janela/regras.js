@@ -32,11 +32,15 @@ function medidas(estado, tela) {
 
 // Só caminho completo em disco deste PC. Rede (\\servidor), caminho relativo e caractere proibido ficam de fora.
 const CAMINHO = /^[a-z]:[\\/][^<>:"|?*\x00-\x1f]*$/i;
+// "Claude_pzs8sxrjxfjjc!Claude": família do pacote, exclamação e o nome dentro dele
+const APLICATIVO = /^[A-Za-z0-9.-]{2,60}_[a-z0-9]{13}![A-Za-z0-9._-]{1,80}$/;
 const ehTexto = (v) => typeof v === 'string' && v.trim() !== '' && v.length <= 300;
 // Confere a parte própria de cada tipo de cadastro. Devolve null se estiver errada.
 const CADASTROS = {
   // janela (opcional): o .exe dono das janelas, quando não é o mesmo que abre o programa. É o caso da Steam.
-  programas({ caminho, argumentos = [], janela }) {
+  // aplicativo: no lugar do caminho, o código de um aplicativo da Microsoft Store (o cadastrar.js descobre).
+  programas({ caminho, argumentos = [], janela, aplicativo }) {
+    if (aplicativo !== undefined) return typeof aplicativo === 'string' && APLICATIVO.test(aplicativo) && caminho === undefined && janela === undefined ? { aplicativo } : null;
     const exe = (c) => ehTexto(c) && CAMINHO.test(c) && /\.exe$/i.test(c);
     if (!exe(caminho) || (janela !== undefined && !exe(janela))) return null;
     if (!Array.isArray(argumentos) || !argumentos.every((a) => typeof a === 'string' && !a.includes('\0'))) return null;

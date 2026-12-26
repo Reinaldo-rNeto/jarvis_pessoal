@@ -42,6 +42,8 @@ dashboard/*.tmp
 # janela do Ultron (Electron): dependencias baixadas e caminhos deste PC
 janela/node_modules/
 janela/config.json
+janela/config.anterior.json
+janela/config.json.novo
 
 
 # voz do Ultron: ambiente Python, nomes que nunca saem do PC e resultados locais

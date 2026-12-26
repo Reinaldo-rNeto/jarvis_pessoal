@@ -70,7 +70,7 @@ $dados = @()
 foreach ($base in $env:APPDATA, $env:LOCALAPPDATA) {
   if ($base) { $c = Join-Path $base 'Ultron'; if (Test-Path -LiteralPath $c) { $dados += @{ Caminho = $c; Mae = $base } } }
 }
-foreach ($c in 'janela\config.json', 'voz\.env', 'voz\privado.txt', 'voz\resultados', 'dashboard\config.json', 'dashboard\dados.js', 'dashboard\.cache.json', 'dashboard\.vivo', 'gestos\resultados') {
+foreach ($c in 'janela\config.json', 'janela\config.anterior.json', 'voz\.env', 'voz\privado.txt', 'voz\resultados', 'dashboard\config.json', 'dashboard\dados.js', 'dashboard\.cache.json', 'dashboard\.vivo', 'gestos\resultados') {
   $c = Join-Path $Raiz $c; if (Test-Path -LiteralPath $c) { $dados += @{ Caminho = $c; Mae = $Raiz } }
 }
 Get-ChildItem -Path (Join-Path $Raiz 'gestos') -Filter 'calibracao*.json' -File -ErrorAction SilentlyContinue | ForEach-Object { $dados += @{ Caminho = $_.FullName; Mae = $Raiz } }
