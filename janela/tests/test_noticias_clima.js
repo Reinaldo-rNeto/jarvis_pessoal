@@ -2,9 +2,9 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { FONTES, criarNoticiasClima, entenderClima, entenderNoticias, baixar } = require('../noticias_clima');
+const { TEMAS, DESTAQUES, buscaNoGoogle, entenderGoogle, criarNoticiasClima, entenderClima, entenderNoticias, baixar } = require('../noticias_clima');
 
-const [TECNOBLOG, IGN] = FONTES;
+const [BRASIL, MUNDO, TECNOBLOG, IGN] = DESTAQUES;
 const LUGAR = { cidade: 'Recife', latitude: -8.05, longitude: -34.88 };
 const MINUTO = 60000;
 
@@ -16,7 +16,10 @@ const CLIMA = JSON.stringify({
 });
 const item = (titulo, link, data = 'Wed, 23 Dec 2026 21:33:33 +0000') => `<item><title>${titulo}</title><link>${link}</link><pubDate>${data}</pubDate></item>`;
 const feed = (...itens) => `<?xml version="1.0"?><rss><channel><title>Site</title><link>https://x</link>${itens.join('')}</channel></rss>`;
+const doGoogle = (titulo, site, n = titulo) => `<item><title>${titulo} - ${site}</title><link>https://news.google.com/rss/articles/${n}?oc=5</link><pubDate>Wed, 23 Dec 2026 21:33:33 GMT</pubDate><source url="https://${site}">${site}</source></item>`;
 const FEEDS = {
+  [BRASIL.feed]: feed(item('Capital', 'https://agenciabrasil.ebc.com.br/geral/capital')),
+  [MUNDO.feed]: feed(item('Planeta', 'https://g1.globo.com/mundo/planeta.ghtml')),
   [TECNOBLOG.feed]: feed(item('Um', 'https://tecnoblog.net/noticias/um/'), item('Dois', 'https://tecnoblog.net/noticias/dois/'), item('Três', 'https://tecnoblog.net/noticias/tres/')),
   [IGN.feed]: feed(item('Quatro', 'https://br.ign.com/jogo/4/quatro'), item('Cinco', 'https://br.ign.com/jogo/5/cinco')),
 };
@@ -41,8 +44,8 @@ test('clima incompleto não vira número inventado', () => {
   assert.deepEqual(entenderClima(JSON.stringify(sem)), { temperatura: 28, descricao: '', maxima: null, minima: 24, chuva: null, chovendo: false });
   for (const ruim of ['', '<html>', 'null', '{}', '{"current":{"temperature_2m":null}}', '{"current":{"temperature_2m":"<b>9</b>"}}']) assert.throws(() => entenderClima(ruim), undefined, ruim);
 });
-test('lê duas manchetes por site, com fonte e hora', () => {
-  assert.deepEqual(entenderNoticias(FEEDS[TECNOBLOG.feed], TECNOBLOG), [
+test('lê as manchetes de um site, com fonte e hora', () => {
+  assert.deepEqual(entenderNoticias(FEEDS[TECNOBLOG.feed], TECNOBLOG).slice(0, 2), [
     { titulo: 'Um', link: 'https://tecnoblog.net/noticias/um/', fonte: 'Tecnoblog', quando: Date.UTC(2026, 11, 23, 21, 33, 33) },
     { titulo: 'Dois', link: 'https://tecnoblog.net/noticias/dois/', fonte: 'Tecnoblog', quando: Date.UTC(2026, 11, 23, 21, 33, 33) },
   ]);
@@ -72,17 +75,17 @@ test('feed estranho não trava nem quebra', () => {
 test('a primeira leitura busca tudo e a repetida espera 30 minutos', async () => {
   const m = montar(), r = await m.fora.ler();
   assert.deepEqual(r.clima, { cidade: 'Recife', temperatura: 28, descricao: 'Parcialmente nublado', maxima: 31, minima: 24, chuva: 35, chovendo: false, quando: 1e12, velho: false });
-  assert.deepEqual(r.noticias.map((n) => n.titulo), ['Um', 'Dois', 'Quatro', 'Cinco']);
-  assert.equal(m.pedidos.length, 3);
+  assert.deepEqual(r.noticias.map((n) => n.titulo), ['Capital', 'Planeta', 'Um', 'Quatro']);
+  assert.equal(m.pedidos.length, 5);
   assert.ok(m.pedidos.every((u) => u.startsWith('https://')));
   m.hora += 29 * MINUTO; await m.fora.ler();
-  assert.equal(m.pedidos.length, 3);
+  assert.equal(m.pedidos.length, 5);
   m.hora += MINUTO; await m.fora.ler();
-  assert.equal(m.pedidos.length, 6);
+  assert.equal(m.pedidos.length, 10);
 });
 test('dois pedidos ao mesmo tempo viram uma busca só', async () => {
   const m = montar(); await Promise.all([m.fora.ler(), m.fora.ler()]);
-  assert.equal(m.pedidos.length, 3);
+  assert.equal(m.pedidos.length, 5);
 });
 test('escondido, não usa a internet', async () => {
   const m = montar();
@@ -95,8 +98,8 @@ test('sem internet, fica o último dado com a hora dele', async () => {
   const r = await m.fora.ler();
   assert.deepEqual([r.clima.temperatura, r.clima.quando, r.clima.velho], [28, 1e12, true]);
   assert.deepEqual([r.noticias.length, r.noticiasDe], [4, 1e12]);
-  assert.equal(m.pedidos.length, 6);
-  m.hora += 30000; await m.fora.ler(); assert.equal(m.pedidos.length, 6); // não insiste a cada segundo
+  assert.equal(m.pedidos.length, 10);
+  m.hora += 30000; await m.fora.ler(); assert.equal(m.pedidos.length, 10); // não insiste a cada segundo
   m.caiu = () => false; m.hora += 30000;
   const volta = await m.fora.ler();
   assert.deepEqual([volta.clima.velho, volta.noticiasDe], [false, null]);
@@ -108,7 +111,7 @@ test('se nunca buscou, não inventa', async () => {
 test('um site fora do ar não derruba os outros', async () => {
   const m = montar(); m.caiu = (u) => u === TECNOBLOG.feed;
   const r = await m.fora.ler();
-  assert.deepEqual([r.clima.temperatura, r.noticias.map((n) => n.titulo).join()], [28, 'Quatro,Cinco']);
+  assert.deepEqual([r.clima.temperatura, r.noticias.map((n) => n.titulo).join()], [28, 'Capital,Planeta,Quatro']);
 });
 test('só abre matéria que foi para a tela', async () => {
   const m = montar();
@@ -116,6 +119,70 @@ test('só abre matéria que foi para a tela', async () => {
   await m.fora.ler();
   assert.deepEqual(m.fora.materia('https://tecnoblog.net/noticias/um/'), { nome: 'Tecnoblog', url: 'https://tecnoblog.net/noticias/um/' });
   for (const ruim of ['https://tecnoblog.net/noticias/tres/', 'https://tecnoblog.net/noticias/um/?dado=segredo', 'https://golpe.com/', undefined, {}]) assert.equal(m.fora.materia(ruim), null, String(ruim));
+});
+
+test('a mais nova vem primeiro, e a sem data por último', () => {
+  const xml = feed(item('Velha', 'https://br.ign.com/1', 'Mon, 21 Dec 2026 10:00:00 GMT'), item('Sem data', 'https://br.ign.com/2', '?'), item('Nova', 'https://br.ign.com/3', 'Wed, 23 Dec 2026 10:00:00 GMT'));
+  assert.deepEqual(entenderNoticias(xml, IGN).map((n) => n.titulo), ['Nova', 'Velha', 'Sem data']);
+});
+test('previsão do tempo por cidade não esconde as notícias do estado', () => {
+  const [pe] = TEMAS.pernambuco, cidades = Array.from({ length: 99 }, (_, i) => item(`Previsão do tempo hoje para Cidade ${i} (PE): Sol`, `https://g1.globo.com/pe/${i}`));
+  assert.deepEqual(entenderNoticias(feed(...cidades, item('Prévias de carnaval', 'https://g1.globo.com/pe/carnaval')), pe).map((n) => n.titulo), ['Prévias de carnaval']);
+});
+test('todo tema tem site, com endereço seguro', () => {
+  assert.deepEqual(Object.keys(TEMAS), Object.keys(require('../tela/noticiar').TEMAS)); // as duas listas andam juntas
+  for (const f of Object.values(TEMAS).flat()) assert.ok(f.nome && f.dominio && f.feed.startsWith('https://'), f.feed);
+});
+test('pergunta por tema: junta os sites, sem um esconder o outro', async () => {
+  const m = montar(), [g1, bbc] = TEMAS.mundo;
+  FEEDS[g1.feed] = feed(...[1, 2, 3, 4, 5].map((n) => item(`G${n}`, `https://g1.globo.com/${n}`)));
+  FEEDS[bbc.feed] = feed(item('B1', 'https://www.bbc.com/portuguese/1', 'Wed, 23 Dec 2026 23:00:00 GMT'), item('B2', 'https://www.bbc.com/portuguese/2'));
+  const r = await m.fora.perguntar({ tema: 'mundo' });
+  assert.deepEqual(r.noticias.map((n) => n.titulo), ['B1', 'G1', 'G2', 'G3', 'B2']);
+  assert.equal(r.noticiasDe, null);
+  assert.deepEqual(m.pedidos, [g1.feed, bbc.feed]); // só os do tema
+  await m.fora.perguntar({ tema: 'mundo' }); assert.equal(m.pedidos.length, 2);
+  await m.fora.ler(); assert.equal(m.pedidos.filter((u) => u === g1.feed).length, 1); // o painel aproveita
+  assert.deepEqual(m.fora.materia('https://www.bbc.com/portuguese/1'), { nome: 'BBC News Brasil', url: 'https://www.bbc.com/portuguese/1' });
+});
+test('tema com um site fora do ar usa o outro; com todos, não inventa', async () => {
+  const m = montar(), [g1, bbc] = TEMAS.mundo; m.caiu = (u) => u === g1.feed;
+  assert.ok((await m.fora.perguntar({ tema: 'mundo' })).noticias.every((n) => n.fonte === 'BBC News Brasil'));
+  const n = montar(); n.caiu = () => true;
+  assert.equal(await n.fora.perguntar({ tema: 'mundo' }), null);
+  assert.ok(bbc);
+});
+test('feed parado no tempo não vira notícia', async () => {
+  const m = montar(), ge = TEMAS.esportes[0]; m.hora = Date.UTC(2026, 11, 26);
+  FEEDS[ge.feed] = feed(item('De 2010', 'https://ge.globo.com/1', 'Mon, 18 Oct 2010 10:00:00 GMT'));
+  assert.equal(await m.fora.perguntar({ tema: 'esportes' }), null);
+});
+test('pergunta por assunto: busca no Google Notícias, com o nome do site de origem', async () => {
+  const m = montar(), url = buscaNoGoogle('Copa & Olimpíada');
+  assert.ok(url.startsWith('https://news.google.com/rss/search?q=Copa+%26+Olimp%C3%ADada+when%3A7d&'));
+  FEEDS[url] = feed(doGoogle('Um - dois', 'G1', 'a'), doGoogle('Um - dois', 'G1', 'b'), doGoogle('Três', 'Folha', 'c'), item('Golpe', 'https://golpe.com/x'));
+  const r = await m.fora.perguntar({ assunto: ' Copa & Olimpíada ' });
+  assert.deepEqual(r.noticias.map((n) => [n.titulo, n.fonte]), [['Um - dois', 'G1'], ['Três', 'Folha']]);
+  assert.equal(m.fora.materia(r.noticias[0].link).nome, 'Google Notícias');
+  await m.fora.perguntar({ assunto: 'copa & olimpíada' }); assert.equal(m.pedidos.length, 1);
+});
+test('assunto sem notícia é uma resposta; página que não é RSS, não', async () => {
+  const m = montar(); FEEDS[buscaNoGoogle('xyz')] = feed();
+  assert.deepEqual(await m.fora.perguntar({ assunto: 'xyz' }), { noticias: [], noticiasDe: null });
+  assert.throws(() => entenderGoogle('<html>aceite os cookies</html>'));
+});
+test('pedido estranho não usa a internet, e o assunto tem tamanho máximo', async () => {
+  const m = montar();
+  for (const ruim of [undefined, {}, { tema: 'constructor' }, { tema: 'fofoca' }, { tema: 1 }, { assunto: '' }, { assunto: ' <b></b> ' }, { assunto: ['a'] }]) assert.equal(await m.fora.perguntar(ruim), null, JSON.stringify(ruim));
+  assert.equal(m.pedidos.length, 0);
+  m.caiu = () => true; await m.fora.perguntar({ assunto: 'a'.repeat(500) });
+  assert.equal(m.pedidos[0], buscaNoGoogle('a'.repeat(80)));
+});
+test('só os últimos assuntos ficam na memória', async () => {
+  const m = montar(); m.caiu = () => false;
+  for (let i = 0; i < 11; i++) { FEEDS[buscaNoGoogle('a' + i)] = feed(); await m.fora.perguntar({ assunto: 'a' + i }); }
+  await m.fora.perguntar({ assunto: 'a10' }); assert.equal(m.pedidos.length, 11);
+  await m.fora.perguntar({ assunto: 'a0' }); assert.equal(m.pedidos.length, 12);
 });
 
 test('baixar recusa erro, redirecionamento e resposta grande demais', async () => {

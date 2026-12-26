@@ -1,5 +1,5 @@
 /*
-  Entende pedidos sobre as áreas (segundo cérebro, escritório e dashboard), as ações no PC, a saúde do PC, o clima, as notícias, a agenda e os e-mails.
+  Entende pedidos sobre as áreas (segundo cérebro, escritório e dashboard), as ações no PC, a saúde do PC, o clima, a agenda e os e-mails.
 
   O que faz: recebe a frase sem acento e em minúsculas, mais a área aberta agora, e diz o que fazer.
   Não mexe na tela; por isso dá para testar sem abrir a janela (npm test).
@@ -18,8 +18,8 @@
     null                    não era uma ação
 
   entenderSaude diz se perguntaram como está o PC; fraseDaSaude monta a resposta com as medidas do saude.js.
-  entenderFora diz se perguntaram do tempo ('clima'), da chuva ('chuva') ou das notícias ('noticias'); fraseDoClima e
-  fraseDaChuva respondem com os dados do noticias_clima.js.
+  entenderFora diz se perguntaram do tempo ('clima') ou da chuva ('chuva'); fraseDoClima e fraseDaChuva respondem com os dados
+  do noticias_clima.js. As notícias são com o noticiar.js.
   entenderAgenda diz se perguntaram dos compromissos de hoje; fraseDaAgenda responde com os dados do agenda.js.
   entenderEmail diz quais e-mails ler: { tipo: 'importantes' | 'hoje' }, { tipo: 'de', nome }, { outro: true } (período que ele não
   lê), { recusa: true } (enviar ou apagar) ou null. fraseDosEmails é a frase da tela; falaDosEmails, a que a voz lê.
@@ -144,11 +144,10 @@ function fraseDaSaude(m) {
   return `Atenção: ${avisos.slice(0, 2).join(', ')}${avisos.length > 2 ? ` e mais ${avisos.length - 2}` : ''}.`;
 }
 
-// ---- Clima e notícias. Frases inteiras, para não pegar "procura notícias no segundo cérebro" ----
+// ---- Clima. Frases inteiras, para não pegar "procura clima no segundo cérebro" ----
 const PERGUNTA_DE_FORA = [
   ['clima', /^(?:(?:como (?:esta|ta|anda|vai) )?o (?:tempo|clima)|clima|(?:qual (?:e )?)?a (?:temperatura|previsao)(?: do tempo)?|temperatura|previsao(?: do tempo)?|quantos graus(?: (?:esta|ta))?(?: fazendo)?)(?: hoje| agora| la fora)*$/],
   ['chuva', /^(?:sera que )?(?:vai chover|(?:esta|ta) chovendo)(?: hoje| agora| la fora)*$/],
-  ['noticias', /^(?:(?:quais(?: sao)?|mostra|me mostra|ve|abre) )?(?:as )?(?:ultimas )?(?:noticias|manchetes)(?: de hoje| do dia)?$/],
 ];
 function entenderFora(t) {
   t = t.replace(/^ultron[ ,]*/, '').replace(/[\s,.!?]+$/, '');

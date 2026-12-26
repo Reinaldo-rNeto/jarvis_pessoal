@@ -1,8 +1,11 @@
 /*
   Clima e notícias. Só este arquivo e o agenda.js usam a internet, e o agenda.js aproveita o baixar e o guardar daqui.
 
-  O que faz: criarNoticiasClima({ cidade, latitude, longitude }) devolve duas funções:
-    ler(buscar)      { clima, noticias, noticiasDe }. Com buscar = false, devolve só o que já tem, sem usar a internet.
+  O que faz: criarNoticiasClima({ cidade, latitude, longitude }) devolve três funções:
+    ler(buscar)      { clima, noticias, noticiasDe }: o painel, com uma manchete de cada site de DESTAQUES.
+                     Com buscar = false, devolve só o que já tem, sem usar a internet.
+    perguntar(p)     { noticias, noticiasDe }: até 5 manchetes de um tema ({ tema }, da lista TEMAS) ou de um assunto
+                     ({ assunto }, no Google Notícias). null se não conseguiu buscar ou se o pedido não vale.
     materia(link)    { nome, url } se o link é de uma manchete que foi para a tela; senão, null.
   Em "clima": cidade, temperatura, descricao, maxima, minima, chuva (chance nas próximas 12 horas), chovendo, quando e velho.
   Em "noticias": titulo, link, fonte e quando. O que não veio fica null. noticiasDe só tem valor quando as manchetes são velhas.
@@ -12,27 +15,50 @@
 
   Perguntas rápidas:
   - A tela passou a ter internet? Não. Quem busca é o processo principal; a tela recebe só texto e números.
-  - O que sai do PC? As coordenadas da cidade vão para o Open-Meteo, com duas casas (cerca de 1 km). Os três sites veem
-    o seu IP, como em qualquer visita. Nenhum pedido seu, nota ou medida do PC sai.
+  - O que sai do PC? As coordenadas da cidade vão para o Open-Meteo, com duas casas (cerca de 1 km). Os sites veem o seu IP,
+    como em qualquer visita. Só quando você pergunta de um assunto fora dos temas, as palavras dele vão para o Google Notícias.
   - Precisa de chave ou conta? Não.
-  - De quanto em quanto tempo busca? A cada 30 minutos, só com o Ultron à vista. Se falhar, tenta de novo depois de 1 minuto.
+  - De quanto em quanto tempo busca? O painel, a cada 30 minutos, só com o Ultron à vista. Os temas e os assuntos, só quando você
+    pergunta; repetir em menos de 30 minutos usa o que já veio. Se falhar, tenta de novo depois de 1 minuto.
   - E sem internet? Fica o último dado, com a hora dele. Se nunca buscou, não inventa nada.
   - Um site pode colocar código na manchete? Pode tentar, mas ela vira texto simples aqui e a tela a escreve como texto.
-  - Por que esses endereços dos sites? São as seções só de notícias. O feed geral mistura ofertas e filmes.
-  - Como troco um site? Na lista FONTES: o nome, o domínio das matérias e o endereço do RSS.
+  - Por que esses endereços dos sites? São as seções só de notícias, abertas uma a uma em 26/12/2026. Ficaram de fora as paradas no
+    tempo (G1 Brasil, G1 Ciência e Saúde, Agência Brasil Esportes) e a CNN Brasil, que só tem o feed geral, num endereço interno.
+  - E se um feed parar no tempo? Manchete com mais de 7 dias não entra.
+  - Como troco um site? Na lista TEMAS: o nome, o domínio das matérias e o endereço do RSS. O nome do tema também está no tela/noticiar.js.
 */
 'use strict';
 const VALE = 30 * 60000; // ms em que um dado é considerado novo
 const RETENTAR = 60000; // ms de espera depois de uma falha
 const PRAZO = 10000; // ms para um site responder tudo
-const LIMITE = 2e6; // bytes; o maior dos três usa cerca de 600 mil
-const POR_SITE = 2; // manchetes de cada site
+const LIMITE = 2e6; // bytes; o maior feed usa cerca de 750 mil
+const POR_SITE = 5; // manchetes guardadas de cada site
+const NA_LISTA = 5; // manchetes de uma resposta
+const JUNTOS = 3; // com dois sites no tema, no máximo estas de cada, para um não esconder o outro
+const RECENTE = 7 * 864e5; // ms; manchete mais velha que isso não é notícia
+const ASSUNTOS = 10; // assuntos perguntados que ficam na memória
 
-const FONTES = [
-  { nome: 'Tecnoblog', dominio: 'tecnoblog.net', feed: 'https://tecnoblog.net/noticias/feed/' },
-  { nome: 'IGN Brasil', dominio: 'br.ign.com', feed: 'https://br.ign.com/games.xml' },
-];
+const g1 = (secao) => ({ nome: 'G1', dominio: 'g1.globo.com', feed: `https://g1.globo.com/rss/g1/${secao}` });
+const agencia = (secao) => ({ nome: 'Agência Brasil', dominio: 'agenciabrasil.ebc.com.br', feed: `https://agenciabrasil.ebc.com.br/rss/${secao}/feed.xml` });
+const TECNOBLOG = { nome: 'Tecnoblog', dominio: 'tecnoblog.net', feed: 'https://tecnoblog.net/noticias/feed/' };
+const IGN = { nome: 'IGN Brasil', dominio: 'br.ign.com', feed: 'https://br.ign.com/games.xml' };
+const BBC = { nome: 'BBC News Brasil', dominio: 'www.bbc.com', feed: 'https://feeds.bbci.co.uk/portuguese/rss.xml' };
+const TEMAS = {
+  brasil: [agencia('ultimasnoticias'), g1('')],
+  mundo: [g1('mundo/'), BBC],
+  economia: [g1('economia/'), agencia('economia')],
+  tecnologia: [TECNOBLOG, g1('tecnologia/')],
+  ciencia: [g1('ciencia/')],
+  esportes: [{ nome: 'ge', dominio: 'ge.globo.com', feed: 'https://ge.globo.com/rss/ge/' }],
+  jogos: [IGN],
+  pernambuco: [g1('pe/pernambuco/')],
+};
+const DESTAQUES = [TEMAS.brasil[0], TEMAS.mundo[0], TECNOBLOG, IGN]; // o painel tem lugar para quatro
+const GOOGLE = { nome: 'Google Notícias', dominio: 'news.google.com' };
+const buscaNoGoogle = (assunto) => 'https://news.google.com/rss/search?' + new URLSearchParams({ q: `${assunto} when:7d`, hl: 'pt-BR', gl: 'BR', ceid: 'BR:pt-419' });
 const OFERTA = /^\/(achados|descontos)\//; // anúncio com cara de notícia
+const EM_SERIE = /^Previsão do tempo hoje para /; // o G1 publica uma por cidade, e elas escondem as notícias do estado
+const LIDOS = 200; // itens lidos de um feed
 
 // Códigos de tempo da OMM (os que o Open-Meteo usa) em português
 const CEU = {
@@ -96,18 +122,32 @@ function linkDaFonte(link, fonte) {
   return u.protocol === 'https:' && u.hostname === fonte.dominio && !u.username && !u.password && !u.port && !OFERTA.test(u.pathname) ? u.href : null;
 }
 
-// Lê o RSS de um site e devolve as primeiras manchetes que servem
+const maisNovas = (a, b) => (b.quando ?? 0) - (a.quando ?? 0);
+// Lê o RSS de um site e devolve as manchetes mais novas que servem
 function entenderNoticias(xml, fonte) {
+  return lerItens(xml, fonte).sort(maisNovas).slice(0, POR_SITE);
+}
+function lerItens(xml, fonte) {
   const certas = [];
-  for (let de = xml.indexOf('<item'), n = 0; de >= 0 && n < 60 && certas.length < POR_SITE; n++) {
+  for (let de = xml.indexOf('<item'), n = 0; de >= 0 && n < LIDOS; n++) {
     const fim = xml.indexOf('</item>', de);
     if (fim < 0) break;
-    const item = xml.slice(de, fim), titulo = limpar(campo(item, 'title')), link = linkDaFonte(semCodigos(campo(item, 'link')), fonte);
+    const item = xml.slice(de, fim), link = linkDaFonte(semCodigos(campo(item, 'link')), fonte);
+    let titulo = limpar(campo(item, 'title'));
     const quando = Date.parse(campo(item, 'pubDate'));
-    if (titulo && link) certas.push({ titulo, link, fonte: fonte.nome, quando: Number.isFinite(quando) ? quando : null });
+    const origem = fonte === GOOGLE ? limpar(item.match(/<source [^>]{0,500}>([^<]{0,200})/)?.[1] || '') : '', sobra = ` - ${origem}`;
+    if (origem && titulo.endsWith(sobra)) titulo = titulo.slice(0, -sobra.length);
+    if (titulo && link && !EM_SERIE.test(titulo)) certas.push({ titulo, link, fonte: origem || fonte.nome, quando: Number.isFinite(quando) ? quando : null });
     de = xml.indexOf('<item', fim);
   }
   return certas;
+}
+// A busca do Google Notícias vem na ordem do que mais combina, e o título termina com o nome do site: "Manchete - Site".
+// Nada encontrado é uma resposta que vale; uma página que não é RSS, não.
+function entenderGoogle(xml) {
+  if (!xml.includes('<channel>')) throw new Error('não é RSS');
+  const vistos = new Set();
+  return lerItens(xml, GOOGLE).filter((n) => !vistos.has(n.titulo) && vistos.add(n.titulo)).slice(0, NA_LISTA);
 }
 
 // Guarda o último resultado bom de um endereço e decide quando buscar de novo
@@ -136,23 +176,45 @@ function criarNoticiasClima({ cidade, latitude, longitude, buscar = baixar, agor
   const mostradas = new Map(); // link -> nome do site, de tudo que já foi para a tela
 
   const clima = guardar(previsao, entenderClima, { buscar, agora });
-  const sites = FONTES.map((f) => guardar(f.feed, (xml) => {
-    const lidas = entenderNoticias(xml, f);
-    if (!lidas.length) throw new Error('nenhuma manchete'); // o site mudou de formato: melhor manter as antigas
+  const site = (f) => guardar(f.feed, (xml) => {
+    const lidas = entenderNoticias(xml, f).filter((n) => n.quando === null || agora() - n.quando < RECENTE);
+    if (!lidas.length) throw new Error('nenhuma manchete'); // o site mudou de formato ou parou: melhor manter as antigas
     return lidas;
-  }, { buscar, agora }));
+  }, { buscar, agora });
+  // Um por endereço: o painel e as perguntas dividem o que já foi baixado
+  const porFeed = new Map([...DESTAQUES, ...Object.values(TEMAS).flat()].map((f) => [f.feed, f]));
+  for (const [feed, f] of porFeed) porFeed.set(feed, site(f));
+  const sites = DESTAQUES.map((f) => porFeed.get(f.feed));
+  const assuntos = new Map(); // assunto -> o que veio do Google; só na memória
+  const idade = (lidos) => { const velhos = lidos.filter((s) => s.velho()).map((s) => s.quando); return velhos.length ? Math.min(...velhos) : null; };
+  const mostrar = (noticias, nome) => { for (const n of noticias) mostradas.set(n.link, nome || n.fonte); return noticias; };
 
   async function ler(podeBuscar = true) {
     if (podeBuscar) await Promise.all([clima, ...sites].map((g) => g.atualizar()));
-    const noticias = sites.flatMap((s) => s.valor || []), velhas = sites.filter((s) => s.velho()).map((s) => s.quando);
-    for (const n of noticias) mostradas.set(n.link, n.fonte);
     return {
       clima: clima.valor && { cidade, ...clima.valor, quando: clima.quando, velho: clima.velho() },
-      noticias, noticiasDe: velhas.length ? Math.min(...velhas) : null,
+      noticias: mostrar(sites.flatMap((s) => (s.valor || []).slice(0, 1))), noticiasDe: idade(sites),
     };
   }
+
+  async function perguntar({ tema, assunto } = {}) {
+    if (typeof tema === 'string' && Object.hasOwn(TEMAS, tema)) {
+      const lidos = TEMAS[tema].map((f) => porFeed.get(f.feed));
+      await Promise.all(lidos.map((g) => g.atualizar()));
+      const cada = lidos.filter((g) => g.valor).length > 1 ? JUNTOS : NA_LISTA;
+      const noticias = lidos.flatMap((g) => (g.valor || []).slice(0, cada)).sort(maisNovas).slice(0, NA_LISTA);
+      return noticias.length ? { noticias: mostrar(noticias), noticiasDe: idade(lidos) } : null;
+    }
+    const procura = typeof assunto === 'string' ? limpar(assunto).slice(0, 80) : '';
+    if (!procura) return null;
+    const chave = procura.toLowerCase(), g = assuntos.get(chave) || guardar(buscaNoGoogle(procura), entenderGoogle, { buscar, agora });
+    assuntos.delete(chave); assuntos.set(chave, g); // o último perguntado vai para o fim da fila
+    if (assuntos.size > ASSUNTOS) assuntos.delete(assuntos.keys().next().value);
+    await g.atualizar();
+    return g.valor && { noticias: mostrar(g.valor, GOOGLE.nome), noticiasDe: idade([g]) }; // o link passa pelo Google antes de chegar ao site
+  }
   const materia = (link) => (mostradas.has(link) ? { nome: mostradas.get(link), url: link } : null);
-  return { ler, materia };
+  return { ler, perguntar, materia };
 }
 
-module.exports = { FONTES, criarNoticiasClima, entenderClima, entenderNoticias, baixar, guardar };
+module.exports = { TEMAS, DESTAQUES, buscaNoGoogle, entenderGoogle, criarNoticiasClima, entenderClima, entenderNoticias, baixar, guardar };

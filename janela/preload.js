@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('ultron', {
   responder: (codigo, sim) => ipcRenderer.invoke('responder', codigo, sim), // codigo: o que veio na pergunta
   saude: () => ipcRenderer.invoke('saude'), // só números, em porcentagem e graus; a lista está em saude.js
   noticiasClima: () => ipcRenderer.invoke('noticias-clima'), // textos e números prontos; a lista está em noticias_clima.js
+  noticias: (tema, assunto) => ipcRenderer.invoke('noticias', tema, assunto), // manchetes de um tema ou de um assunto; o que não for usado vai null
   agenda: () => ipcRenderer.invoke('agenda'), // título e horário dos eventos de hoje; o formato está em agenda.js
   emails: (tipo, nome) => ipcRenderer.invoke('emails', tipo, nome), // remetente, assunto e resumo, só leitura; o formato está em emails.js
   lembretes: () => ipcRenderer.invoke('lembretes'), // assunto e horário dos abertos; para anotar, é pela acao

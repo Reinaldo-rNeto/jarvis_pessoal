@@ -94,14 +94,13 @@ test('sem leitura, não diz que está tudo bem', () => {
   assert.equal(fraseDaSaude({ ...BEM, placa: null, memoriaPlaca: null, temperatura: null }), 'Tudo bem. Processador 18%, memória 61%.');
 });
 
-test('entende perguntas sobre tempo, chuva e notícias', () => {
+test('entende perguntas sobre tempo e chuva', () => {
   const casos = {
     clima: ['como esta o tempo?', 'ultron, como ta o clima hoje', 'qual a temperatura', 'previsao do tempo', 'quantos graus esta fazendo?'],
     chuva: ['vai chover?', 'vai chover hoje', 'esta chovendo?', 'ta chovendo la fora'],
-    noticias: ['quais as noticias?', 'quais sao as noticias de hoje', 'noticias', 'mostra as noticias', 'ultimas noticias'],
   };
   for (const [tipo, frases] of Object.entries(casos)) for (const t of frases) assert.equal(entenderFora(t), tipo, t);
-  for (const t of ['', 'como esta meu pc', 'procura noticias no segundo cerebro', 'vai chover amanha', 'temperatura da placa', 'como esta o projeto', 'ha quanto tempo', 'abre o clima']) assert.equal(entenderFora(t), null, t);
+  for (const t of ['', 'como esta meu pc', 'quais as noticias?', 'vai chover amanha', 'temperatura da placa', 'como esta o projeto', 'ha quanto tempo', 'abre o clima']) assert.equal(entenderFora(t), null, t);
 });
 const AGORA = new Date(2026, 11, 23, 20, 0).getTime(), CEU = { temperatura: 28, descricao: 'Parcialmente nublado', maxima: 31, minima: 24, chuva: 5, chovendo: false, quando: new Date(2026, 11, 23, 14, 5).getTime(), velho: false };
 test('responde o tempo e a chuva', () => {

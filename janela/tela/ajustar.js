@@ -16,7 +16,7 @@
 const FUNCOES = [
   { titulo: 'No PC', exemplos: [{ diz: 'Abre o Spotify' }, { diz: 'Volume em 40' }, { diz: 'Próxima música' }, { diz: 'Tira um print' }, { diz: 'Como está meu PC?' }] },
   { titulo: 'No Chrome', exemplos: [{ diz: 'Abre uma aba do YouTube' }, { diz: 'Pesquisa receita de bolo' }, { diz: 'Digita bom dia no Chrome' }] },
-  { titulo: 'No seu dia', exemplos: [{ diz: 'Bom dia' }, { diz: 'O que tenho hoje?' }, { diz: 'Me lembra de ligar pro banco amanhã às 15h' }, { diz: 'Vai chover?' }, { diz: 'Quais as notícias?' }, { diz: 'Meus e-mails' }] },
+  { titulo: 'No seu dia', exemplos: [{ diz: 'Bom dia' }, { diz: 'O que tenho hoje?' }, { diz: 'Me lembra de ligar pro banco amanhã às 15h' }, { diz: 'Vai chover?' }, { diz: 'Quais as notícias?' }, { diz: 'Notícias de Pernambuco' }, { diz: 'Tem notícia sobre eclipse?' }, { diz: 'Meus e-mails' }] },
   { titulo: 'Nas suas áreas', exemplos: [{ diz: 'Procura Docker no segundo cérebro' }, { diz: 'Mostra o dashboard' }, { diz: 'Mostra o escritório' }] },
   { titulo: 'Sobre você', exemplos: [{ diz: 'Lembra que eu prefiro café sem açúcar' }, { diz: 'O que você sabe sobre mim?' }, { diz: 'Quando eu disser hora do jogo, faz abre o Spotify' }, { diz: 'Não falei doquer, falei Docker' }] },
   { titulo: 'No meu jeito', exemplos: [{ diz: 'Fala mais curto' }, { diz: 'Ativa o modo bruto' }, { diz: 'Liga o ouvindo sempre' }, { diz: 'Liga o modo leve' }, { diz: 'Ajustes' }] },

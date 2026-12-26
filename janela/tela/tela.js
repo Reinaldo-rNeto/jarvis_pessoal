@@ -15,7 +15,8 @@
     "fecha"                      fecha a área aberta
     "está aí?", "está me ouvindo?"   responde na hora, sem IA (ver chamar.js)
     "como está meu pc?"         mede na hora e avisa se algo está no limite
-    "como está o tempo?", "vai chover?", "quais as notícias?"
+    "como está o tempo?", "vai chover?"
+    "quais as notícias?", "notícias de economia", "tem notícia sobre eclipse?"   mostra as manchetes e lê as primeiras (ver noticiar.js)
     "o que tenho hoje?"         o próximo compromisso; o painel "Hoje" mostra os outros
     "me lembra de ligar pro banco amanhã às 15h", "me lembra em 20 minutos de tirar o bolo", "quais meus lembretes?"
     "lembra que eu prefiro café sem açúcar", "o que você sabe sobre mim?"
@@ -168,17 +169,30 @@ async function contarSaude() {
 // ---- Clima e notícias: quem busca é o processo principal ----
 const lerFora = () => window.ultron.noticiasClima().catch(() => null);
 async function contarFora(tipo) {
-  const naBarra = pelaBarra();
   ir('pensando');
   const d = await lerFora();
   if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
-  if (tipo !== 'noticias') return comoFalar(d && d.clima)(tipo === 'chuva' ? fraseDaChuva(d && d.clima) : fraseDoClima(d && d.clima), true);
-  if (!d || !d.noticias.length) return falarJa('Não consegui buscar as notícias agora.');
-  if (naBarra) { mostrarLista('Notícias', d.noticias.map((n) => ({ titulo: n.titulo, pe: n.fonte + (n.quando ? `, ${quandoFoi(n.quando)}` : ''), abrir: () => window.ultron.abrirNoticia(n.link) }))); return falar('As notícias estão na tela.', true); }
-  if (area) fecharArea(true); // as manchetes ficam no painel, atrás da área
-  if (janela !== 'cheia') window.ultron.estado('cheia');
-  escreverFora(d);
-  falar('As notícias estão na tela.', true);
+  comoFalar(d && d.clima)(tipo === 'chuva' ? fraseDaChuva(d && d.clima) : fraseDoClima(d && d.clima), true);
+}
+const peDaNoticia = (n) => n.fonte + (n.quando ? `, ${quandoFoi(n.quando)}` : '');
+let perguntada = null; // as manchetes de um tema ou assunto ficam no painel até você sair da tela cheia ou pedir as principais
+async function contarNoticias(p) {
+  if (p.outroDia) return falar('Só tenho as notícias mais recentes.', true);
+  const naBarra = pelaBarra();
+  ir('pensando', p.geral ? undefined : 'Buscando as notícias.');
+  const d = p.geral ? await lerFora() : await window.ultron.noticias(p.tema || null, p.assunto || null).catch(() => null);
+  if (ult.estado !== 'pensando') return; // você pediu outra coisa no meio
+  if (d && d.noticias.length) {
+    if (naBarra) mostrarLista(noticiar.titulo(p), d.noticias.map((n) => ({ titulo: n.titulo, pe: peDaNoticia(n), abrir: () => window.ultron.abrirNoticia(n.link) })));
+    else {
+      if (area) fecharArea(true); // as manchetes ficam no painel, atrás da área
+      if (janela !== 'cheia') window.ultron.estado('cheia');
+      perguntada = p.geral ? null : { titulo: noticiar.titulo(p), ...d };
+      if (p.geral) escreverFora(d); else escreverNoticias();
+    }
+  }
+  // Um assunto que você citou só é falado pela voz deste PC; manchete de tema é pública e pode usar a da internet
+  comoFalar(d && (d.noticias.length || p.assunto))(noticiar.fraseDasNoticias(d, p), !p.assunto, noticiar.falaDasNoticias(d, p));
 }
 
 // ---- Agenda: quem busca é o processo principal ----
@@ -485,6 +499,8 @@ function caminho(texto, t, aberta) {
   if (entenderSaude(t)) return faz(contarSaude);
   const deFora = entenderFora(t);
   if (deFora) return faz(() => contarFora(deFora));
+  const noticia = noticiar.entenderNoticia(texto, t, aberta === 'cerebro');
+  if (noticia) return faz(() => contarNoticias(noticia));
   if (entenderAgenda(t)) return faz(contarAgenda);
   const email = entenderEmail(t);
   if (email) return faz(() => contarEmails(email), !email.tipo);
@@ -533,7 +549,7 @@ window.ultron.aoMudar((nome, m) => {
   tirarLista();
   if (ocupado) { limparBusca(); ir('dormindo'); } // mudou no meio da animação: ela para
   janelaMudou(nome);
-  if (nome !== 'cheia') fecharLaterais();
+  if (nome !== 'cheia') { fecharLaterais(); perguntada = null; }
   if (nome !== 'barra') { ficar(); desceuSozinha = false; } // foi para outro lugar: esquece o sumiço marcado
   if (nome === 'escondido') { avisos = []; desceuSozinha = false; if (pendente || naTela || voz.ativa) ir('dormindo'); document.activeElement.blur(); return; } // escondeu: a pergunta é cancelada, e a voz e os avisos se calam
   for (const [k, v] of [['--jx', m.x], ['--jy', m.y], ['--ml', m.largura], ['--ma', m.altura]]) if (nome === 'barra') raiz.style.setProperty(k, v + 'px');
@@ -584,12 +600,19 @@ async function mostrarPC() {
 
 // ---- Painéis de clima e notícias. Tudo entra com textContent: manchete nunca vira HTML ----
 function escreverFora(d) {
-  const c = d && d.clima, noticias = d ? d.noticias : [];
+  const c = d && d.clima;
   if (c) $('#cidade').textContent = c.cidade;
   $('#clima-hora').textContent = c && c.velho ? quandoFoi(c.quando) : '';
   $('#graus').textContent = c ? c.temperatura + '°' : '—';
   $('#ceu').textContent = c ? c.descricao : 'Sem dados ainda';
   $('#faixa').textContent = c && c.maxima !== null && c.minima !== null ? `Máx. ${c.maxima}°, mín. ${c.minima}°` : '';
+  escreverNoticias(d);
+}
+const NO_PAINEL_NOTICIAS = 4; // o que cabe na coluna; embaixo da barra vão todas
+function escreverNoticias(d) {
+  d = perguntada || d; // a renovação do painel não apaga o que você perguntou
+  const noticias = d ? d.noticias.slice(0, NO_PAINEL_NOTICIAS) : [];
+  $('#noticias-titulo').textContent = perguntada ? perguntada.titulo : 'Notícias';
   $('#noticias-hora').textContent = d && d.noticiasDe ? quandoFoi(d.noticiasDe) : '';
   const lista = $('#noticias');
   if (lista.dataset.links === noticias.map((n) => n.link).join(' ')) return; // nada novo: não tira o foco de quem está nela
@@ -598,7 +621,7 @@ function escreverFora(d) {
     const b = document.createElement('button'), titulo = document.createElement('span'), pe = document.createElement('small');
     b.type = 'button'; b.className = 'item noticia'; b.title = n.titulo;
     titulo.textContent = n.titulo;
-    pe.textContent = n.fonte + (n.quando ? `, ${quandoFoi(n.quando)}` : '');
+    pe.textContent = peDaNoticia(n);
     b.append(titulo, pe);
     b.onclick = () => window.ultron.abrirNoticia(n.link);
     return b;

@@ -39,6 +39,10 @@ noticiasClima.criarNoticiasClima = (o) => criarNoticiasClima({ ...o, agora: () =
   buscas++;
   if (caiu) throw new Error('sem internet');
   if (url.includes('open-meteo')) return JSON.stringify({ current: { temperature_2m: 28, weather_code: 82 }, hourly: { precipitation_probability: [80] }, daily: { temperature_2m_max: [31], temperature_2m_min: [24] } });
+  if (url.includes('q=nada')) return '<channel></channel>';
+  if (url.includes('news.google')) return '<channel>' + [1, 2, 3, 4, 5].map((n) => manchete(`Eclipse ${n} &lt;img src=x onerror=&quot;window.furou=1&quot;&gt; - Jornal`, 'https://news.google.com/rss/articles/' + n).replace('</item>', '<source url="https://jornal">Jornal</source></item>')).join('') + '</channel>';
+  if (url.includes('agenciabrasil')) return manchete('Uma manchete do país, também comprida, para ocupar as duas linhas que o painel permite', 'https://agenciabrasil.ebc.com.br/geral/teste');
+  if (url.includes('g1.globo')) return [1, 2, 3, 4, 5].map((n) => manchete(`Manchete ${n} do G1, comprida o bastante para ocupar as duas linhas que o painel permite`, 'https://g1.globo.com/teste/' + n)).join('');
   return url.includes('tecnoblog') ? manchete('Manchete &lt;img src=x onerror=&quot;window.furou=1&quot;&gt;de tecnologia', 'https://tecnoblog.net/noticias/teste/') + manchete('Uma manchete bem comprida para conferir se ela para na segunda linha e não empurra o resto do painel para fora da tela', 'https://tecnoblog.net/noticias/longa/')
     : manchete('Outra manchete comprida, agora sobre jogos, para ocupar as duas linhas que o painel permite', 'https://br.ign.com/jogo/1/teste') + manchete('Mais uma manchete de jogos que também ocupa duas linhas inteiras no painel', 'https://br.ign.com/jogo/2/teste');
 } });
@@ -68,7 +72,7 @@ let abreComWindows = false; app.getLoginItemSettings = () => ({ openAtLogin: abr
 const vozFalsa = { ligada: false, muda: false, mandadas: [], responder: null };
 require('../voz').criarVoz = ({ receber }) => { vozFalsa.responder = receber; return { ligar() {}, parar() {}, pronta: () => vozFalsa.ligada,
   mandar(tipo, id, texto, modo, comum, estilo) { if (vozFalsa.ligada) vozFalsa.mandadas.push({ tipo, id, texto, modo, comum, estilo }); if (vozFalsa.ligada && !vozFalsa.muda && tipo === 'falar') setImmediate(receber, { tipo: 'volume', id, valor: .3 }); return vozFalsa.ligada; } }; };
-const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, lerAjustes, trocarAjuste, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
+const { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerNoticias, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, lerAjustes, trocarAjuste, dispensarAviso, conferirAvisos, abrirNoticia, ver } = require('../main');
 
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 // Espera até a condição valer. Mais rápido e mais firme do que um tempo fixo.
@@ -206,10 +210,10 @@ app.whenReady().then(async () => {
     await js("document.querySelector('#sabe-fechar').click()");
     confere('a coluna da direita cabe na tela', await js("document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom<=document.querySelector('.pe').getBoundingClientRect().top"), await js("Math.round(document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom)+' de '+Math.round(document.querySelector('.pe').getBoundingClientRect().top)"));
     await foto(win, 'cheia-noticias');
-    confere('uma área não lê clima nem notícias', !!area && await lerFora({ sender: win.webContents, senderFrame: area }) === null);
+    confere('uma área não lê clima nem notícias', !!area && await lerFora({ sender: win.webContents, senderFrame: area }) === null && await lerNoticias({ sender: win.webContents, senderFrame: area }, 'mundo') === null);
     abrirNoticia({ sender: win.webContents, senderFrame: area }, 'https://tecnoblog.net/noticias/teste/'); await js("window.ultron.abrirNoticia('https://tecnoblog.net/outra')"); await espera(200);
     confere('só abre manchete que está na tela', abertos.length === 0 && ver().estado === 'cheia', abertos.join());
-    await js("document.querySelector('#noticias button').click()");
+    await js("[...document.querySelectorAll('#noticias button')].find((b)=>/Tecnoblog/.test(b.textContent)).click()");
     confere('clicar na manchete abre a matéria e vira barra', await ate(() => ver().estado === 'barra', 1500) && await ate(async () => await fala() === 'Abri no Tecnoblog.', 1500) && abertos.join() === 'https://tecnoblog.net/noticias/teste/', abertos.join());
     abertos.length = 0; await js("void pedir('vai chover?')");
     confere('responde da barra, sem abrir a tela cheia', await ate(async () => await fala() === 'Está chovendo agora.', 1500) && ver().estado === 'barra', await fala());
@@ -222,8 +226,19 @@ app.whenReady().then(async () => {
     mudar('barra'); await espera(400);
     await js("void pedir('quais as notícias?')");
     confere('as notícias abrem a tela cheia', await ate(() => ver().estado === 'cheia', 1500) && await ate(async () => await fala() === 'As notícias estão na tela.', 1500), await fala());
+    // Um tema e um assunto: ficam no painel, mesmo quando ele se renova, até pedir as principais
+    const titulos = () => js("document.querySelector('#noticias-titulo').textContent+'|'+document.querySelectorAll('#noticias button').length");
+    await js("void pedir('notícias de Pernambuco')");
+    confere('notícias de um tema no painel', await ate(async () => await fala() === 'Pernambuco: 5 notícias na tela.', 1500) && await titulos() === 'Pernambuco|4', `${await fala()} ${await titulos()}`);
+    await js('mostrarFora()'); confere('renovar o painel não apaga o que você perguntou', await titulos() === 'Pernambuco|4'); await espera(500); await foto(win, 'cheia-noticias-tema');
+    confere('com um tema, a coluna continua cabendo', await js("document.querySelector('.dir').lastElementChild.getBoundingClientRect().bottom<=document.querySelector('.pe').getBoundingClientRect().top"));
+    await js("void pedir('tem notícia sobre eclipse?')");
+    confere('notícias de um assunto, só como texto', await ate(async () => await fala() === 'Eclipse: 5 notícias na tela.', 1500) && await titulos() === 'Eclipse|4' && await js('!window.furou'), `${await fala()} ${await titulos()}`);
+    await js("void pedir('notícias sobre nada')"); confere('assunto sem notícia: ele diz', await ate(async () => await fala() === 'Nada sobre nada nesta semana.', 1500), await fala());
+    await js("void pedir('notícias de ontem')"); confere('de outro dia: diz que só tem as recentes', await ate(async () => /mais recentes/.test(await fala()), 1500), await fala());
+    await js("void pedir('quais as notícias?')"); confere('as principais voltam ao painel', await ate(async () => await titulos() === 'Notícias|4', 1500), await titulos());
     const antes = buscas; caiu = true; horaFalsa = 40 * 60000; await js('Promise.all([mostrarFora(),mostrarAgenda()])');
-    confere('sem internet, fica o último dado com a hora', buscas === antes + 4 && /^\d/.test(await texto('#agenda-hora')) && await texto('#graus') === '28°' && /\d/.test(await texto('#clima-hora')) && /\d/.test(await texto('#noticias-hora')), `${await texto('#clima-hora')} e ${await texto('#noticias-hora')}`);
+    confere('sem internet, fica o último dado com a hora', buscas === antes + 6 && /^\d/.test(await texto('#agenda-hora')) && await texto('#graus') === '28°' && /\d/.test(await texto('#clima-hora')) && /\d/.test(await texto('#noticias-hora')), `${await texto('#clima-hora')} e ${await texto('#noticias-hora')}`);
     caiu = false; horaFalsa = 0;
     confere('atalho de pânico registrado', globalShortcut.isRegistered(config.atalhoPanico), config.atalhoPanico);
     config.modoReal = true; panico();
@@ -413,7 +428,7 @@ app.whenReady().then(async () => {
     }
     await lapis(true);
     confere('tela sem Node', await js("typeof require==='undefined'&&typeof process==='undefined'"));
-    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,panico,teclado,acao,responder,saude,noticiasClima,agenda,emails,lembretes,preferencias,correcoes,atalhos,estilo,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,ouvirSempre,chamadoErrado,ajustes,mudarAjuste,aoVoz,aoMudar,aoLink');
+    confere('ponte só com o mínimo', (await js('Object.keys(window.ultron).join()')) === 'estado,panico,teclado,acao,responder,saude,noticiasClima,noticias,agenda,emails,lembretes,preferencias,correcoes,atalhos,estilo,abrirNoticia,avisoVisto,aoAvisar,perguntar,falar,calar,ouvir,pararDeOuvir,ouvirSempre,chamadoErrado,ajustes,mudarAjuste,aoVoz,aoMudar,aoLink');
     confere('sem internet', await js("fetch('https://example.com').then(()=>false,()=>true)"));
     confere('sem o menu padrão (Ctrl+R e inspetor)', Menu.getApplicationMenu() === null);
     // WebRTC: servidores locais contam o que chega. Usa o IP da rede deste PC, porque o UDP direto ignora o 127.0.0.1.
@@ -601,9 +616,11 @@ app.whenReady().then(async () => {
     await doNome('chamou', { conversa: true }); await doNome('pediu', { valor: 'Está aí?', contexto: '', certo: true }); confere('"está aí?" responde sem a IA', ultima().tipo === 'falar' && ultima().comum === true && ['Estou aqui.', 'Sempre aqui.', 'Pode falar.'].includes(await fala()), await fala()); responde({ tipo: 'acabou' });
     const naLista = () => js("document.querySelector('#lista').hidden?0:document.querySelectorAll('#lista-itens .item').length"), cabe = () => js("(()=>{const l=document.querySelector('#lista').getBoundingClientRect(),b=document.querySelector('.barra').getBoundingClientRect(),d=document.querySelector('.barra .dizer').getBoundingClientRect();return l.bottom<=b.bottom+1&&l.right<=b.right+1&&l.left>=b.left&&d.bottom<=l.top+1&&b.bottom<=innerHeight})()");
     caixaFalsa.quantos = 2; // a parte dos e-mails deixou 5
-    for (const [frase, nome, quantas] of [['quais as notícias?', 'noticias', 4], ['o que tenho hoje?', 'agenda', 5], ['meus e-mails', 'emails', 2]]) {
+    for (const [frase, nome, quantas] of [['quais as notícias?', 'noticias', 4], ['notícias sobre eclipse', 'assunto', 5], ['o que tenho hoje?', 'agenda', 5], ['meus e-mails', 'emails', 2]]) {
       await doNome('chamou', { conversa: false }); await doNome('pediu', { valor: frase, contexto: '', certo: true });
       confere(`lista pelo nome: ${nome} embaixo da barra`, await ate(async () => await naLista() === quantas && ver().estado === 'painel', 3000) && !await comTeclado(win), `${await naLista()} linhas, ${ver().estado}`);
+      if (nome === 'noticias') confere('a voz lê as três primeiras manchetes', ultima().tipo === 'falar' && ultima().comum === true && ultima().texto.split('\n').length === 4 && ultima().texto.startsWith('As principais.'), ultima().texto);
+      if (nome === 'assunto') confere('assunto que você citou só usa a voz deste PC', ultima().tipo === 'falar' && ultima().comum === false && ultima().texto.startsWith('Sobre eclipse.'), JSON.stringify(ultima()));
       await espera(500); confere(`e cabe nela: ${nome}`, await cabe()); await foto(win, 'barra-lista-' + nome); responde({ tipo: 'acabou' });
     }
     confere('título com código entra como texto', await js('!window.furou'));

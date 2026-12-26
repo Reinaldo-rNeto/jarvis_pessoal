@@ -31,7 +31,7 @@
   - E as medidas do PC no painel? São só leitura, no saude.js, e só enquanto a tela pede: na tela cheia ou quando você
     pergunta. Não passam pelo modo simulado nem pela trava, porque não mexem em nada.
   - E o clima e as notícias? Este processo busca, no noticias_clima.js, e entrega só texto. A tela continua sem internet.
-    Clicar numa manchete abre a matéria no navegador, só se ela for do próprio site e tiver aparecido na tela.
+    Clicar numa manchete abre a matéria no navegador, só se ela for do próprio site (ou do Google Notícias) e tiver aparecido na tela.
   - E a agenda? Do mesmo jeito, no agenda.js, e só leitura. O endereço secreto do config.json nunca vai para a tela.
   - E os e-mails? No emails.js, só leitura e só quando você pede, com o Ultron à vista. O resumo é feito neste PC. A tela recebe
     remetente, assunto e uma frase; o login fica neste processo e no cofre.
@@ -422,6 +422,8 @@ ipcMain.handle('saude', lerSaude);
 async function lerSaude(e) { return confiavel(e) ? medirSaude() : null; }
 ipcMain.handle('noticias-clima', lerFora);
 async function lerFora(e) { return confiavel(e) ? fora.ler(estado !== 'escondido') : null; } // escondido, não usa a internet
+ipcMain.handle('noticias', lerNoticias); // de um tema ou de um assunto; quem confere os dois é o noticias_clima.js
+async function lerNoticias(e, tema, assunto) { return confiavel(e) && estado !== 'escondido' ? fora.perguntar({ tema, assunto }) : null; }
 ipcMain.handle('agenda', lerAgenda);
 async function lerAgenda(e) { return confiavel(e) ? agenda.ler(estado !== 'escondido') : null; }
 ipcMain.handle('emails', lerEmails);
@@ -536,4 +538,4 @@ else {
 }
 
 // Usado só pelo teste em tests/janela_real.js
-module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, lerAjustes, trocarAjuste, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
+module.exports = { mudar, alternar, panico, destravar, pedirAcao, responderAcao, lerSaude, lerFora, lerNoticias, lerAgenda, lerEmails, lerLembretes, lerPreferencias, lerCorrecoes, lerAtalhos, lerEstilo, perguntarAoCerebro, abrirMicrofone, trocarEscuta, chamadoErrado, lerAjustes, trocarAjuste, dispensarAviso, conferirAvisos, abrirNoticia, ver: () => ({ win, estado, config, trava }) };
