@@ -52,3 +52,5 @@ voz/privado.txt
 voz/resultados/
 # voz Faber baixada (63 MB)
 voz/vozes/
+# frases fixas do William já prontas, refeitas sozinhas
+voz/prontas/

@@ -5,7 +5,8 @@ O QUE FAZ
     1. junta os pedaços do texto e corta em frases, para começar a falar antes de a resposta acabar;
     2. escolhe a voz: William (internet) na conversa comum, Faber (neste PC) no que é sensível;
     3. deixa a voz mais grave e aplica o efeito metálico, no modo normal ou bruto;
-    4. toca, com uma pausa curta entre as frases, e para na hora quando mandam.
+    4. toca, com uma pausa curta entre as frases, e para na hora quando mandam;
+    5. guarda prontas em disco as frases fixas de FIXAS, para elas saírem na hora.
 
 COMO USAR (dentro da pasta voz)
     .venv\\Scripts\\python cerebro.py --voz                       conversa por texto, resposta falada
@@ -23,7 +24,12 @@ PERGUNTAS RÁPIDAS
     E se o Faber faltar?        A frase sensível fica só na tela. Nunca vai para o William.
     E sem internet?             O Faber assume, e o William só é tentado de novo depois de 1 minuto.
     Onde mudo as pausas?        Em PAUSA_CURTA e PAUSA, em segundos. Maior = mais silêncio.
-    Grava o que ele fala?       Não. O som fica na memória, a menos que você use --salvar.
+    Grava o que ele fala?       Só as frases fixas de FIXAS, na pasta prontas (fora do git). O resto fica na memória, a menos que você
+                                use --salvar. Frase com dado seu não está na lista, então nunca é guardada.
+    Como refaço as prontas?     Apague a pasta prontas. Elas voltam sozinhas na próxima abertura, com internet.
+                                Mudou a conta dentro de efeito()? Some 1 em RECEITA, e todas são refeitas.
+    E uma frase longa da IA?    A primeira começa a ser falada numa vírgula, se já houver bastante texto antes dela (ver PEDACO).
+    Quanto ele demora?          Meça com: .venv\\Scripts\\python medir.py
     Onde mudo o tom?            Em EFEITOS. A pronúncia de uma palavra muda em PRONUNCIA.
     Copia a voz do filme?       Não. É uma voz pronta com efeito.
 
@@ -32,7 +38,9 @@ CRÉDITO
     (github.com/codeWithNitish01/OpenUltron), Apache 2.0.
 """
 import asyncio
+import hashlib
 import io
+import os
 import queue
 import re
 import sys
@@ -64,6 +72,11 @@ JUNTAS = 3                   # quantas frases baixar ao mesmo tempo
 PAUSA_WILLIAM = 60           # segundos sem tentar o William depois de uma falha
 WILLIAM = "en-AU-WilliamMultilingualNeural"
 FABER = Path(__file__).resolve().parent / "vozes" / "pt_BR-faber-medium.onnx"
+PRONTAS = Path(__file__).resolve().parent / "prontas"   # os sons das frases de FIXAS
+RECEITA = 1                  # some 1 quando mudar a conta do efeito(): os sons guardados são refeitos
+# A primeira frase da IA é cortada numa pausa natural se passar de LONGA letras. O pedaço que sai antes tem pelo menos
+# PEDACO letras, para tocar por tempo bastante enquanto o resto é baixado, e o que fica tem pelo menos RESTO.
+LONGA, PEDACO, RESTO = 90, 40, 25
 
 # Altura em Hz, formante, variação, duração, força do efeito, segunda voz e eco.
 # Os mesmos números de docs/personalidade-ultron.md.
@@ -74,6 +87,12 @@ EFEITOS = {
 
 # Troca só na hora de falar; na tela o texto continua escrito do jeito certo.
 PRONUNCIA = {"Reynas": "Rêinas", "Steam": "Istíme"}
+
+# As únicas frases que vão para o disco. São fixas, escritas aqui: nada que venha de você, da agenda ou da IA entra.
+# Têm de ser iguais às da janela, letra por letra: um teste compara.
+FIXAS = ("Estou aqui.", "Ouvindo.", "Modo bruto ativado.", "Modo normal. Voltei.", "Já estou no modo bruto.",
+         "Já estou no modo normal.", "Instabilidade no máximo.", "Totalmente calmo.", "As notícias estão na tela.",
+         "Pronto.", "Som desligado.", "Pesquisa aberta.", "Aba nova aberta.")
 
 # Avisos que respondem ao pedido e por isso são falados. Os outros são técnicos e ficam só na tela.
 AVISOS_FALADOS = {cerebro.NADA_FEITO, cerebro.ACAO_DESCARTADA, cerebro.AVISOS["ollama"], cerebro.AVISOS["sem_modelo"]}
@@ -86,23 +105,46 @@ FIM_DE_FRASE = re.compile(r"(?<=[.!?…])[\"”')]*\s+|\n+")
 NAO_TERMINA = re.compile(r"(?i)(?:^|\s)(?:sr|sra|dr|dra|prof|profa|etc|ex|av|n)\.$|^(?:reynas|\d+)[.!?…]+$")
 
 
+PAUSA_NATURAL = re.compile(r"(?<=[,;:—–])\s+")   # com espaço depois: "2,5" e "14:30" não são pausa
+
+
 class Frases:
     """Recebe o texto aos pedaços e devolve cada frase assim que ela fecha."""
 
     def __init__(self):
         self.texto = ""
+        self.comecou = False     # a primeira frase já saiu?
 
-    def juntar(self, pedaco):
+    def juntar(self, pedaco, na_pausa=False):
+        """na_pausa: a primeira frase, se for longa, pode sair em dois pedaços."""
         self.texto += pedaco
         prontas, inicio = [], 0
-        for m in FIM_DE_FRASE.finditer(self.texto):
+        if na_pausa and not self.comecou:
+            inicio = self._pausa()
+            if inicio:
+                prontas.append(self.texto[:inicio].strip())
+        for m in FIM_DE_FRASE.finditer(self.texto, inicio):
             frase = self.texto[inicio:m.end()].strip()
             if "\n" not in m[0] and NAO_TERMINA.search(frase):
                 continue
             prontas.append(frase)
             inicio = m.end()
         self.texto = self.texto[inicio:]
-        return [f for f in prontas if re.search(r"\w", f)]
+        prontas = [f for f in prontas if re.search(r"\w", f)]
+        self.comecou = self.comecou or bool(prontas)
+        return prontas
+
+    def _pausa(self):
+        """Onde cortar a primeira frase, ou 0 se ela for curta ou não tiver uma pausa boa."""
+        fim = next((m.end() for m in FIM_DE_FRASE.finditer(self.texto)
+                    if "\n" in m[0] or not NAO_TERMINA.search(self.texto[:m.end()].strip())), len(self.texto))
+        if fim < LONGA:
+            return 0
+        for m in PAUSA_NATURAL.finditer(self.texto, 0, fim):
+            antes = self.texto[:m.end()]
+            if m.end() >= PEDACO and fim - m.end() >= RESTO and antes.count("(") == antes.count(")"):
+                return m.end()
+        return 0
 
     def resto(self):
         frase, self.texto = self.texto.strip(), ""
@@ -157,9 +199,17 @@ def voz_william(texto):
 
 
 @lru_cache(maxsize=1)
-def _faber():
+def _abrir_faber():
     from piper_tts import PiperVoice
     return PiperVoice.load(FABER)
+
+
+_abrindo = threading.Lock()
+
+
+def _faber():
+    with _abrindo:   # uma frase que chegue durante o aquecer() espera, em vez de abrir a voz duas vezes
+        return _abrir_faber()
 
 
 def voz_faber(texto):
@@ -225,6 +275,73 @@ def efeito(som, modo):
     return (y * ganho).astype(np.float32), n
 
 
+# ---- Deixar pronto antes do primeiro pedido ----
+def aquecer():
+    """Carrega o Faber e o que o efeito usa. Roda à parte, depois de abrir; se falhar, a frase tenta de novo na hora."""
+    try:
+        efeito(voz_faber("Pronto."), "normal")
+    except Exception:
+        pass   # sem o Faber instalado, por exemplo: quem avisa é o Locutor, quando precisar dele
+    import edge_tts, soundfile   # noqa: E401,F401  o William usa os dois na primeira frase
+
+
+class Prontas:
+    """Os sons das frases de FIXAS, já com o efeito, em disco. Qualquer outra frase é recusada."""
+
+    def __init__(self, pasta=PRONTAS):
+        self.pasta = Path(pasta)
+        self.frases = [f for fixa in FIXAS for f in self._cortar(fixa)]
+
+    @staticmethod
+    def _cortar(texto):
+        frases = Frases()        # o mesmo corte da fala: "Modo normal. Voltei." são duas
+        return frases.juntar(texto) + frases.resto()
+
+    def _arquivo(self, frase, modo):
+        # Mudou a voz, a pronúncia ou o efeito: o nome muda, e o som antigo deixa de valer
+        receita = repr((RECEITA, WILLIAM, TAXA, CAUDA, EFEITOS[modo], pronunciar(frase)))
+        return self.pasta / f"{hashlib.sha256(receita.encode()).hexdigest()[:20]}.npz"
+
+    def ler(self, frase, modo):
+        """(som, tamanho da voz), como o efeito() devolve, ou None."""
+        if frase not in self.frases:
+            return None
+        try:
+            with np.load(self._arquivo(frase, modo)) as d:
+                som, tamanho = d["som"], int(d["tamanho"])
+            if som.dtype != np.int16 or som.ndim != 1 or not 0 < tamanho <= len(som):
+                return None
+            return som.astype(np.float32) / 32767, tamanho
+        except Exception:        # ainda não existe ou está quebrado: a frase segue pelo caminho comum
+            return None
+
+    def guardar(self, frase, modo, som, tamanho):
+        if frase not in self.frases:
+            raise ValueError("só frase fixa vai para o disco")
+        self.pasta.mkdir(exist_ok=True)
+        arquivo = self._arquivo(frase, modo)
+        novo = arquivo.with_suffix(".tmp")
+        with open(novo, "wb") as f:
+            np.savez(f, som=(som * 32767).astype(np.int16), tamanho=tamanho)
+        os.replace(novo, arquivo)   # nunca fica pela metade
+
+    def preparar(self, william=voz_william, vez=lambda: None, falhas=3):
+        """Baixa o que falta, uma frase por vez. vez: espera o Ultron ficar livre. Desiste depois de algumas falhas."""
+        for frase in self.frases:
+            faltam = [modo for modo in EFEITOS if self.ler(frase, modo) is None]
+            if not faltam:
+                continue
+            vez()
+            try:
+                voz = william(pronunciar(frase))
+                for modo in faltam:
+                    self.guardar(frase, modo, *efeito(voz, modo))
+            except Exception:
+                falhas -= 1
+                if not falhas:
+                    return       # sem internet: tenta de novo na próxima abertura
+
+
 # ---- Caixa de som ----
 class CaixaDeSom:
     """Abre a saída de som só quando precisa e reabre se ela cair."""
@@ -247,7 +364,8 @@ class CaixaDeSom:
 class Locutor:
     """Fila de fala. As próximas frases são baixadas e preparadas enquanto a atual toca."""
 
-    def __init__(self, william=voz_william, faber=voz_faber, tocar=None, avisar=print, acabou=lambda: None):
+    def __init__(self, william=voz_william, faber=voz_faber, tocar=None, avisar=print, acabou=lambda: None, prontas=None):
+        self.prontas = prontas       # as frases fixas em disco (ver Prontas), ou None
         self.william, self.faber, self.avisar = william, faber, avisar
         self.acabou = acabou         # chamada quando a resposta inteira terminou de tocar
         self.tocar = tocar or CaixaDeSom()
@@ -260,13 +378,14 @@ class Locutor:
 
     def falar(self, frase, sigiloso, modo):
         vez, download = self.vez, None
-        if not sigiloso and time.monotonic() >= self.sem_william_ate:   # frase sigilosa nunca chega no William
+        pronta = self.prontas.ler(frase, modo) if self.prontas and not sigiloso else None
+        if pronta is None and not sigiloso and time.monotonic() >= self.sem_william_ate:   # frase sigilosa nunca chega no William
             download = self.downloads.submit(self._baixar, vez, frase)
-        self.frases.put((vez, frase, download, modo))
+        self.frases.put((vez, frase, download, modo, pronta))
 
     def fim(self):
         """Acabou a resposta: deixa o eco da última frase terminar."""
-        self.frases.put((self.vez, None, None, "normal"))
+        self.frases.put((self.vez, None, None, "normal", None))
 
     def parar(self):
         self.vez += 1
@@ -300,7 +419,7 @@ class Locutor:
     def _gerar(self):
         vez_do_eco, eco = 0, np.zeros(0, np.float32)
         while True:
-            vez, frase, download, modo = self.frases.get()
+            vez, frase, download, modo, pronta = self.frases.get()
             try:
                 if vez != vez_do_eco:
                     vez_do_eco, eco = vez, eco[:0]
@@ -311,10 +430,12 @@ class Locutor:
                     self.sons.put((vez, None))
                     eco = eco[:0]
                     continue
-                voz = self._voz(frase, download)
-                if voz is None:
-                    continue
-                som, tamanho = efeito(voz, modo)
+                if pronta is None:
+                    voz = self._voz(frase, download)
+                    if voz is None:
+                        continue
+                    pronta = efeito(voz, modo)
+                som, tamanho = pronta
                 som[:len(eco)] += eco[:len(som)]   # o eco da frase anterior termina por cima desta
                 corte = tamanho + int((PAUSA_CURTA if len(frase) < 18 else PAUSA) * TAXA)
                 self.sons.put((vez, som[:corte]))
@@ -355,7 +476,9 @@ def acompanhar(c, eventos, locutor):
 
     for tipo, valor in eventos:
         if tipo == "texto":
-            falar(frases.juntar(valor))
+            # Só corta na vírgula o que já é de uma voz só: a nuvem já viu a frase inteira, e a sigilosa é toda do Faber.
+            # No resto, o segundo pedaço poderia ter um nome do cadastro, e o primeiro já teria ido para o William.
+            falar(frases.juntar(valor, na_pausa=c.fonte == "nuvem" or c.sigilo))
         elif tipo == "aviso" and valor in AVISOS_FALADOS:
             falar(frases.resto() + frases.juntar(valor + "\n"))
         elif tipo == "aviso":
@@ -381,7 +504,7 @@ def main():
     if motivo and "--faber" not in args:
         print(f"Voz Faber, sem internet: {motivo}.")
     guardado = []
-    locutor = Locutor(tocar=guardado.append if arquivo else None)
+    locutor = Locutor(tocar=guardado.append if arquivo else None, prontas=Prontas())
     frases = Frases()
     for frase in frases.juntar(texto) + frases.resto():
         locutor.falar(frase, bool(motivo) or "--faber" in args, "bruto" if "--bruto" in args else "normal")

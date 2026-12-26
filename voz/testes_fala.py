@@ -15,9 +15,11 @@ PERGUNTAS RÁPIDAS
     Manda texto pra Microsoft?  Não. Nenhum pedido sai deste PC.
 """
 import asyncio
+import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 
 import httpx
 import numpy as np
@@ -82,6 +84,105 @@ class Frases(unittest.TestCase):
 
     def test_linha_nova_corta_e_sobra_sem_palavra_some(self):
         self.assertEqual(self.cortar("Primeira\nSegunda\n...\n"), ["Primeira", "Segunda"])
+
+
+class PrimeiraFraseLonga(unittest.TestCase):
+    LONGA = "A luz do sol parece branca para nós aqui, mas carrega todas as cores misturadas dentro dela. Fim."
+
+    def cortar(self, texto, tamanho=1, **opcoes):
+        f = fala.Frases()
+        return [x for i in range(0, len(texto), tamanho) for x in f.juntar(texto[i:i + tamanho], **opcoes)] + f.resto()
+
+    def test_corta_na_virgula_letra_por_letra_ou_de_uma_vez(self):
+        for tamanho in (1, 7, 500):
+            with self.subTest(tamanho):
+                self.assertEqual(self.cortar(self.LONGA, tamanho, na_pausa=True), [
+                    "A luz do sol parece branca para nós aqui,", "mas carrega todas as cores misturadas dentro dela.", "Fim."])
+
+    def test_sem_pedir_nao_corta(self):
+        self.assertEqual(len(self.cortar(self.LONGA)), 2)
+
+    def test_so_a_primeira_frase(self):
+        self.assertEqual(self.cortar("Certo. " + self.LONGA, na_pausa=True), ["Certo.", self.LONGA[:-5], "Fim."])
+
+    def test_nao_picota(self):
+        casos = {
+            "curta": "A luz do sol parece branca para nós, mas não é.",
+            "vírgula cedo demais": "Sim, a luz do sol parece branca para nós aqui embaixo e carrega todas as cores misturadas dentro dela.",
+            "sobra pequena": "A luz do sol parece branca para nós aqui embaixo e carrega todas as cores misturadas dentro, sim.",
+            "número": "O pacote de dados do experimento inteiro pesa cerca de 2,5 gigabytes e o de imagens chega perto de 14:30 minutos.",
+            "parênteses": "A luz do sol parece branca (mas carrega vermelho, verde, azul e violeta misturados dentro dela o tempo todo).",
+        }
+        for nome, texto in casos.items():
+            for tamanho in (1, 500):
+                with self.subTest(nome, tamanho=tamanho):
+                    self.assertEqual(self.cortar(texto, tamanho, na_pausa=True), [texto])
+
+
+class FrasesProntas(unittest.TestCase):
+    def setUp(self):
+        pasta = tempfile.TemporaryDirectory()
+        self.addCleanup(pasta.cleanup)
+        self.prontas = fala.Prontas(Path(pasta.name) / "prontas")
+
+    def falar(self, frase, sigiloso, modo="normal"):
+        v = Vozes()
+        v.locutor.prontas = self.prontas
+        v.locutor.falar(frase, sigiloso, modo)
+        v.locutor.fim()
+        v.locutor.esperar()
+        return v
+
+    def test_guardada_toca_sem_pedir_voz_e_com_o_mesmo_som(self):
+        antes, tamanho = fala.efeito(tom(), "normal")
+        self.prontas.guardar("Ouvindo.", "normal", antes, tamanho)
+        v = self.falar("Ouvindo.", False)
+        self.assertEqual(v.pedidos, [])
+        np.testing.assert_allclose(np.concatenate(v.som), antes, atol=1e-4)
+        self.assertEqual(self.falar("Ouvindo.", False, "bruto").quem(), ["william"])  # o outro modo ainda não existe
+
+    def test_sensivel_continua_no_faber_mesmo_com_a_frase_guardada(self):
+        self.prontas.guardar("Ouvindo.", "normal", *fala.efeito(tom(), "normal"))
+        self.assertEqual(self.falar("Ouvindo.", True).quem(), ["faber"])
+
+    def test_frase_fora_da_lista_nunca_vai_para_o_disco(self):
+        with self.assertRaises(ValueError):
+            self.prontas.guardar("Hoje você tem médico.", "normal", *fala.efeito(tom(), "normal"))
+        self.falar("Hoje você tem médico.", False)
+        self.assertFalse(self.prontas.pasta.exists())
+
+    def test_preparar_baixa_so_o_que_falta_nos_dois_modos(self):
+        pedidos = []
+
+        def william(texto):
+            pedidos.append(texto)
+            return tom(.2)
+        self.prontas.preparar(william)
+        self.assertEqual(len(pedidos), len(self.prontas.frases))
+        self.assertTrue(all(self.prontas.ler(f, m) for f in self.prontas.frases for m in fala.EFEITOS))
+        self.prontas.preparar(william)
+        self.assertEqual(len(pedidos), len(self.prontas.frases))
+
+    def test_sem_internet_desiste_logo(self):
+        pedidos = []
+
+        def william(texto):
+            pedidos.append(texto)
+            raise OSError("sem internet")
+        self.prontas.preparar(william)
+        self.assertEqual(len(pedidos), 3)
+
+    def test_arquivo_quebrado_segue_pelo_caminho_comum(self):
+        self.prontas.guardar("Ouvindo.", "normal", *fala.efeito(tom(), "normal"))
+        self.prontas._arquivo("Ouvindo.", "normal").write_bytes(b"lixo")
+        self.assertEqual(self.falar("Ouvindo.", False).quem(), ["william"])
+
+    def test_frases_iguais_as_da_janela(self):
+        janela = Path(fala.__file__).parent.parent / "janela"
+        codigo = "".join(p.read_text(encoding="utf-8") for p in [*janela.glob("*.js"), *(janela / "tela").glob("*.js")])
+        # "Estou aqui." também é o texto de quem descansa; "Ouvindo." é o começo da resposta ao ligar a escuta
+        for frase in fala.FIXAS:
+            self.assertIn(frase, codigo)
 
 
 class Pronuncia(unittest.TestCase):
@@ -179,6 +280,15 @@ class Acompanhar(unittest.TestCase):
         rede = lambda: Rede(nuvem=lambda: sse("Oi. ", "Tudo certo."))
         self.assertEqual(dizer(criar(rede()), "por que o céu é azul", Vozes()),
                          list(criar(rede()).responder("por que o céu é azul")))
+
+    def test_corte_na_virgula_so_quando_a_frase_e_de_uma_voz_so(self):
+        longa = "Eu posso abrir algumas pastas suas agora mesmo, e entre elas está a que se chama Fotos da Família."
+        v = Vozes()
+        dizer(criar(Rede(nuvem=lambda: sse(longa))), "por que o céu é azul", v)
+        self.assertEqual(v.quem(), ["william", "william"])
+        v = Vozes()  # o modelo do PC sabe os nomes do cadastro: a frase inteira tem de ficar no Faber
+        dizer(criar(Rede(nuvem=lambda: httpx.ConnectError("sem internet"), local=lambda: ollama(longa))), "o que você abre", v)
+        self.assertEqual(v.pedidos, [("faber", longa)])
 
     def test_confirmacao_falsa_e_desmentida_em_voz_alta(self):
         v = Vozes()

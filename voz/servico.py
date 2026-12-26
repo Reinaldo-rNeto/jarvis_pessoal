@@ -17,7 +17,8 @@ O QUE FAZ
       pronto                    já pode receber (este vem sem id)
       origem, texto, acao       o que o cérebro respondeu (ver cerebro.py)
       aviso                     com "falado": true quando responde ao pedido
-      volume                    de 0 a 1, vinte vezes por segundo enquanto a voz toca ou o microfone ouve
+      volume                    de 0 a 1, vinte vezes por segundo enquanto a voz toca ou o microfone ouve. O primeiro de uma
+                                resposta marca o primeiro som: é quando a janela mostra o texto (janela/tela/segurar.js)
       acabou                    terminou de falar, ou foi calado
       ouvindo, transcrevendo    o microfone abriu; o microfone já fechou
       ouvi                      o texto e se é certo, ou o erro (ver ouvir.py)
@@ -31,7 +32,7 @@ COMO USAR
     Quem liga é a janela (janela/voz.js). Para ver um erro na mão, dentro da pasta voz:
     .venv\\Scripts\\python servico.py
     e cole uma das linhas acima. Ctrl+C encerra.
-    Os testes ficam em testes_servico.py.
+    Os testes ficam em testes_servico.py. Com --sem-preparo, ele não carrega o Faber nem baixa as frases fixas ao abrir.
 
 PERGUNTAS RÁPIDAS
     Abre alguma porta no PC?   Não. Só o programa que o ligou consegue falar com ele, então não precisa de senha.
@@ -42,14 +43,17 @@ PERGUNTAS RÁPIDAS
     E quando a janela fecha?   A entrada fecha junto e este programa sai, mesmo se a janela cair.
     E com um jogo aberto?      Os modelos saem da placa de vídeo e voltam quando você pedir algo (ver folga.py).
     A conversa é gravada?      Não. Fica na memória RAM e some ao fechar.
+    O que ele faz ao abrir?    Depois de avisar que está pronto, carrega o Faber e baixa as frases fixas que faltam (ver FIXAS, em fala.py).
     E o microfone?             Só abre com o "ouvir" ou, se você ligar o "Ouvindo sempre", com o "vigiar". Qualquer outro pedido, ou o "calar", fecha e joga o som fora.
                                O texto volta para a janela, que o trata como um pedido digitado.
 """
 import json
 import os
 import queue
+import sys
 import threading
 import time
+from functools import partial
 
 import numpy as np
 
@@ -203,10 +207,10 @@ class Servico:
             self.vigia.reabrir()
 
     def _tocar(self, bloco):
-        self.tocou = time.monotonic()
+        self.tocou, id_ = time.monotonic(), self.id   # o id de antes: se trocarem de pedido agora, este som não é do novo
         self.caixa(bloco)
         forca = float(np.sqrt((bloco ** 2).mean())) if len(bloco) else 0.0
-        self._mandar(self.id, "volume", valor=round(min(1.0, forca * VOLUME_CHEIO), 2))
+        self._mandar(id_, "volume", valor=round(min(1.0, forca * VOLUME_CHEIO), 2))
 
     def receber(self, m):
         """Uma mensagem da janela. O que veio fora do formato é ignorado."""
@@ -283,6 +287,17 @@ class Servico:
                 self.perguntas.task_done()
 
 
+def preparar(servico, prontas, aquecer=fala.aquecer, dormir=time.sleep):
+    """Roda à parte, com a janela já aberta. As frases fixas só são baixadas com ele parado e se o William puder ser usado."""
+    aquecer()
+
+    def vez():
+        while servico.ocupado():
+            dormir(1)
+    if not servico.c.so_local:
+        prontas.preparar(vez=vez)
+
+
 def main():
     # Guarda o canal à parte. Assim, um print perdido de alguma biblioteca não se mistura com as mensagens,
     # e um programa filho não herda a entrada que estamos lendo (no Windows isso pode travar).
@@ -301,9 +316,12 @@ def main():
         except OSError:
             os._exit(0)  # a janela fechou
 
-    servico = Servico(cerebro.montar_cerebro(), enviar)
+    prontas = fala.Prontas()
+    servico = Servico(cerebro.montar_cerebro(), enviar, partial(fala.Locutor, prontas=prontas))
     enviar({"tipo": "pronto"})
     servico.olhar_a_tela()
+    if "--sem-preparo" not in sys.argv:
+        threading.Thread(target=preparar, args=(servico, prontas), daemon=True).start()
     try:
         for linha in entrada:
             try:

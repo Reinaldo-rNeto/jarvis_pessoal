@@ -21,7 +21,7 @@ from pathlib import Path
 
 import fala
 import ouvir
-from servico import Servico
+from servico import Servico, preparar
 from testes import Rede, criar, sse
 from testes_fala import tom
 
@@ -134,6 +134,31 @@ class Pedidos(unittest.TestCase):
         j.mandar("pedir", 2, "por que o céu é azul?")
         j.esperar(2)
         self.assertEqual(j.texto(2), "Da nuvem.")
+
+
+class AoAbrir(unittest.TestCase):
+    def test_carrega_o_faber_e_so_baixa_com_ele_parado(self):
+        feito, ocupado = [], [True, True, False]
+        servico = type("S", (), {"c": type("C", (), {"so_local": False}), "ocupado": lambda _: ocupado.pop(0)})()
+        prontas = type("P", (), {"preparar": lambda _, vez: (vez(), feito.append("prontas"))})()
+        preparar(servico, prontas, lambda: feito.append("faber"), lambda s: feito.append(s))
+        self.assertEqual(feito, ["faber", 1, 1, "prontas"])
+
+    def test_sem_poder_usar_o_william_nada_e_baixado(self):
+        servico = type("S", (), {"c": type("C", (), {"so_local": True})})()
+        preparar(servico, None, lambda: None)  # com prontas None, qualquer pedido daria erro
+
+
+class PrimeiroSom(unittest.TestCase):
+    def test_som_que_ainda_tocava_nao_conta_para_o_pedido_novo(self):
+        j = Janela()
+        j.servico.id = 1
+
+        def caixa(_):
+            j.servico.id = 2  # chegou outro pedido enquanto este pedaço tocava
+        j.servico.caixa = caixa
+        j.servico._tocar(tom(.05))
+        self.assertEqual(j.recebido, [])
 
 
 class FrasesDaJanela(unittest.TestCase):
@@ -345,7 +370,7 @@ class OuvindoSempre(unittest.TestCase):
 
 class CanalDeVerdade(unittest.TestCase):
     def test_processo_responde_e_sai_junto_com_a_janela(self):
-        p = subprocess.Popen([sys.executable, str(Path(__file__).with_name("servico.py"))], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+        p = subprocess.Popen([sys.executable, str(Path(__file__).with_name("servico.py")), "--sem-preparo"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         self.addCleanup(p.kill)
         self.assertEqual(json.loads(p.stdout.readline()), {"tipo": "pronto"})
         p.stdin.write('isto não é JSON\n{"tipo": "calar", "id": 7}\n'.encode())
