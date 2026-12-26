@@ -31,7 +31,7 @@ const { baixar, guardar } = require('./noticias_clima');
 const VALE = 10 * 60000; // ms em que a leitura é considerada nova
 const LIMITE = 20e6; // bytes; o arquivo traz a agenda inteira, com os anos passados
 const DIA = 864e5; // ms
-const PASSOS = 40000; // teto de voltas numa repetição, para uma regra malfeita não travar (diária, passa de 100 anos)
+const PASSOS = 40000; // teto de dias olhados numa repetição, para uma regra malfeita não travar (dá mais de 100 anos em qualquer tipo)
 const ITENS = 70; // teto de itens numa lista da regra (BYDAY, BYMONTHDAY...). Um convite de fora com listas enormes travaria o Ultron
 const VOLTA = 366; // dias para trás em que um evento repetido ainda pode estar acontecendo
 const SEMANA = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
@@ -88,26 +88,28 @@ function lerDuracao(valor) {
 // "FREQ=WEEKLY;BYDAY=MO,WE" -> regra pronta para o diasDaRegra. null: regra que ele não conhece.
 function lerRegra(valor) {
   const r = Object.fromEntries(valor.toUpperCase().split(';').map((p) => p.split('=')));
-  const numeros = (k) => r[k]?.split(',').map(Number) ?? null;
+  const numeros = (k) => (r[k] ? [...new Set(r[k].split(',').map(Number))] : null); // sem repetidos: mês repetido multiplicaria a conta
   const dias = r.BYDAY?.split(',').map((d) => { const m = /^([+-]?\d{1,2})?(SU|MO|TU|WE|TH|FR|SA)$/.exec(d); return m && { ordem: +(m[1] || 0), dia: SEMANA.indexOf(m[2]) }; }) ?? null;
   const regra = {
     tipo: r.FREQ, intervalo: +(r.INTERVAL ?? 1), vezes: r.COUNT ? +r.COUNT : Infinity, ate: r.UNTIL ? lerData(r.UNTIL) : null,
     dias, diasDoMes: numeros('BYMONTHDAY'), meses: numeros('BYMONTH'), posicoes: numeros('BYSETPOS'), comeco: Math.max(0, SEMANA.indexOf(r.WKST ?? 'MO')),
   };
   const inteiros = [regra.intervalo, ...(regra.diasDoMes || []), ...(regra.meses || []), ...(regra.posicoes || [])].every(Number.isInteger);
-  const curtas = [dias, regra.diasDoMes, regra.meses, regra.posicoes].every((l) => !l || l.length <= ITENS);
+  const curtas = ['BYDAY', 'BYMONTHDAY', 'BYMONTH', 'BYSETPOS'].every((k) => !r[k] || r[k].split(',').length <= ITENS); // como veio, com os repetidos
   const conhecida = curtas && ['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY'].includes(regra.tipo) && inteiros && regra.intervalo > 0 && !(regra.vezes < 1) && !(r.UNTIL && !regra.ate)
     && !dias?.includes(null) && !['BYWEEKNO', 'BYYEARDAY', 'BYHOUR', 'BYMINUTE', 'BYSECOND'].some((k) => k in r) && !(regra.tipo === 'YEARLY' && dias && !regra.meses);
   return conhecida ? regra : null;
 }
 
+// O dia "d", num mês de "total" dias, está na lista? -1 é o último dia do mês
+const naLista = (lista, d, total) => lista.includes(d) || lista.includes(d - total - 1);
 // Dias de um mês que servem. Sem BYDAY nem BYMONTHDAY, vale o mesmo dia do começo; mês que não tem esse dia fica de fora.
 function diasDoMes(regra, ano, mes, diaInicial) {
   const primeiro = numeroDoDia(ano, mes, 1), total = numeroDoDia(ano, mes + 1, 1) - primeiro, certos = [];
   const aceitos = regra.diasDoMes || (regra.dias ? null : [diaInicial]);
   for (let d = 1; d <= total; d++) {
     const n = primeiro + d - 1, semana = diaDaSemana(n);
-    if (aceitos && !aceitos.includes(d) && !aceitos.includes(d - total - 1)) continue; // -1 é o último dia do mês
+    if (aceitos && !naLista(aceitos, d, total)) continue;
     // ordem 2 é a segunda quarta do mês; -1, a última; 0, todas
     if (regra.dias && !regra.dias.some((x) => x.dia === semana && (!x.ordem || x.ordem === Math.ceil(d / 7) || x.ordem === -Math.ceil((total - d + 1) / 7)))) continue;
     certos.push(n);
@@ -119,9 +121,11 @@ function diasDoMes(regra, ano, mes, diaInicial) {
 // porque a contagem (COUNT) só fecha contando desde o primeiro.
 function diasDaRegra(regra, inicio, de, ate) {
   const { ano, mes, dia } = partes(inicio), achados = [];
+  // Confere só o dia pedido, sem montar o mês inteiro a cada volta
+  const noDiaDoMes = (n) => { const p = partes(n); return naLista(regra.diasDoMes, p.dia, numeroDoDia(p.ano, p.mes + 1, 1) - numeroDoDia(p.ano, p.mes, 1)); };
   const noMes = (n) => !regra.meses || regra.meses.includes(partes(n).mes + 1);
   const periodo = {
-    DAILY: (k) => { const n = inicio + k; return [n, [n].filter((x) => (!regra.dias || regra.dias.some((d) => d.dia === diaDaSemana(x))) && (!regra.diasDoMes || diasDoMes({ ...regra, dias: null }, partes(x).ano, partes(x).mes, 0).includes(x)))]; },
+    DAILY: (k) => { const n = inicio + k; return [n, [n].filter((x) => (!regra.dias || regra.dias.some((d) => d.dia === diaDaSemana(x))) && (!regra.diasDoMes || noDiaDoMes(x)))]; },
     WEEKLY: (k) => { const n = inicio - ((diaDaSemana(inicio) - regra.comeco + 7) % 7) + 7 * k; return [n, [0, 1, 2, 3, 4, 5, 6].map((i) => n + i).filter((x) => (regra.dias ? regra.dias.some((d) => d.dia === diaDaSemana(x)) : diaDaSemana(x) === diaDaSemana(inicio)))]; },
     MONTHLY: (k) => [numeroDoDia(ano, mes + k, 1), diasDoMes(regra, ano, mes + k, dia)],
     YEARLY: (k) => [numeroDoDia(ano + k, 0, 1), (regra.meses || [mes + 1]).slice().sort((a, b) => a - b).flatMap((m) => diasDoMes(regra, ano + k, m - 1, dia))],
@@ -129,7 +133,8 @@ function diasDaRegra(regra, inicio, de, ate) {
   // Sem contagem dá para pular direto para perto do dia pedido
   const tamanho = { DAILY: 1, WEEKLY: 7, MONTHLY: 31, YEARLY: 366 }[regra.tipo] * regra.intervalo;
   const pulo = regra.vezes === Infinity ? Math.max(0, Math.floor((de - inicio) / tamanho) - 1) : 0;
-  for (let i = pulo, vezes = 0; i < pulo + PASSOS; i++) {
+  const olhados = { DAILY: 1, WEEKLY: 7, MONTHLY: 31, YEARLY: 31 * (regra.meses?.length || 1) }[regra.tipo]; // dias conferidos por volta
+  for (let i = pulo, vezes = 0; (i - pulo) * olhados < PASSOS; i++) {
     const [comeco, lista] = periodo(i * regra.intervalo);
     if (!(comeco <= ate)) break; // passou do dia pedido, ou a data nem existe
     let dias = lista.filter(noMes);

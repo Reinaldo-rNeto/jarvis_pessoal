@@ -129,6 +129,21 @@ test('sem internet fica o último dado, e o dia vira mesmo assim', async () => {
   assert.equal((await m.ler()).eventos, 'Amanhã'); // resposta que não é agenda não apaga o que havia
 });
 
+// A conta roda no processo principal: enquanto ela não termina, nem o atalho de pânico responde
+test('muitos convites malfeitos não travam o Ultron', () => {
+  const lista = (n, f) => Array.from({ length: n }, (_, i) => f(i)).join(','), meses = lista(70, (i) => (i % 12) + 1), dias = lista(70, (i) => (i ? 31 : 30));
+  const regras = [`FREQ=YEARLY;COUNT=99999999;BYMONTH=${meses};BYMONTHDAY=${dias}`, `FREQ=YEARLY;COUNT=99999999;BYMONTH=${meses};BYDAY=${lista(70, () => '5MO')}`, `FREQ=DAILY;COUNT=99999999;BYMONTHDAY=${dias}`];
+  const eventos = Array.from({ length: 60 }, () => regras.map((r) => repete('00010101', r))).flat();
+  const comeco = Date.now();
+  for (const e of eventos) titulos(e, '2026-12-23');
+  assert.ok(Date.now() - comeco < 8000, `levou ${Date.now() - comeco} ms`);
+});
+test('repetição antiga com contagem continua valendo', () => {
+  assert.deepEqual(quais(repete('19401223', 'FREQ=YEARLY;COUNT=200'), ['2026-12-22', '2026-12-23']), ['2026-12-23']);
+  assert.deepEqual(quais(repete('19401223', 'FREQ=DAILY;COUNT=60000;BYMONTHDAY=23,-1'), ['2026-12-23', '2026-12-24', '2026-12-31']), ['2026-12-23', '2026-12-31']);
+  assert.deepEqual(quais(repete('19401223', 'FREQ=MONTHLY;COUNT=2000'), ['2026-12-23', '2026-12-24']), ['2026-12-23']);
+});
+
 // Convite de outra pessoa também entra na agenda, então a repetição pode vir malfeita de propósito
 test('repetição com lista enorme vale só no primeiro dia', () => {
   const muitos = (campo, valor) => `FREQ=DAILY;COUNT=999999;${campo}=${Array(1000).fill(valor).join(',')}`;
